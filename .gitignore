@@ -1,0 +1,18 @@
+# API 키와 비밀 값
+.env
+.env.*
+*credentials*
+*secret*
+*.pem
+*.key
+
+# 운영체제·편집기
+.DS_Store
+.vscode/
+.idea/
+
+# 의존성·빌드
+node_modules/
+__pycache__/
+*.pyc
+.venv/
