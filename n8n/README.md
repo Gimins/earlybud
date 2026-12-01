@@ -1,0 +1,147 @@
+# n8n 워크플로 (담당: 승재)
+
+SPEC 9장 구성 그대로 만든 n8n 워크플로입니다. 각자 만든 코드는 아래 **입력·출력 형식**만 지키면 바로 끼워 넣을 수 있습니다.
+
+## 파일
+
+| 파일 | 하는 일 | 실행 | 안에 들어갈 코드 |
+| --- | --- | --- | --- |
+| `WF-A_collect.json` | ① 수집 → ② 정제 → ③ 재수집 호출 | 월 07:00 | ① 여은 · ② 승재(완성) |
+| `WF-B_select_deliver.json` | ④ 점수 호출 → ⑤ 판정 → Slack | 월 09:00 | ⑤ 승재(완성) |
+| `WF-C_card.json` | 웹훅 `GET /webhook/earlybud/card`, `POST /webhook/earlybud/approve` | 호출될 때 | 화면 지민 |
+| `WF-D_backtest.json` | ③ + ④를 날짜만 바꿔 호출 → N주 먼저 | 수동 | – |
+| `SUB-3_recollect.json` | ③ 브랜드별 재수집 (하위 워크플로) | WF-A, WF-D가 부름 | **여은** (지금은 빈 자리) |
+| `SUB-4_score.json` | ④ 점수 (하위 워크플로) | WF-B, WF-D가 부름 | **은지** (지금은 SPEC대로 만든 임시 코드) |
+| `WF-E_error_alert.json` | 실패하면 Slack에 `[오류] 워크플로 · 노드 · 메시지` | 오류 날 때 | – |
+| `samples/` | settings 탭 예시, posts 탭 테스트용 게시물 | | |
+| `dev/` | Code 노드 원본, 로컬 테스트, JSON 생성 스크립트 | | |
+
+## 가져와서 켜는 순서
+
+1. 키 5개가 n8n credential에 SPEC 9장 이름 그대로 있는지 확인합니다: `google_sheets`, `llm`, `slack_bot`, `youtube_api`, `naver_openapi`. 키 만들기는 여은님 담당입니다(SPEC 10장). 이 폴더의 JSON에는 키 값이 들어 있지 않습니다.
+2. **SUB-3 → SUB-4 → WF-E → WF-A → WF-B → WF-C → WF-D** 순서로 Import from File.
+3. 각 워크플로에서
+   - **상수** 노드에 시트 ID (시트 주소 `/d/` 와 `/edit` 사이 문자열). WF-E는 Slack 채널 ID.
+   - 키가 빨갛게 보이는 노드는 키를 다시 선택.
+   - **③ 재수집**, **④ 점수** 노드에서 부를 하위 워크플로를 목록에서 선택.
+   - 워크플로 Settings → Error workflow를 `WF-E 오류 알림`으로.
+4. WF-C를 Publish(n8n 2.x, 1.x는 Active)하고, settings 탭 `webhook_base_url`에 `https://<n8n 주소>/webhook/earlybud`를 넣습니다.
+5. Slack 봇을 알림 채널에 초대합니다.
+
+## 시트 탭과 칼럼
+
+탭 이름과 칼럼 이름은 SPEC 3장·8장 그대로입니다. 첫 줄에 칼럼 이름만 넣어 두면 됩니다 (없는 칼럼은 n8n이 뒤에 추가).
+덮어쓰기 기준 칼럼이 하나여야 해서 candidates·scores·verdicts에는 `key`(= `run_date|brand`) 칼럼을 둡니다.
+
+| 탭 | 칼럼 | 쓰는 곳 |
+| --- | --- | --- |
+| settings | `key`, `value` (아래 표) | 사람 |
+| posts | source, query, url, title, description, published_at | ① 여은 |
+| candidates | key, run_date, brand, aliases, product, search_terms, post_count, sources, sample_urls, first_seen, is_new, short_name, selected, rank, note | ② 승재 |
+| weekly | brand, week_start, source, metric, value, query, collected_at | ③ 여은 |
+| links | link_id, brand, source, url, title, **description**, published_at, views, comments, has_utm | ③ 여은 |
+| scores | key, run_date, mode, brand, G, S, mentions_4w, yt_4w_avg, yt_12w_avg, dl_4w_avg, dl_12w_avg, pass_min, pass_g, pass_s, excluded, capture, capture_week, rank, is_top | ④ 은지 |
+| verdicts | key, run_date, rank, brand, verdict, one_line, reasons_json, risks, G, S, mentions_4w, evidence_count, status, dropped_reasons, verdict_forced, checked_at | ⑤ 승재 |
+| approvals | run_date, brand, decision, memo, who, decided_at | 카드 |
+
+- **candidates**: SPEC에 칼럼이 정해져 있지 않아 새로 정했습니다. ③은 `selected = true`인 행의 `search_terms`(쉼표로 구분)를 검색어로 씁니다. `short_name = true`는 이름이 2글자 이하라 일반 단어와 겹칠 수 있다는 표시입니다.
+- **links의 description**: SPEC [4]에는 없지만 ⑤ 판정 입력에 "설명 앞부분"이 들어가서 추가를 제안합니다. 비어 있어도 동작합니다.
+- **verdicts의 reasons_json**: `[{"text": "...", "link_ids": ["L012"], "links": [{"link_id", "url", "title", "source", "date"}]}]`. URL은 LLM이 아니라 코드가 links 탭에서 붙입니다.
+- **verdicts의 status**: `ok` 정상 · `incomplete` 근거가 확인된 이유가 3개 미만 · `llm_failed` 판정 없이 숫자만 · `brand_mismatch` LLM이 다른 브랜드를 씀.
+
+### settings 탭 (`key` | `value`)
+
+비워 두면 괄호 안 기본값을 씁니다. 목록은 쉼표로 구분합니다. 예시: `samples/settings.csv`
+
+| key | 뜻 |
+| --- | --- |
+| run_date | 기준 날짜 (비우면 오늘). 이 날짜 직전의 월~일이 "지난주" |
+| category_name | 카드·Slack에 쓰는 카테고리 이름 (마스크팩) |
+| category_queries | ① 카테고리 검색어 (마스크팩, 시트마스크, 겔마스크, 워시오프팩) |
+| exclude_brands | 이미 뜬 브랜드 제외 목록. ②와 ④에서 빠짐 |
+| brand_aliases | 표기 통일 사전. `MENOKIN=메노킨; BIODANCE=바이오던스` |
+| min_mentions_4w | 최근 4주 언급 최소 건수 (5) |
+| candidate_cap | ③으로 넘길 후보 상한 (30) |
+| top_n | 추천 개수 (5) |
+| ad_flag_ratio · min_evidence · weak_search_s | 리스크 플래그 기준 (0.5 · 3 · 1.2) |
+| backtest_g | 백테스트 포착 기준 G (2) |
+| force_watch_on_thin_evidence | "근거 부족"이면 판정을 "지켜볼 것"으로 고정 (true) |
+| slack_channel | 알림 채널 ID (필수) |
+| webhook_base_url | `https://<n8n 주소>/webhook/earlybud` (필수, 끝에 / 없이). 카드는 `/card`, 승인은 `/approve`가 뒤에 붙음 |
+| past_pattern_line | 카드의 과거 패턴 한 줄 (백테스트 결과로 채움) |
+| backtest_brands | WF-D에서 돌릴 브랜드 (비우면 4개 전부) |
+| backtest_skip_collect | true면 수집 없이 점수만 다시 계산 (false) |
+| extract_batch_size · max_evidence_in_prompt | LLM에 한 번에 넣는 게시물 수 (50) · 브랜드당 근거 수 (12) |
+
+## 하위 워크플로 입력·출력
+
+### ③ 재수집 (여은) — `SUB-3_recollect.json`
+
+**받는 것** (item 1개, WF-A와 WF-D가 같은 형식으로 보냄)
+
+```json
+{
+  "sheet_id": "...",
+  "mode": "live",
+  "run_date": "2026-12-07",
+  "start_date": "2026-08-17",
+  "end_date": "2026-12-06",
+  "weeks": ["2026-08-17", "...", "2026-11-30"],
+  "brands": [{ "brand": "메노킨", "search_terms": ["메노킨", "MENOKIN", "메노킨 버블팩"] }]
+}
+```
+
+- live: 16주 (`start_date` ~ `end_date`). backtest: SPEC 7장의 앞 28주 + 뒤 4주.
+- **할 일**: weekly 탭 [3], links 탭 [4]에 쓰기. 기준 키는 SPEC 9장 "시트 쓰기".
+- **돌려줄 것**: 브랜드마다 `{ brand, status: "ok" | "failed", weekly_rows, link_rows }`.
+
+### ④ 점수 (은지) — `SUB-4_score.json`
+
+**받는 것**
+
+```json
+{ "sheet_id": "...", "mode": "live", "run_date": "2026-12-07", "settings": { "...": "설정 정리 결과" } }
+```
+
+backtest일 때는 `"mode": "backtest"`, `"eval_dates": ["2025-02-10", "..."]`, `"brands": [{ "brand": "메노킨" }]`가 더 옵니다.
+
+- **live 돌려줄 것**: Top N을 순위대로. 행마다 `brand, G, S, mentions_4w, rank` 필수. scores 탭에 쓰기.
+- **backtest 돌려줄 것**: eval_dates × 브랜드마다 `brand, G, S, capture, capture_week`. `capture_week` = 그 run_date의 지난주 월요일.
+- 지금 들어 있는 **점수 계산** 코드는 SPEC 4장·7장대로 만든 임시 버전입니다 (live는 이번 주에 수집된 브랜드만, 분모 0이면 1, MD가 "제외"한 브랜드 빠짐). 은지님 코드로 바꾸거나 검토 후 그대로 써도 됩니다.
+
+## 카드 데이터 (지민)
+
+`GET {webhook_base_url}/card?brand=메노킨&run_date=2026-12-07`은 지금 임시 화면을 돌려줍니다. 화면에 필요한 데이터는 페이지 안 `window.CARD` 하나에 모두 들어 있으니, 지민님 HTML은 이것만 읽어서 그리면 됩니다. HTML을 `card/`에 올려 주시면 **카드 만들기** 노드의 임시 템플릿 자리에 넣겠습니다.
+
+```js
+window.CARD = {
+  brand: "메노킨", run_date: "2026-12-07",
+  verdict: "주목", one_line: "버블팩 리뷰가 늘고 검색도 오름",
+  numbers: { G: 4.5, S: 3.5, mentions_4w: 18 },
+  weeks: ["2026-08-17", "... 16개"],
+  series: { youtube: [1, 1, "... 16개"], datalab: [10, 10, "... 16개, 없으면 null"] },
+  reasons: [{ text: "...", link_ids: ["L001"], links: [{ link_id, url, title, source, date }] }],
+  risks: ["광고 비중 높음"],
+  past_pattern: "비슷한 패턴이던 메노킨은 포착 6주 뒤 올리브영 Top3",
+  status: "ok",
+  decisions: [{ decision: "관심", memo: "", who: "MD", decided_at: "..." }],
+  approve_url: "https://.../webhook/earlybud/approve"
+}
+```
+
+MD 버튼은 `approve_url`로 `brand, run_date, decision(관심|보류|제외), who, memo`를 폼(POST)으로 보내면 approvals 탭에 기록됩니다.
+
+## 테스트하는 법
+
+1. settings 탭에 `samples/settings.csv`를 붙여 넣고 `slack_channel`, `webhook_base_url`을 채웁니다.
+2. posts 탭에 `samples/posts_sample.csv`를 붙여 넣고 WF-A를 수동 실행 → candidates 탭 확인.
+3. weekly·links 탭에 여은님 메노킨 샘플을 넣고 WF-B를 수동 실행 → verdicts 탭, Slack, 카드 링크 확인.
+
+Code 노드 로직은 `dev/`에서 n8n 없이 테스트할 수 있습니다: `node n8n/dev/test.js`
+
+## 품질 장치 (발표용)
+
+- **프롬프트 인젝션 방어**: 게시물·근거를 `<게시물>`, `<근거>`로 감싸고 그 안의 지시는 따르지 않게 함. 꺾쇠·백틱을 지워 구분자를 탈출하지 못하게 함. posts 샘플에 공격 문구가 든 글이 하나 있음.
+- **근거 검증**: LLM은 link_id만 고르고, 없는 번호·URL은 코드가 버림. 기준 날짜 이후 글은 근거로 쓰지 않음 (과거 날짜로 다시 돌려도 미래 정보가 섞이지 않음).
+- **형식 오류**: 구조화 출력 + Auto-Fix로 한 번 고쳐 씀. 그래도 실패하면 ②는 그 묶음만 건너뛰고, ⑤는 숫자만 담은 카드.
+- **시트 수식 주입 차단**: 시트에는 RAW로 쓰고, 승인 메모가 `=`로 시작하면 글자로 저장.

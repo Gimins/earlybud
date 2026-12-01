@@ -1,4 +1,4 @@
-# 얼리버드 스펙 v2
+# 얼리버드 스펙 v3
 
 > 기준일: 2026-12-01 · 최신본은 이 레포의 `SPEC.md`입니다. v1 초안(보관용): [Claude Docs](https://claude.ai/artifact/DfDCC5d9fw99zHVYtNVb2H)
 
@@ -116,10 +116,28 @@ flowchart TD
 | link_id | 행마다 붙는 고유 번호. 판정 LLM은 이 번호만 고릅니다 |
 | brand, source | 브랜드, youtube / naver_blog / naver_cafe |
 | url, title, published_at | 주소, 제목, 날짜 |
+| description | 설명 앞부분 (YouTube 설명란, 블로그·카페 요약). ⑤ 판정 LLM 입력에 씀. 없으면 비움 |
 | views, comments | 조회수, 댓글 수. 없으면 비움 |
 | has_utm | 설명란에 utm 파라미터가 있으면 true. 광고 비중 리스크 플래그에 씀 |
 
 후보 브랜드별 최신 글 위주로 받습니다.
+
+### 후보 목록 (② 정제 → ③ 재수집, candidates 탭)
+
+한 줄 = run_date × 브랜드
+
+| 컬럼 | 내용 |
+| --- | --- |
+| key | `run_date\|brand`. 같은 날짜로 다시 돌릴 때 덮어쓰는 기준 |
+| run_date, brand | 기준 날짜, 통일한 브랜드 이름 (한글 표기 우선) |
+| aliases | 같은 브랜드로 묶인 다른 표기 (쉼표 구분). 예: MENOKIN |
+| product | 가장 많이 언급된 제품명 |
+| search_terms | ③에서 쓸 검색어 (쉼표 구분). 브랜드명 + 다른 표기 + "브랜드 제품명" |
+| post_count, sources, sample_urls | [2]에서 언급된 게시물 수, 소스, 예시 주소 3개 |
+| first_seen, is_new | 처음 후보에 오른 날짜, 이번 주에 처음인지 |
+| short_name | 이름이 2글자 이하라 일반 단어와 겹칠 수 있으면 true |
+| selected, rank | post_count 순위, 상위 30개(후보 상한)만 `selected = true`로 ③에 넘김 |
+| note | 사람이 볼 메모 |
 
 ### 수집 규칙
 
@@ -184,10 +202,12 @@ Top5 브랜드마다 LLM이 아래 형식으로 답합니다. 이 형식이 곧 
 }
 ```
 
-- **verdict:** "주목" 또는 "지켜볼 것" 둘 중 하나. 근거가 약하면 "지켜볼 것"입니다.
+- **verdict:** "주목" 또는 "지켜볼 것" 둘 중 하나. 근거가 약하면 "지켜볼 것"입니다. **"근거 부족" 플래그가 붙으면 코드가 "지켜볼 것"으로 고정합니다**(settings `force_watch_on_thin_evidence`, 기본 true).
 - **reasons:** 정확히 3개. 각 이유에 [4]의 `link_id`를 1개 이상 붙입니다.
-- **근거 링크는 LLM이 URL을 쓰지 않고 `link_id`만 고릅니다.** 코드가 [4]에서 URL을 꺼내 붙이고, [4]에 없는 ID는 버립니다. 존재하지 않는 링크가 카드에 나가는 것을 막기 위해서입니다.
-- **LLM에 넣는 것:** 브랜드명, G·S 숫자, [4]의 해당 브랜드 행(link_id, 제목, 설명 앞부분, 날짜, has_utm).
+- **근거 링크는 LLM이 URL을 쓰지 않고 `link_id`만 고릅니다.** 코드가 [4]에서 URL을 꺼내 붙이고, [4]에 없는 ID와 기준 주(지난주 일요일) 이후 날짜의 링크는 버립니다. 존재하지 않는 링크나 미래 정보가 카드에 나가는 것을 막기 위해서입니다. 근거가 하나도 남지 않은 이유는 빼고, 이유가 3개 미만이 되면 `status = incomplete`로 표시합니다.
+- **LLM에 넣는 것:** 브랜드명, G·S 숫자, [4]의 해당 브랜드 행(link_id, 제목, 설명 앞부분, 날짜, has_utm). 브랜드당 최대 12개.
+- **verdicts 탭 칼럼:** key, run_date, rank, brand, verdict, one_line, reasons_json, risks, G, S, mentions_4w, evidence_count, status, dropped_reasons, verdict_forced, checked_at. `reasons_json`에는 이유마다 코드가 붙인 링크(url, title, source, date)가 들어갑니다.
+- **status:** `ok` 정상 · `incomplete` 근거가 확인된 이유가 3개 미만 · `llm_failed` 판정 없이 숫자만 · `brand_mismatch` LLM이 다른 브랜드 이름을 씀.
 
 **리스크 플래그**
 
@@ -311,8 +331,10 @@ MD는 월요일 아침 Slack 알림 하나를 받고, 브랜드마다 카드를 
 | WF-B 선별·전달 | ④ 점수 → ⑤ 판정 → Slack 발송 | 월 09:00 |
 | WF-C 카드 | 웹훅 2개: 카드 화면 보여 주기, MD 버튼 기록 | 호출될 때 |
 | WF-D 백테스트 | ③ 재수집 + ④ 점수를 날짜만 바꿔 호출 | 수동 |
+| WF-E 오류 알림 | 다른 워크플로가 실패하면 Slack에 알림 (Error Workflow) | 실패할 때 |
+| SUB-3 재수집 · SUB-4 점수 | ③, ④ 하위 워크플로 | WF-A·B·D가 호출 |
 
-- ③과 ④는 **하위 워크플로**로 만들어 WF-A/B와 WF-D가 같이 호출합니다(Execute Workflow). 라이브와 백테스트가 같은 코드로 계산됩니다.
+- ③과 ④는 **하위 워크플로**로 만들어 WF-A/B와 WF-D가 같이 호출합니다(Execute Workflow). 라이브와 백테스트가 같은 코드로 계산됩니다. 주고받는 형식은 [`n8n/README.md`](n8n/README.md)의 "하위 워크플로 입력·출력"을 따릅니다.
 - 모든 워크플로는 시작할 때 settings 탭을 읽습니다. `run_date`가 비어 있으면 오늘, 채워져 있으면 그 날짜를 기준으로 돌아갑니다. 수동 실행과 테스트는 이 값만 바꿉니다.
 - **기간 계산:** "지난주" = `run_date` 직전의 월~일. 16주 = 그 주를 포함해 거슬러 올라간 월요일 16개. 진행 중인 이번 주는 쓰지 않습니다.
 
@@ -335,23 +357,26 @@ MD는 월요일 아침 Slack 알림 하나를 받고, 브랜드마다 카드를 
 
 | 단계 | 입력 | 출력 | 실패하면 |
 | --- | --- | --- | --- |
-| ② 정제 | [2] 게시물 50개씩 (제목 + 설명) | `{"brands":[{"brand":"메노킨","aliases":["MENOKIN"],"product":"버블팩"}]}` → 합치고 중복 제거 후 candidates 탭 | 1회 재시도, 그래도 실패하면 그 묶음만 건너뜀 |
-| ⑤ 판정 | 5장에 적은 입력 | 5장 JSON | 형식 검사 실패 시 1회 재시도, 그래도 실패하면 판정 없이 숫자만 담은 카드 |
+| ② 정제 | [2] 게시물 50개씩 (제목 + 설명, 게시물마다 번호 `p12`) | `{"items":[{"post_id":"p12","brands":[{"brand":"메노킨","as_written":"MENOKIN","product":"버블팩"}]}]}` → 게시물 번호로 출처를 확인하고, 같은 글에서 나온 표기와 settings `brand_aliases`로 합친 뒤 candidates 탭 | 형식 오류는 1회 자동 수정, 그래도 실패하면 그 묶음만 건너뜀 |
+| ⑤ 판정 | 5장에 적은 입력 | 5장 JSON | 형식 오류는 1회 자동 수정, 그래도 실패하면 판정 없이 숫자만 담은 카드 (`status = llm_failed`) |
 
 - 모델은 팀이 가진 키의 모델 하나를 ②⑤에 공통으로 쓰고, `temperature=0`으로 둡니다.
+- **프롬프트 인젝션 방어:** 게시물과 근거는 `<게시물>`, `<근거>` 구분자 안에 넣고 그 안의 지시는 따르지 않게 합니다. 꺾쇠와 백틱은 지워서 구분자를 빠져나가지 못하게 합니다.
 - 처음 2주는 실행이 끝난 뒤 candidates 탭을 훑어서, 브랜드가 아닌 이름은 제외 목록에 넣습니다. 실행을 멈추고 기다리지는 않습니다.
 
 ### 시트 쓰기
 
 - 탭과 칼럼 이름은 3장·8장 그대로 씁니다.
-- 덮어쓸 때 기준 키: weekly = `brand + week_start + source + metric`, links = `url`, scores·verdicts = `brand + run_date`. 같은 주를 다시 돌려도 행이 중복되지 않습니다.
+- 덮어쓸 때 기준 키: weekly = `brand + week_start + source + metric`, links = `url`, candidates·scores·verdicts = `key` 칼럼(`run_date|brand`). n8n 시트 노드는 기준 칼럼을 하나만 받아서 candidates·scores·verdicts에 `key` 칼럼을 둡니다. 같은 주를 다시 돌려도 행이 중복되지 않습니다.
+- 시트에는 RAW로 씁니다. 사람이 입력한 값(승인 메모 등)이 `=`, `+`, `-`, `@`로 시작하면 앞에 `'`를 붙여 수식으로 실행되지 않게 합니다.
 - ④ 점수는 Code 노드(JS) 하나에서 weekly를 읽어 계산합니다.
 
 ### 카드 화면과 Slack
 
-- **카드:** WF-C의 GET 웹훅(`/card?brand=&run_date=`)이 시트를 읽어 HTML로 응답합니다. 별도 앱은 만들지 않습니다.
-- **버튼:** 관심 / 보류 / 제외 + 메모를 POST 웹훅(`/approve`)으로 보내고, approvals 탭에 기록한 뒤 "기록했습니다" 화면을 보여 줍니다.
-- **Slack:** 채널 하나에 Slack 노드로 발송합니다. 알림에는 카드 링크만 넣고 버튼은 카드 화면에만 둡니다. Slack 인터랙션 설정이 필요 없습니다.
+- **카드:** WF-C의 GET 웹훅(`/webhook/earlybud/card?brand=&run_date=`)이 시트를 읽어 HTML로 응답합니다. 별도 앱은 만들지 않습니다. 카드 화면에 필요한 데이터는 페이지 안 `window.CARD` 하나에 담기고, 형식은 [`n8n/README.md`](n8n/README.md)의 "카드 데이터"에 있습니다.
+- **버튼:** 관심 / 보류 / 제외 + 이름 + 메모를 POST 웹훅(`/webhook/earlybud/approve`)으로 보내고, approvals 탭에 기록한 뒤 "기록했습니다" 화면을 보여 줍니다.
+- **주소 설정:** settings 탭 `webhook_base_url`에 `https://<n8n 주소>/webhook/earlybud`를 넣습니다. Slack 알림의 카드 링크와 카드의 버튼 주소가 이 값으로 만들어집니다.
+- **Slack:** 채널 하나에 Slack 노드로 발송합니다. 채널은 settings 탭 `slack_channel`(채널 ID)로 정합니다. 알림에는 카드 링크만 넣고 버튼은 카드 화면에만 둡니다. Slack 인터랙션 설정이 필요 없습니다.
 
 ### 실패 처리
 
@@ -382,7 +407,7 @@ MD는 월요일 아침 Slack 알림 하나를 받고, 브랜드마다 카드를 
 | 백테스트 수집 기간(앞 28주 + 뒤 4주) 정리 | 함께 | 12/3 |
 | 현업 MD 섭외: 이름과 만날 날짜 | 지민 | 12/7 주 |
 
-**돌려 보고 조정할 값** (settings 탭에 두고, 코드를 고치지 않고 바꿈)
+**돌려 보고 조정할 값** (settings 탭에 두고, 코드를 고치지 않고 바꿈. settings 탭의 전체 키 목록은 [`n8n/README.md`](n8n/README.md))
 
 | 값 | 첫 값 | 어디서 쓰나 |
 | --- | --- | --- |
@@ -402,3 +427,4 @@ MD는 월요일 아침 Slack 알림 하나를 받고, 브랜드마다 카드를 
 | 2026-12-01 | 지민 | 10장 역할 분배 수정: 1차 워크플로(승재, 화) · 데이터 연결(여은, 수) · 백테스트 + 1차 워크플로 보완(은지, 목) |
 | 2026-12-01 | 지민 | 10장에 그 밖의 할 일 4개와 담당 추가 (API 키: 여은, 채널·시트: 지민, 백테스트 기간: 12/3 함께, MD 섭외: 지민) |
 | 2026-12-01 | 지민 | **v2.** 8장 일정을 10장 역할·마감에 맞춰 다시 작성(12/7 첫 정기 실행 기준). 10장 마감에 날짜 추가, 머리말에 최신본 안내 |
+| 2026-12-01 | 승재 | **v3.** 1차 워크플로를 만들며 정한 것 반영: [4]에 description 칼럼 추가(⑤ 입력), candidates 탭 칼럼 정의, candidates·scores·verdicts 덮어쓰기 기준을 `key` 칼럼 하나로(n8n 시트 노드 제약), ② LLM 출력 형식(post_id·as_written), "근거 부족"이면 "지켜볼 것"으로 고정, 미래 날짜 근거 제외, verdicts 칼럼과 status, 웹훅 주소 `/webhook/earlybud/...`, WF-E 오류 알림, 프롬프트·수식 주입 방어 |

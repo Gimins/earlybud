@@ -1,0 +1,61 @@
+// 설정 정리: settings 탭(key | value)을 읽어 기본값을 채우고, run_date 기준 기간을 계산한다.
+// run_date가 비어 있으면 오늘(한국 시간). 수동 실행·테스트는 settings 탭의 run_date만 바꾼다.
+const sheet_id = String($('상수').first().json.sheet_id || '').trim();
+if (!sheet_id || sheet_id.includes('여기에')) throw new Error('상수 노드에 시트 ID를 넣어 주세요');
+
+const raw = {};
+for (const it of $input.all()) {
+  const k = String(it.json.key ?? '').trim();
+  if (k) raw[k] = String(it.json.value ?? '').trim();
+}
+const DEF = {
+  category_name: '마스크팩',
+  category_queries: '마스크팩, 시트마스크, 겔마스크, 워시오프팩',
+  exclude_brands: '',
+  brand_aliases: '',
+  min_mentions_4w: 5,
+  candidate_cap: 30,
+  top_n: 5,
+  ad_flag_ratio: 0.5,
+  min_evidence: 3,
+  weak_search_s: 1.2,
+  backtest_g: 2,
+  extract_batch_size: 50,
+  max_evidence_in_prompt: 12,
+  force_watch_on_thin_evidence: 'true',
+  slack_channel: '',
+  webhook_base_url: '',
+  past_pattern_line: '',
+  backtest_brands: '',
+  backtest_skip_collect: 'false',
+};
+const v = k => (raw[k] !== undefined && raw[k] !== '') ? raw[k] : DEF[k];
+const settings = {
+  category_name: String(v('category_name')),
+  category_queries: list(v('category_queries')),
+  exclude_brands: list(v('exclude_brands')),
+  brand_aliases: String(v('brand_aliases')),
+  min_mentions_4w: num(v('min_mentions_4w'), 5),
+  candidate_cap: num(v('candidate_cap'), 30),
+  top_n: num(v('top_n'), 5),
+  ad_flag_ratio: num(v('ad_flag_ratio'), 0.5),
+  min_evidence: num(v('min_evidence'), 3),
+  weak_search_s: num(v('weak_search_s'), 1.2),
+  backtest_g: num(v('backtest_g'), 2),
+  extract_batch_size: Math.max(5, num(v('extract_batch_size'), 50)),
+  max_evidence_in_prompt: Math.max(3, num(v('max_evidence_in_prompt'), 12)),
+  force_watch_on_thin_evidence: truthy(v('force_watch_on_thin_evidence')),
+  slack_channel: String(v('slack_channel')),
+  webhook_base_url: String(v('webhook_base_url')).replace(/\/+$/, ''),
+  past_pattern_line: String(v('past_pattern_line')),
+  backtest_brands: list(v('backtest_brands')),
+  backtest_skip_collect: truthy(v('backtest_skip_collect')),
+};
+
+let run_date = raw.run_date || '';
+const run_date_source = run_date ? 'settings' : 'today';
+if (!run_date) run_date = kstNow().slice(0, 10);
+run_date = toDate(run_date);
+if (!/^\d{4}-\d{2}-\d{2}$/.test(run_date)) throw new Error(`settings 탭 run_date 형식이 잘못됐어요: ${raw.run_date} (YYYY-MM-DD)`);
+
+return [{ json: { sheet_id, run_date, run_date_source, period: periodFor(run_date), settings, started_at: kstNow() } }];

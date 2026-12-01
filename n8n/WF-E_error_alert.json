@@ -1,0 +1,146 @@
+{
+  "name": "WF-E 오류 알림",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "bff14062-370d-5c55-986f-0acfda0453bb",
+      "name": "오류 발생",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "455fa13c-7d8c-56ea-8951-6cb8325e1b11",
+              "name": "slack_channel",
+              "value": "여기에_채널_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "364cdc2a-e12a-505c-a763-a368560aa40d",
+      "name": "상수",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 오류 알림 (SPEC 9장): [오류] 워크플로 이름 · 노드 · 메시지\nconst e = $input.first().json;\nconst wf = e.workflow?.name || '(이름 없음)';\nconst node = e.execution?.lastNodeExecuted || e.trigger?.error?.node?.name || '-';\nconst msg = String(e.execution?.error?.message || e.trigger?.error?.message || '알 수 없는 오류').slice(0, 300);\nconst url = e.execution?.url ? `\\n<${e.execution.url}|실행 기록 보기>` : '';\nreturn [{ json: { channel: $('상수').first().json.slack_channel, text: `[오류] ${wf} · ${node} · ${msg}${url}` } }];\n"
+      },
+      "id": "cc78f0d6-4a6a-53a4-9016-a30e76fddddf",
+      "name": "오류 메시지",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "accessToken",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $json.channel }}",
+          "mode": "id"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "5d9daf1d-0239-54cc-99c5-13343fd0ebc8",
+      "name": "Slack 보내기",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "",
+          "name": "slack_bot"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "content": "## WF-E 오류 알림\nWF-A~D 설정의 Error workflow로 지정. 실패하면 [오류] 워크플로 · 노드 · 메시지를 Slack으로.",
+        "height": 160,
+        "width": 420
+      },
+      "id": "442e5ffe-4a6c-56a8-93e4-a3808e298ff0",
+      "name": "안내",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -220
+      ]
+    }
+  ],
+  "connections": {
+    "오류 발생": {
+      "main": [
+        [
+          {
+            "node": "상수",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "상수": {
+      "main": [
+        [
+          {
+            "node": "오류 메시지",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "오류 메시지": {
+      "main": [
+        [
+          {
+            "node": "Slack 보내기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Seoul",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

@@ -1,0 +1,357 @@
+{
+  "name": "WF-D 백테스트",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "fd1ebf11-aa67-5216-8147-32c8eed33d01",
+      "name": "수동 실행",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "75f4fa5a-21b7-5d0c-91b5-603ff03f9819",
+              "name": "sheet_id",
+              "value": "여기에_시트_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "63c92795-4f1a-50fa-b503-1038e4634765",
+      "name": "상수",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('상수').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "settings",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "f9cf8d64-0360-5dfa-b637-9f21ccdb8498",
+      "name": "settings 읽기",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "google_sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── 공통 도구 (여러 Code 노드에 같은 내용이 들어 있음. 고치면 build로 한꺼번에 반영) ──\nconst _d = s => new Date(s + 'T00:00:00Z');\nconst _fmt = x => x.toISOString().slice(0, 10);\nconst addDays = (s, n) => _fmt(new Date(_d(s).getTime() + n * 864e5));\n// run_date 기준 기간. \"지난주\" = run_date 직전의 월~일, 16주 = 지난주를 포함해 거슬러 올라간 월요일 16개\nfunction periodFor(runDate) {\n  const dow = _d(runDate).getUTCDay();\n  const thisMonday = addDays(runDate, -((dow + 6) % 7));\n  const last_week_start = addDays(thisMonday, -7);\n  const last_week_end = addDays(thisMonday, -1);\n  const weeks = [];\n  for (let k = 15; k >= 0; k--) weeks.push(addDays(last_week_start, -7 * k));\n  return {\n    run_date: runDate, last_week_start, last_week_end, weeks,\n    recent4: weeks.slice(12), prior12: weeks.slice(0, 12),\n    start_date: weeks[0], end_date: last_week_end,\n    posts_from: weeks[12], posts_to: last_week_end,\n  };\n}\n// 브랜드 비교용 키: 대소문자·공백·기호 무시\nconst keyOf = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\\s\\-_.·・'’\"(){}\\[\\]!?,&+™®/]/g, '');\n// 날짜 정리: 20261120 / 2026-11-20 / ISO(UTC) → YYYY-MM-DD (한국 날짜)\nconst toDate = v => {\n  const s = String(v ?? '').trim();\n  if (!s) return '';\n  if (/^\\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return s;\n  const t = Date.parse(s);\n  return isNaN(t) ? '' : _fmt(new Date(t + 9 * 3600e3));\n};\n// 웹에서 온 글 정리: 태그·엔티티 제거, 꺾쇠·백틱 제거(구분자 탈출 방지), 공백 정리\nconst clean = s => String(s ?? '')\n  .replace(/<[^>]*>/g, ' ')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&apos;/g, \"'\").replace(/&lt;|&gt;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/[<>`]/g, ' ')\n  .replace(/\\s+/g, ' ').trim();\nconst truthy = v => v === true || /^(true|1|yes|y|o)$/i.test(String(v ?? '').trim());\nconst num = (v, d = null) => {\n  if (v === '' || v == null) return d;\n  const n = Number(String(v).replace(/,/g, ''));\n  return isNaN(n) ? d : n;\n};\nconst list = v => String(v ?? '').split(/[,\\n]/).map(s => s.trim()).filter(Boolean);\nconst kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z', '+09:00');\nconst round2 = x => (x == null || !isFinite(x)) ? null : Math.round(x * 100) / 100;\n// ── 공통 도구 끝 ──\n\n// 설정 정리: settings 탭(key | value)을 읽어 기본값을 채우고, run_date 기준 기간을 계산한다.\n// run_date가 비어 있으면 오늘(한국 시간). 수동 실행·테스트는 settings 탭의 run_date만 바꾼다.\nconst sheet_id = String($('상수').first().json.sheet_id || '').trim();\nif (!sheet_id || sheet_id.includes('여기에')) throw new Error('상수 노드에 시트 ID를 넣어 주세요');\n\nconst raw = {};\nfor (const it of $input.all()) {\n  const k = String(it.json.key ?? '').trim();\n  if (k) raw[k] = String(it.json.value ?? '').trim();\n}\nconst DEF = {\n  category_name: '마스크팩',\n  category_queries: '마스크팩, 시트마스크, 겔마스크, 워시오프팩',\n  exclude_brands: '',\n  brand_aliases: '',\n  min_mentions_4w: 5,\n  candidate_cap: 30,\n  top_n: 5,\n  ad_flag_ratio: 0.5,\n  min_evidence: 3,\n  weak_search_s: 1.2,\n  backtest_g: 2,\n  extract_batch_size: 50,\n  max_evidence_in_prompt: 12,\n  force_watch_on_thin_evidence: 'true',\n  slack_channel: '',\n  webhook_base_url: '',\n  past_pattern_line: '',\n  backtest_brands: '',\n  backtest_skip_collect: 'false',\n};\nconst v = k => (raw[k] !== undefined && raw[k] !== '') ? raw[k] : DEF[k];\nconst settings = {\n  category_name: String(v('category_name')),\n  category_queries: list(v('category_queries')),\n  exclude_brands: list(v('exclude_brands')),\n  brand_aliases: String(v('brand_aliases')),\n  min_mentions_4w: num(v('min_mentions_4w'), 5),\n  candidate_cap: num(v('candidate_cap'), 30),\n  top_n: num(v('top_n'), 5),\n  ad_flag_ratio: num(v('ad_flag_ratio'), 0.5),\n  min_evidence: num(v('min_evidence'), 3),\n  weak_search_s: num(v('weak_search_s'), 1.2),\n  backtest_g: num(v('backtest_g'), 2),\n  extract_batch_size: Math.max(5, num(v('extract_batch_size'), 50)),\n  max_evidence_in_prompt: Math.max(3, num(v('max_evidence_in_prompt'), 12)),\n  force_watch_on_thin_evidence: truthy(v('force_watch_on_thin_evidence')),\n  slack_channel: String(v('slack_channel')),\n  webhook_base_url: String(v('webhook_base_url')).replace(/\\/+$/, ''),\n  past_pattern_line: String(v('past_pattern_line')),\n  backtest_brands: list(v('backtest_brands')),\n  backtest_skip_collect: truthy(v('backtest_skip_collect')),\n};\n\nlet run_date = raw.run_date || '';\nconst run_date_source = run_date ? 'settings' : 'today';\nif (!run_date) run_date = kstNow().slice(0, 10);\nrun_date = toDate(run_date);\nif (!/^\\d{4}-\\d{2}-\\d{2}$/.test(run_date)) throw new Error(`settings 탭 run_date 형식이 잘못됐어요: ${raw.run_date} (YYYY-MM-DD)`);\n\nreturn [{ json: { sheet_id, run_date, run_date_source, period: periodFor(run_date), settings, started_at: kstNow() } }];\n"
+      },
+      "id": "383fe142-fb0b-54cc-8aab-32288af5ea5b",
+      "name": "설정 정리",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── 공통 도구 (여러 Code 노드에 같은 내용이 들어 있음. 고치면 build로 한꺼번에 반영) ──\nconst _d = s => new Date(s + 'T00:00:00Z');\nconst _fmt = x => x.toISOString().slice(0, 10);\nconst addDays = (s, n) => _fmt(new Date(_d(s).getTime() + n * 864e5));\n// run_date 기준 기간. \"지난주\" = run_date 직전의 월~일, 16주 = 지난주를 포함해 거슬러 올라간 월요일 16개\nfunction periodFor(runDate) {\n  const dow = _d(runDate).getUTCDay();\n  const thisMonday = addDays(runDate, -((dow + 6) % 7));\n  const last_week_start = addDays(thisMonday, -7);\n  const last_week_end = addDays(thisMonday, -1);\n  const weeks = [];\n  for (let k = 15; k >= 0; k--) weeks.push(addDays(last_week_start, -7 * k));\n  return {\n    run_date: runDate, last_week_start, last_week_end, weeks,\n    recent4: weeks.slice(12), prior12: weeks.slice(0, 12),\n    start_date: weeks[0], end_date: last_week_end,\n    posts_from: weeks[12], posts_to: last_week_end,\n  };\n}\n// 브랜드 비교용 키: 대소문자·공백·기호 무시\nconst keyOf = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\\s\\-_.·・'’\"(){}\\[\\]!?,&+™®/]/g, '');\n// 날짜 정리: 20261120 / 2026-11-20 / ISO(UTC) → YYYY-MM-DD (한국 날짜)\nconst toDate = v => {\n  const s = String(v ?? '').trim();\n  if (!s) return '';\n  if (/^\\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return s;\n  const t = Date.parse(s);\n  return isNaN(t) ? '' : _fmt(new Date(t + 9 * 3600e3));\n};\n// 웹에서 온 글 정리: 태그·엔티티 제거, 꺾쇠·백틱 제거(구분자 탈출 방지), 공백 정리\nconst clean = s => String(s ?? '')\n  .replace(/<[^>]*>/g, ' ')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&apos;/g, \"'\").replace(/&lt;|&gt;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/[<>`]/g, ' ')\n  .replace(/\\s+/g, ' ').trim();\nconst truthy = v => v === true || /^(true|1|yes|y|o)$/i.test(String(v ?? '').trim());\nconst num = (v, d = null) => {\n  if (v === '' || v == null) return d;\n  const n = Number(String(v).replace(/,/g, ''));\n  return isNaN(n) ? d : n;\n};\nconst list = v => String(v ?? '').split(/[,\\n]/).map(s => s.trim()).filter(Boolean);\nconst kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z', '+09:00');\nconst round2 = x => (x == null || !isFinite(x)) ? null : Math.round(x * 100) / 100;\n// ── 공통 도구 끝 ──\n\n// 백테스트 대상 (SPEC 7장 표). YouTube 할당량 때문에 하루에 브랜드 1~2개씩: settings의 backtest_brands로 고른다(비우면 전부).\nconst ctx = $('설정 정리').first().json;\nconst S = ctx.settings;\nconst TARGETS = [\n  { brand: '바이오던스', kind: '뜬 브랜드(간접 근거)', outcome_week: '2023-04-17', start_date: '2022-10-03', end_date: '2023-05-21', search_terms: ['바이오던스'] },\n  { brand: '메노킨', kind: '뜬 브랜드', outcome_week: '2025-05-05', start_date: '2024-10-21', end_date: '2025-06-29', search_terms: ['메노킨', '메노킨 버블팩'] },\n  { brand: '리터니티', kind: '뜬 브랜드', outcome_week: '2025-05-05', start_date: '2024-10-21', end_date: '2025-06-29', search_terms: ['리터니티', '리터니티 율무팩'] },\n  { brand: '샤르드', kind: '반짝 브랜드(대조군)', outcome_week: '', start_date: '2025-09-08', end_date: '2026-04-26', search_terms: ['샤르드', '샤르드 멜라필', '멜라필 크림 마스크'] },\n];\nconst want = new Set(S.backtest_brands.map(keyOf));\nconst picked = TARGETS.filter(t => !want.size || want.has(keyOf(t.brand)));\nreturn picked.map(t => {\n  // G를 계산할 수 있는 첫 주(앞 16주 뒤)부터 끝 주까지, 매주 월요일 run_date\n  const weeks = [];\n  for (let w = t.start_date; w <= t.end_date; w = addDays(w, 7)) weeks.push(w);\n  const eval_dates = weeks.slice(15).map(w => addDays(w, 7));\n  return { json: {\n    ...t,\n    sheet_id: ctx.sheet_id,\n    mode: 'backtest',\n    run_date: addDays(t.end_date, 1),\n    weeks,\n    eval_dates,\n    brands: [{ brand: t.brand, search_terms: t.search_terms }],\n    settings: S,\n    skip_collect: S.backtest_skip_collect,\n  } };\n});\n"
+      },
+      "id": "bcf99c93-89ba-5868-8cea-61266174c50a",
+      "name": "백테스트 대상",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "7e8a8581-c3ce-551f-8408-9349b8a89fc9",
+              "leftValue": "={{ $json.skip_collect }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "52c37cfc-4385-532e-9158-d82eb9ef08ba",
+      "name": "수집 건너뛰나",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "SUB-3 재수집 (여은)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "363bb4fa-1492-5ad0-9dcf-c735e634036b",
+      "name": "③ 재수집",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('백테스트 대상').all();"
+      },
+      "id": "ef1b327c-0141-56ed-83b1-1e5acab372ff",
+      "name": "④에 넘길 것",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "SUB-4 점수 (은지)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "cc37fcf5-f6e8-52a1-8f68-56f63e5d5d93",
+      "name": "④ 점수",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── 공통 도구 (여러 Code 노드에 같은 내용이 들어 있음. 고치면 build로 한꺼번에 반영) ──\nconst _d = s => new Date(s + 'T00:00:00Z');\nconst _fmt = x => x.toISOString().slice(0, 10);\nconst addDays = (s, n) => _fmt(new Date(_d(s).getTime() + n * 864e5));\n// run_date 기준 기간. \"지난주\" = run_date 직전의 월~일, 16주 = 지난주를 포함해 거슬러 올라간 월요일 16개\nfunction periodFor(runDate) {\n  const dow = _d(runDate).getUTCDay();\n  const thisMonday = addDays(runDate, -((dow + 6) % 7));\n  const last_week_start = addDays(thisMonday, -7);\n  const last_week_end = addDays(thisMonday, -1);\n  const weeks = [];\n  for (let k = 15; k >= 0; k--) weeks.push(addDays(last_week_start, -7 * k));\n  return {\n    run_date: runDate, last_week_start, last_week_end, weeks,\n    recent4: weeks.slice(12), prior12: weeks.slice(0, 12),\n    start_date: weeks[0], end_date: last_week_end,\n    posts_from: weeks[12], posts_to: last_week_end,\n  };\n}\n// 브랜드 비교용 키: 대소문자·공백·기호 무시\nconst keyOf = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\\s\\-_.·・'’\"(){}\\[\\]!?,&+™®/]/g, '');\n// 날짜 정리: 20261120 / 2026-11-20 / ISO(UTC) → YYYY-MM-DD (한국 날짜)\nconst toDate = v => {\n  const s = String(v ?? '').trim();\n  if (!s) return '';\n  if (/^\\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return s;\n  const t = Date.parse(s);\n  return isNaN(t) ? '' : _fmt(new Date(t + 9 * 3600e3));\n};\n// 웹에서 온 글 정리: 태그·엔티티 제거, 꺾쇠·백틱 제거(구분자 탈출 방지), 공백 정리\nconst clean = s => String(s ?? '')\n  .replace(/<[^>]*>/g, ' ')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&apos;/g, \"'\").replace(/&lt;|&gt;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/[<>`]/g, ' ')\n  .replace(/\\s+/g, ' ').trim();\nconst truthy = v => v === true || /^(true|1|yes|y|o)$/i.test(String(v ?? '').trim());\nconst num = (v, d = null) => {\n  if (v === '' || v == null) return d;\n  const n = Number(String(v).replace(/,/g, ''));\n  return isNaN(n) ? d : n;\n};\nconst list = v => String(v ?? '').split(/[,\\n]/).map(s => s.trim()).filter(Boolean);\nconst kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z', '+09:00');\nconst round2 = x => (x == null || !isFinite(x)) ? null : Math.round(x * 100) / 100;\n// ── 공통 도구 끝 ──\n\n// N주 먼저: 브랜드별로 포착 시점(G >= backtest_g 이면서 S > 1인 첫 주)과 결과 시점의 차이를 계산한다.\nconst targets = $('백테스트 대상').all().map(i => i.json);\nconst rows = $input.all().map(i => i.json).filter(r => r.brand);\nreturn targets.map(t => {\n  const mine = rows.filter(r => keyOf(r.brand) === keyOf(t.brand)).sort((a, b) => a.capture_week < b.capture_week ? -1 : 1);\n  const first = mine.find(r => r.capture);\n  const capture_week = first ? first.capture_week : '';\n  let weeks_ahead = null;\n  if (capture_week && t.outcome_week) weeks_ahead = Math.round((Date.parse(t.outcome_week) - Date.parse(capture_week)) / (7 * 864e5));\n  let verdict;\n  if (!t.outcome_week) verdict = capture_week ? '반짝 브랜드를 잡음 (거짓 경보)' : '반짝 브랜드를 걸러냄';\n  else if (!capture_week) verdict = '포착 못 함';\n  else verdict = weeks_ahead > 0 ? `${weeks_ahead}주 먼저 포착` : `${-weeks_ahead}주 늦게 포착`;\n  return { json: {\n    brand: t.brand, kind: t.kind, outcome_week: t.outcome_week,\n    capture_week, weeks_ahead, verdict,\n    weeks_scored: mine.length,\n    series: mine.map(r => ({ week: r.capture_week, G: r.G, S: r.S, capture: r.capture })),\n  } };\n});\n"
+      },
+      "id": "e96fa40b-d200-599a-8f6d-fb7fd3162a59",
+      "name": "N주 먼저",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## WF-D 백테스트 · 수동\nSPEC 7장 브랜드 4개 × (앞 28주 + 뒤 4주). ③·④를 라이브와 **같은 하위 워크플로**로 부름.\n- YouTube 할당량: settings 탭 backtest_brands에 하루 1~2개만\n- 이미 수집했으면 backtest_skip_collect = true (점수만 다시)\n결과: N주 먼저 노드 (포착 주, 결과 주, 주간 G·S)",
+        "height": 240,
+        "width": 480
+      },
+      "id": "857a2534-a783-572b-b855-06861a55de7a",
+      "name": "안내",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        -320
+      ]
+    }
+  ],
+  "connections": {
+    "상수": {
+      "main": [
+        [
+          {
+            "node": "settings 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "settings 읽기": {
+      "main": [
+        [
+          {
+            "node": "설정 정리",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "수동 실행": {
+      "main": [
+        [
+          {
+            "node": "상수",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "설정 정리": {
+      "main": [
+        [
+          {
+            "node": "백테스트 대상",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "백테스트 대상": {
+      "main": [
+        [
+          {
+            "node": "수집 건너뛰나",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "수집 건너뛰나": {
+      "main": [
+        [
+          {
+            "node": "④에 넘길 것",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "③ 재수집",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "③ 재수집": {
+      "main": [
+        [
+          {
+            "node": "④에 넘길 것",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "④에 넘길 것": {
+      "main": [
+        [
+          {
+            "node": "④ 점수",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "④ 점수": {
+      "main": [
+        [
+          {
+            "node": "N주 먼저",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Seoul",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

@@ -1,0 +1,643 @@
+{
+  "name": "WF-C 카드 (웹훅)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "earlybud/card",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "7ccfb461-2dd7-56cf-8c87-c5697667a005",
+      "name": "카드 요청",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "af03948c-88c2-513d-8c19-6a075698718b"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "earlybud/approve",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "91c3ff5c-9474-5259-a811-6300773a29f0",
+      "name": "승인 요청",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "e76b3358-0f1c-55c6-b225-2e442093dab8"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b000b463-98b4-5cb7-8639-8a174b96c128",
+              "name": "sheet_id",
+              "value": "여기에_시트_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "374be65c-cbff-521b-b566-737d4891cc22",
+      "name": "상수",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b12c6b9a-1592-5dc1-8f98-b958459c0964",
+              "leftValue": "={{ $('카드 요청').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "045ef5ae-f367-5edd-b5c3-514eef012aa7",
+      "name": "카드 요청인가",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        440,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('상수').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "settings",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "7120dc99-892a-5c33-a277-b3ad7ab28da1",
+      "name": "settings 읽기",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "google_sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── 공통 도구 (여러 Code 노드에 같은 내용이 들어 있음. 고치면 build로 한꺼번에 반영) ──\nconst _d = s => new Date(s + 'T00:00:00Z');\nconst _fmt = x => x.toISOString().slice(0, 10);\nconst addDays = (s, n) => _fmt(new Date(_d(s).getTime() + n * 864e5));\n// run_date 기준 기간. \"지난주\" = run_date 직전의 월~일, 16주 = 지난주를 포함해 거슬러 올라간 월요일 16개\nfunction periodFor(runDate) {\n  const dow = _d(runDate).getUTCDay();\n  const thisMonday = addDays(runDate, -((dow + 6) % 7));\n  const last_week_start = addDays(thisMonday, -7);\n  const last_week_end = addDays(thisMonday, -1);\n  const weeks = [];\n  for (let k = 15; k >= 0; k--) weeks.push(addDays(last_week_start, -7 * k));\n  return {\n    run_date: runDate, last_week_start, last_week_end, weeks,\n    recent4: weeks.slice(12), prior12: weeks.slice(0, 12),\n    start_date: weeks[0], end_date: last_week_end,\n    posts_from: weeks[12], posts_to: last_week_end,\n  };\n}\n// 브랜드 비교용 키: 대소문자·공백·기호 무시\nconst keyOf = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\\s\\-_.·・'’\"(){}\\[\\]!?,&+™®/]/g, '');\n// 날짜 정리: 20261120 / 2026-11-20 / ISO(UTC) → YYYY-MM-DD (한국 날짜)\nconst toDate = v => {\n  const s = String(v ?? '').trim();\n  if (!s) return '';\n  if (/^\\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return s;\n  const t = Date.parse(s);\n  return isNaN(t) ? '' : _fmt(new Date(t + 9 * 3600e3));\n};\n// 웹에서 온 글 정리: 태그·엔티티 제거, 꺾쇠·백틱 제거(구분자 탈출 방지), 공백 정리\nconst clean = s => String(s ?? '')\n  .replace(/<[^>]*>/g, ' ')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&apos;/g, \"'\").replace(/&lt;|&gt;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/[<>`]/g, ' ')\n  .replace(/\\s+/g, ' ').trim();\nconst truthy = v => v === true || /^(true|1|yes|y|o)$/i.test(String(v ?? '').trim());\nconst num = (v, d = null) => {\n  if (v === '' || v == null) return d;\n  const n = Number(String(v).replace(/,/g, ''));\n  return isNaN(n) ? d : n;\n};\nconst list = v => String(v ?? '').split(/[,\\n]/).map(s => s.trim()).filter(Boolean);\nconst kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z', '+09:00');\nconst round2 = x => (x == null || !isFinite(x)) ? null : Math.round(x * 100) / 100;\n// ── 공통 도구 끝 ──\n\n// 설정 정리: settings 탭(key | value)을 읽어 기본값을 채우고, run_date 기준 기간을 계산한다.\n// run_date가 비어 있으면 오늘(한국 시간). 수동 실행·테스트는 settings 탭의 run_date만 바꾼다.\nconst sheet_id = String($('상수').first().json.sheet_id || '').trim();\nif (!sheet_id || sheet_id.includes('여기에')) throw new Error('상수 노드에 시트 ID를 넣어 주세요');\n\nconst raw = {};\nfor (const it of $input.all()) {\n  const k = String(it.json.key ?? '').trim();\n  if (k) raw[k] = String(it.json.value ?? '').trim();\n}\nconst DEF = {\n  category_name: '마스크팩',\n  category_queries: '마스크팩, 시트마스크, 겔마스크, 워시오프팩',\n  exclude_brands: '',\n  brand_aliases: '',\n  min_mentions_4w: 5,\n  candidate_cap: 30,\n  top_n: 5,\n  ad_flag_ratio: 0.5,\n  min_evidence: 3,\n  weak_search_s: 1.2,\n  backtest_g: 2,\n  extract_batch_size: 50,\n  max_evidence_in_prompt: 12,\n  force_watch_on_thin_evidence: 'true',\n  slack_channel: '',\n  webhook_base_url: '',\n  past_pattern_line: '',\n  backtest_brands: '',\n  backtest_skip_collect: 'false',\n};\nconst v = k => (raw[k] !== undefined && raw[k] !== '') ? raw[k] : DEF[k];\nconst settings = {\n  category_name: String(v('category_name')),\n  category_queries: list(v('category_queries')),\n  exclude_brands: list(v('exclude_brands')),\n  brand_aliases: String(v('brand_aliases')),\n  min_mentions_4w: num(v('min_mentions_4w'), 5),\n  candidate_cap: num(v('candidate_cap'), 30),\n  top_n: num(v('top_n'), 5),\n  ad_flag_ratio: num(v('ad_flag_ratio'), 0.5),\n  min_evidence: num(v('min_evidence'), 3),\n  weak_search_s: num(v('weak_search_s'), 1.2),\n  backtest_g: num(v('backtest_g'), 2),\n  extract_batch_size: Math.max(5, num(v('extract_batch_size'), 50)),\n  max_evidence_in_prompt: Math.max(3, num(v('max_evidence_in_prompt'), 12)),\n  force_watch_on_thin_evidence: truthy(v('force_watch_on_thin_evidence')),\n  slack_channel: String(v('slack_channel')),\n  webhook_base_url: String(v('webhook_base_url')).replace(/\\/+$/, ''),\n  past_pattern_line: String(v('past_pattern_line')),\n  backtest_brands: list(v('backtest_brands')),\n  backtest_skip_collect: truthy(v('backtest_skip_collect')),\n};\n\nlet run_date = raw.run_date || '';\nconst run_date_source = run_date ? 'settings' : 'today';\nif (!run_date) run_date = kstNow().slice(0, 10);\nrun_date = toDate(run_date);\nif (!/^\\d{4}-\\d{2}-\\d{2}$/.test(run_date)) throw new Error(`settings 탭 run_date 형식이 잘못됐어요: ${raw.run_date} (YYYY-MM-DD)`);\n\nreturn [{ json: { sheet_id, run_date, run_date_source, period: periodFor(run_date), settings, started_at: kstNow() } }];\n"
+      },
+      "id": "abc71041-946a-596f-944e-9ddf412bd7b5",
+      "name": "설정 정리",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('설정 정리').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "verdicts",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "3973c8a2-f314-590e-8039-270972506f73",
+      "name": "verdicts 읽기",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1100,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "google_sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('설정 정리').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "weekly",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "c77a5eb6-94ce-5cb5-9945-743b432e3b5e",
+      "name": "weekly 읽기",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1320,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "google_sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('설정 정리').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "approvals",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "dd947e3f-8c66-5cde-84c6-f568ee5e7035",
+      "name": "approvals 읽기",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1540,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "google_sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── 공통 도구 (여러 Code 노드에 같은 내용이 들어 있음. 고치면 build로 한꺼번에 반영) ──\nconst _d = s => new Date(s + 'T00:00:00Z');\nconst _fmt = x => x.toISOString().slice(0, 10);\nconst addDays = (s, n) => _fmt(new Date(_d(s).getTime() + n * 864e5));\n// run_date 기준 기간. \"지난주\" = run_date 직전의 월~일, 16주 = 지난주를 포함해 거슬러 올라간 월요일 16개\nfunction periodFor(runDate) {\n  const dow = _d(runDate).getUTCDay();\n  const thisMonday = addDays(runDate, -((dow + 6) % 7));\n  const last_week_start = addDays(thisMonday, -7);\n  const last_week_end = addDays(thisMonday, -1);\n  const weeks = [];\n  for (let k = 15; k >= 0; k--) weeks.push(addDays(last_week_start, -7 * k));\n  return {\n    run_date: runDate, last_week_start, last_week_end, weeks,\n    recent4: weeks.slice(12), prior12: weeks.slice(0, 12),\n    start_date: weeks[0], end_date: last_week_end,\n    posts_from: weeks[12], posts_to: last_week_end,\n  };\n}\n// 브랜드 비교용 키: 대소문자·공백·기호 무시\nconst keyOf = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\\s\\-_.·・'’\"(){}\\[\\]!?,&+™®/]/g, '');\n// 날짜 정리: 20261120 / 2026-11-20 / ISO(UTC) → YYYY-MM-DD (한국 날짜)\nconst toDate = v => {\n  const s = String(v ?? '').trim();\n  if (!s) return '';\n  if (/^\\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return s;\n  const t = Date.parse(s);\n  return isNaN(t) ? '' : _fmt(new Date(t + 9 * 3600e3));\n};\n// 웹에서 온 글 정리: 태그·엔티티 제거, 꺾쇠·백틱 제거(구분자 탈출 방지), 공백 정리\nconst clean = s => String(s ?? '')\n  .replace(/<[^>]*>/g, ' ')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&apos;/g, \"'\").replace(/&lt;|&gt;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/[<>`]/g, ' ')\n  .replace(/\\s+/g, ' ').trim();\nconst truthy = v => v === true || /^(true|1|yes|y|o)$/i.test(String(v ?? '').trim());\nconst num = (v, d = null) => {\n  if (v === '' || v == null) return d;\n  const n = Number(String(v).replace(/,/g, ''));\n  return isNaN(n) ? d : n;\n};\nconst list = v => String(v ?? '').split(/[,\\n]/).map(s => s.trim()).filter(Boolean);\nconst kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z', '+09:00');\nconst round2 = x => (x == null || !isFinite(x)) ? null : Math.round(x * 100) / 100;\n// ── 공통 도구 끝 ──\n\n// 카드 만들기: GET /card?brand=&run_date= → verdicts·weekly·approvals 탭을 읽어 카드 HTML을 만든다.\n// 화면 디자인은 지민님 card/ 폴더 HTML로 바꿀 자리. 데이터는 window.CARD 하나로 넘긴다 (형식은 n8n/README.md \"카드 데이터\").\nconst ctx = $('설정 정리').first().json;\nconst S = ctx.settings;\nconst q = $('카드 요청').first().json.query || {};\nconst brand = String(q.brand || '').trim().slice(0, 60);\nlet run_date = toDate(q.run_date);\n\nconst esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#39;');\nconst page = (title, body, status = 200) => [{ json: { status, html: `<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>${esc(title)}</title></head><body style=\"font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px\">${body}</body></html>` } }];\n\nif (!brand) return page('카드 없음', '<p>브랜드가 지정되지 않았습니다.</p>', 400);\nconst bk = keyOf(brand);\nconst verdicts = $('verdicts 읽기').all().map(i => i.json).filter(r => r.brand && keyOf(r.brand) === bk);\nif (!run_date) run_date = verdicts.map(r => toDate(r.run_date)).sort().pop() || '';\nconst v = verdicts.find(r => toDate(r.run_date) === run_date);\nif (!v) return page('카드 없음', `<p>${esc(brand)} · ${esc(run_date)} 판정 기록이 없습니다.</p>`, 404);\n\nconst P = periodFor(run_date);\nconst series = { youtube: P.weeks.map(() => 0), datalab: P.weeks.map(() => null) };\nfor (const it of $('weekly 읽기').all()) {\n  const r = it.json;\n  if (!r.brand || keyOf(r.brand) !== bk) continue;\n  const wi = P.weeks.indexOf(toDate(r.week_start));\n  if (wi < 0) continue;\n  const val = num(r.value, 0);\n  if (r.source === 'youtube' && r.metric === 'mentions') series.youtube[wi] += val;\n  if (r.source === 'naver_datalab' && r.metric === 'search_index') series.datalab[wi] = (series.datalab[wi] || 0) + val;\n}\nconst decisions = $('approvals 읽기').all().map(i => i.json)\n  .filter(r => r.brand && keyOf(r.brand) === bk && toDate(r.run_date) === run_date)\n  .map(r => ({ decision: r.decision, memo: r.memo, who: r.who, decided_at: r.decided_at }));\n\nlet reasons = [];\ntry { reasons = JSON.parse(v.reasons_json || '[]'); } catch (e) { reasons = []; }\n\nconst CARD = {\n  brand: v.brand, run_date, verdict: v.verdict || '', one_line: v.one_line || '',\n  numbers: { G: num(v.G), S: num(v.S), mentions_4w: num(v.mentions_4w) },\n  weeks: P.weeks, series,\n  reasons, risks: String(v.risks || '').split(',').map(s => s.trim()).filter(Boolean),\n  past_pattern: S.past_pattern_line || '',\n  status: v.status || '',\n  decisions,\n  approve_url: `${S.webhook_base_url}/approve`,\n};\n\n// ── 임시 템플릿 (지민님 HTML로 교체) ──\nconst spark = (arr, color) => {\n  const vals = arr.map(x => x ?? 0), max = Math.max(1, ...vals), w = 300, h = 60;\n  const pts = vals.map((x, i) => `${(i * w / (vals.length - 1)).toFixed(1)},${(h - x / max * (h - 4) - 2).toFixed(1)}`).join(' ');\n  return `<svg viewBox=\"0 0 ${w} ${h}\" width=\"100%\" height=\"${h}\" role=\"img\"><polyline fill=\"none\" stroke=\"${color}\" stroke-width=\"2\" points=\"${pts}\"/></svg>`;\n};\nconst fx = x => x == null ? '-' : `×${Number(x).toFixed(1)}`;\nconst body = `\n<p style=\"color:#666;margin:0\">${esc(S.category_name)} · ${esc(run_date)} 기준</p>\n<h1 style=\"margin:4px 0\">${esc(CARD.brand)} <small style=\"font-size:16px;padding:2px 8px;border-radius:12px;background:${CARD.verdict === '주목' ? '#e6f4ea' : '#f1f3f4'}\">${esc(CARD.verdict || '판정 없음')}</small></h1>\n<p style=\"font-size:18px\">${esc(CARD.one_line)}</p>\n<p><b>언급 ${fx(CARD.numbers.G)}</b> · <b>검색 ${fx(CARD.numbers.S)}</b> · 최근 4주 영상 ${CARD.numbers.mentions_4w ?? '-'}개</p>\n<div><small>YouTube 언급 (16주)</small>${spark(series.youtube, '#c5221f')}<small>네이버 검색 지수 (16주)</small>${spark(series.datalab, '#1a73e8')}</div>\n<h2>뜨는 이유</h2><ol>${reasons.map(r => `<li>${esc(r.text)}<br>${(r.links || []).map(l => `<a href=\"${esc(l.url)}\" target=\"_blank\" rel=\"noopener\">${esc(l.title || l.url)}</a> <small>(${esc(l.source)} · ${esc(l.date || '')})</small>`).join('<br>')}</li>`).join('')}</ol>\n${CARD.risks.length ? `<p>⚠️ ${CARD.risks.map(esc).join(' · ')}</p>` : ''}\n${CARD.past_pattern ? `<p style=\"color:#555\">📈 ${esc(CARD.past_pattern)}</p>` : ''}\n<h2>MD 결정</h2>\n${decisions.length ? `<p><small>기록: ${decisions.map(d => `${esc(d.who)} ${esc(d.decision)} (${esc(String(d.decided_at).slice(0, 16))})`).join(', ')}</small></p>` : ''}\n<form method=\"POST\" action=\"${esc(CARD.approve_url)}\">\n<input type=\"hidden\" name=\"brand\" value=\"${esc(CARD.brand)}\"><input type=\"hidden\" name=\"run_date\" value=\"${esc(run_date)}\">\n<label><input type=\"radio\" name=\"decision\" value=\"관심\" required> 관심</label>\n<label><input type=\"radio\" name=\"decision\" value=\"보류\"> 보류</label>\n<label><input type=\"radio\" name=\"decision\" value=\"제외\"> 제외</label><br><br>\n<input name=\"who\" placeholder=\"이름\" maxlength=\"40\" required> <br><br>\n<textarea name=\"memo\" placeholder=\"메모 (선택)\" maxlength=\"500\" rows=\"3\" style=\"width:100%\"></textarea><br><br>\n<button type=\"submit\">기록하기</button>\n</form>\n<script>window.CARD = ${JSON.stringify(CARD).replace(/</g, '\\\\u003c')};</script>`;\nreturn page(`${CARD.brand} · 얼리버드`, body);\n"
+      },
+      "id": "faa47102-f376-5787-aa2c-dbc8615046e3",
+      "name": "카드 만들기",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseCode": "={{ $json.status || 200 }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "299196de-19b4-54e4-8ec1-357ea25939a1",
+      "name": "카드 응답",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1980,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── 공통 도구 (여러 Code 노드에 같은 내용이 들어 있음. 고치면 build로 한꺼번에 반영) ──\nconst _d = s => new Date(s + 'T00:00:00Z');\nconst _fmt = x => x.toISOString().slice(0, 10);\nconst addDays = (s, n) => _fmt(new Date(_d(s).getTime() + n * 864e5));\n// run_date 기준 기간. \"지난주\" = run_date 직전의 월~일, 16주 = 지난주를 포함해 거슬러 올라간 월요일 16개\nfunction periodFor(runDate) {\n  const dow = _d(runDate).getUTCDay();\n  const thisMonday = addDays(runDate, -((dow + 6) % 7));\n  const last_week_start = addDays(thisMonday, -7);\n  const last_week_end = addDays(thisMonday, -1);\n  const weeks = [];\n  for (let k = 15; k >= 0; k--) weeks.push(addDays(last_week_start, -7 * k));\n  return {\n    run_date: runDate, last_week_start, last_week_end, weeks,\n    recent4: weeks.slice(12), prior12: weeks.slice(0, 12),\n    start_date: weeks[0], end_date: last_week_end,\n    posts_from: weeks[12], posts_to: last_week_end,\n  };\n}\n// 브랜드 비교용 키: 대소문자·공백·기호 무시\nconst keyOf = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\\s\\-_.·・'’\"(){}\\[\\]!?,&+™®/]/g, '');\n// 날짜 정리: 20261120 / 2026-11-20 / ISO(UTC) → YYYY-MM-DD (한국 날짜)\nconst toDate = v => {\n  const s = String(v ?? '').trim();\n  if (!s) return '';\n  if (/^\\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return s;\n  const t = Date.parse(s);\n  return isNaN(t) ? '' : _fmt(new Date(t + 9 * 3600e3));\n};\n// 웹에서 온 글 정리: 태그·엔티티 제거, 꺾쇠·백틱 제거(구분자 탈출 방지), 공백 정리\nconst clean = s => String(s ?? '')\n  .replace(/<[^>]*>/g, ' ')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&apos;/g, \"'\").replace(/&lt;|&gt;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/[<>`]/g, ' ')\n  .replace(/\\s+/g, ' ').trim();\nconst truthy = v => v === true || /^(true|1|yes|y|o)$/i.test(String(v ?? '').trim());\nconst num = (v, d = null) => {\n  if (v === '' || v == null) return d;\n  const n = Number(String(v).replace(/,/g, ''));\n  return isNaN(n) ? d : n;\n};\nconst list = v => String(v ?? '').split(/[,\\n]/).map(s => s.trim()).filter(Boolean);\nconst kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z', '+09:00');\nconst round2 = x => (x == null || !isFinite(x)) ? null : Math.round(x * 100) / 100;\n// ── 공통 도구 끝 ──\n\n// 승인 검사: POST /approve (카드 화면의 폼) → 값을 검사하고 approvals 탭 행을 만든다.\nconst b = $('승인 요청').first().json.body || {};\nconst esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst brand = String(b.brand || '').trim().slice(0, 60);\nconst run_date = toDate(b.run_date);\nconst decision = String(b.decision || '').trim();\nconst who = clean(b.who).slice(0, 40);\nconst memo = clean(b.memo).slice(0, 500);\nconst wrap = (msg, back) => `<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>얼리버드</title></head><body style=\"font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px\"><p>${msg}</p>${back}</body></html>`;\n\nconst ok = !!brand && /^\\d{4}-\\d{2}-\\d{2}$/.test(run_date) && ['관심', '보류', '제외'].includes(decision) && !!who;\nif (!ok) return [{ json: { ok: false, html: wrap('입력이 올바르지 않습니다. 이름과 결정을 확인해 주세요.', '<p><a href=\"javascript:history.back()\">돌아가기</a></p>') } }];\n// 시트 수식으로 해석되지 않게 맨 앞 =,+,-,@ 를 막는다\nconst safe = s => /^[=+\\-@]/.test(s) ? `'${s}` : s;\nconst back = `<p><a href=\"javascript:history.back()\">카드로 돌아가기</a></p>`;\nreturn [{ json: {\n  ok: true,\n  row: { run_date, brand: safe(brand), decision, memo: safe(memo), who: safe(who), decided_at: kstNow() },\n  html: wrap(`기록했습니다: <b>${esc(brand)}</b> → ${esc(decision)}`, back),\n} }];\n"
+      },
+      "id": "e9c37d24-2a29-5f20-ba5b-4299a295a1f5",
+      "name": "승인 검사",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "c4f20569-a90c-5fe2-bc56-3a70eb7efdcf",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "2cff9c39-4090-5165-ad2a-56af7a4ca0c7",
+      "name": "입력 맞나",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// approvals 탭에 쓸 칼럼만\nreturn [{ json: $('승인 검사').first().json.row }];\n"
+      },
+      "id": "13677a94-3273-588a-92ec-0de259aae14e",
+      "name": "승인 행",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('상수').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "approvals",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "insertInNewColumn"
+        }
+      },
+      "id": "daa091f3-401e-59cb-aa8c-0eefcc16abd2",
+      "name": "approvals 쓰기",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1320,
+        220
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "google_sheets"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('승인 검사').first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "a106d87b-ebb1-5398-9c6e-68c5f6386088",
+      "name": "승인 응답",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1540,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseCode": 400,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "73bf76ec-52be-5057-84cc-766a231e00ae",
+      "name": "잘못된 요청 응답",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1100,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## WF-C 카드 (웹훅 2개)\n- GET  /webhook/earlybud/card?brand=&run_date=  → 카드 HTML\n- POST /webhook/earlybud/approve  → approvals 탭에 기록 → \"기록했습니다\"\n화면은 **카드 만들기** 노드의 임시 템플릿. 지민님 HTML은 window.CARD 데이터를 읽어 그리면 됨 (n8n/README.md \"카드 데이터\").\n활성화(Active)해야 Production URL이 열림. https://<n8n 주소>/webhook/earlybud 를 settings 탭 webhook_base_url에 넣기",
+        "height": 260,
+        "width": 520
+      },
+      "id": "e011a893-d9d6-5664-8e9c-4598c3d1664c",
+      "name": "안내",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        -340
+      ]
+    }
+  ],
+  "connections": {
+    "카드 요청": {
+      "main": [
+        [
+          {
+            "node": "상수",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 요청": {
+      "main": [
+        [
+          {
+            "node": "상수",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "상수": {
+      "main": [
+        [
+          {
+            "node": "카드 요청인가",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "카드 요청인가": {
+      "main": [
+        [
+          {
+            "node": "settings 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "승인 검사",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "settings 읽기": {
+      "main": [
+        [
+          {
+            "node": "설정 정리",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "설정 정리": {
+      "main": [
+        [
+          {
+            "node": "verdicts 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "verdicts 읽기": {
+      "main": [
+        [
+          {
+            "node": "weekly 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "weekly 읽기": {
+      "main": [
+        [
+          {
+            "node": "approvals 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "approvals 읽기": {
+      "main": [
+        [
+          {
+            "node": "카드 만들기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "카드 만들기": {
+      "main": [
+        [
+          {
+            "node": "카드 응답",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 검사": {
+      "main": [
+        [
+          {
+            "node": "입력 맞나",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "입력 맞나": {
+      "main": [
+        [
+          {
+            "node": "승인 행",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "잘못된 요청 응답",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 행": {
+      "main": [
+        [
+          {
+            "node": "approvals 쓰기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "approvals 쓰기": {
+      "main": [
+        [
+          {
+            "node": "승인 응답",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Seoul",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

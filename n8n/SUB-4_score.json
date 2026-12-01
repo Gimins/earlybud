@@ -1,0 +1,337 @@
+{
+  "name": "SUB-4 점수 (은지)",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "d0adc5ae-7082-5d47-afa8-57e43a601b8a",
+      "name": "받기",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('받기').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "weekly",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "34d9b8e1-041b-525f-9e6b-99f1d1c61f23",
+      "name": "weekly 읽기",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "google_sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('받기').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "approvals",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "7d7ccb37-5381-5bb8-87d5-0c9faeeb4397",
+      "name": "approvals 읽기",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "google_sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── 공통 도구 (여러 Code 노드에 같은 내용이 들어 있음. 고치면 build로 한꺼번에 반영) ──\nconst _d = s => new Date(s + 'T00:00:00Z');\nconst _fmt = x => x.toISOString().slice(0, 10);\nconst addDays = (s, n) => _fmt(new Date(_d(s).getTime() + n * 864e5));\n// run_date 기준 기간. \"지난주\" = run_date 직전의 월~일, 16주 = 지난주를 포함해 거슬러 올라간 월요일 16개\nfunction periodFor(runDate) {\n  const dow = _d(runDate).getUTCDay();\n  const thisMonday = addDays(runDate, -((dow + 6) % 7));\n  const last_week_start = addDays(thisMonday, -7);\n  const last_week_end = addDays(thisMonday, -1);\n  const weeks = [];\n  for (let k = 15; k >= 0; k--) weeks.push(addDays(last_week_start, -7 * k));\n  return {\n    run_date: runDate, last_week_start, last_week_end, weeks,\n    recent4: weeks.slice(12), prior12: weeks.slice(0, 12),\n    start_date: weeks[0], end_date: last_week_end,\n    posts_from: weeks[12], posts_to: last_week_end,\n  };\n}\n// 브랜드 비교용 키: 대소문자·공백·기호 무시\nconst keyOf = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\\s\\-_.·・'’\"(){}\\[\\]!?,&+™®/]/g, '');\n// 날짜 정리: 20261120 / 2026-11-20 / ISO(UTC) → YYYY-MM-DD (한국 날짜)\nconst toDate = v => {\n  const s = String(v ?? '').trim();\n  if (!s) return '';\n  if (/^\\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return s;\n  const t = Date.parse(s);\n  return isNaN(t) ? '' : _fmt(new Date(t + 9 * 3600e3));\n};\n// 웹에서 온 글 정리: 태그·엔티티 제거, 꺾쇠·백틱 제거(구분자 탈출 방지), 공백 정리\nconst clean = s => String(s ?? '')\n  .replace(/<[^>]*>/g, ' ')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&apos;/g, \"'\").replace(/&lt;|&gt;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/[<>`]/g, ' ')\n  .replace(/\\s+/g, ' ').trim();\nconst truthy = v => v === true || /^(true|1|yes|y|o)$/i.test(String(v ?? '').trim());\nconst num = (v, d = null) => {\n  if (v === '' || v == null) return d;\n  const n = Number(String(v).replace(/,/g, ''));\n  return isNaN(n) ? d : n;\n};\nconst list = v => String(v ?? '').split(/[,\\n]/).map(s => s.trim()).filter(Boolean);\nconst kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z', '+09:00');\nconst round2 = x => (x == null || !isFinite(x)) ? null : Math.round(x * 100) / 100;\n// ── 공통 도구 끝 ──\n\n// ④ 점수 — 임시 구현 (SPEC 4장·7장 그대로). 은지님 코드로 바꿀 자리.\n// 입력 { sheet_id, mode: 'live' | 'backtest', run_date, eval_dates?: [...], brands?: [...], settings }\n//   live: eval_dates = [run_date], 이번 주 수집된 브랜드만, 제외 목록 적용, Top N\n//   backtest: eval_dates = 여러 run_date, 절대 기준 capture = G >= backtest_g && S > 1\n// 출력: (run_date × 브랜드) 행\nconst inp = $('받기').first().json;\nconst S = inp.settings;\nconst mode = inp.mode || 'live';\nconst evalDates = (inp.eval_dates && inp.eval_dates.length) ? inp.eval_dates : [inp.run_date];\nconst only = (inp.brands && inp.brands.length) ? new Set(inp.brands.map(b => keyOf(typeof b === 'string' ? b : b.brand))) : null;\n\n// weekly 색인: brandKey → 'source|metric' → week_start → 합\nconst idx = new Map();\nconst display = new Map();\nfor (const it of $('weekly 읽기').all()) {\n  const r = it.json;\n  if (!r.brand || !r.week_start) continue;\n  const k = keyOf(r.brand);\n  if (only && !only.has(k)) continue;\n  const val = num(r.value);\n  if (val == null) continue;\n  if (!display.has(k)) display.set(k, String(r.brand).trim());\n  const sm = `${String(r.source).trim()}|${String(r.metric).trim()}`;\n  if (!idx.has(k)) idx.set(k, new Map());\n  const m = idx.get(k);\n  if (!m.has(sm)) m.set(sm, new Map());\n  const w = toDate(r.week_start);\n  m.get(sm).set(w, (m.get(sm).get(w) || 0) + val);\n}\n\n// 제외: settings 제외 목록 + MD가 \"제외\"를 누른 브랜드(그 run_date 이전 기록)\nconst excl = new Set(S.exclude_brands.map(keyOf));\nconst mdExcluded = [];\nfor (const it of $('approvals 읽기').all()) {\n  const r = it.json;\n  if (r.brand && String(r.decision).trim() === '제외') mdExcluded.push({ k: keyOf(r.brand), d: toDate(r.run_date) });\n}\n\nconst avg = a => a.reduce((s, x) => s + x, 0) / a.length;\nconst out = [];\nfor (const rd of evalDates) {\n  const P = periodFor(rd);\n  const rows = [];\n  for (const [k, m] of idx) {\n    const yt = m.get('youtube|mentions');\n    if (!yt) continue;\n    const hasAny = P.weeks.some(w => yt.has(w));\n    if (!hasAny) continue;\n    if (mode === 'live' && !yt.has(P.last_week_start)) continue; // 이번 주에 수집된 브랜드만\n    const y = P.weeks.map(w => yt.get(w) || 0);\n    const dlm = m.get('naver_datalab|search_index');\n    const hasDl = dlm && P.weeks.some(w => dlm.has(w));\n    const dl = hasDl ? P.weeks.map(w => dlm.get(w) || 0) : null;\n    const y4 = avg(y.slice(12)), y12 = avg(y.slice(0, 12));\n    const G = y4 / (y12 === 0 ? 1 : y12);\n    let Sv = null, d4 = null, d12 = null;\n    if (dl) { d4 = avg(dl.slice(12)); d12 = avg(dl.slice(0, 12)); Sv = d4 / (d12 === 0 ? 1 : d12); }\n    const mentions_4w = y.slice(12).reduce((s, x) => s + x, 0);\n    const excluded = mode === 'live' && (excl.has(k) || mdExcluded.some(e => e.k === k && (!e.d || e.d < rd)));\n    rows.push({\n      key: `${rd}|${display.get(k)}`,\n      run_date: rd, mode, brand: display.get(k),\n      G: round2(G), S: round2(Sv), mentions_4w,\n      yt_4w_avg: round2(y4), yt_12w_avg: round2(y12), dl_4w_avg: round2(d4), dl_12w_avg: round2(d12),\n      pass_min: mentions_4w >= S.min_mentions_4w,\n      pass_g: G > 1,\n      pass_s: Sv != null && Sv > 1,\n      excluded,\n      capture: G >= S.backtest_g && Sv != null && Sv > 1,\n      capture_week: P.last_week_start,\n      rank: 0, is_top: false,\n    });\n  }\n  if (mode === 'live') {\n    const elig = rows.filter(r => r.pass_min && r.pass_g && r.pass_s && !r.excluded)\n      .sort((a, b) => b.G - a.G || b.S - a.S);\n    elig.forEach((r, i) => { r.rank = i + 1; r.is_top = i < S.top_n; });\n  }\n  out.push(...rows);\n}\nreturn out.map(r => ({ json: r }));\n"
+      },
+      "id": "0a6884fe-aa85-5cc7-91fb-c2a3a8ac4061",
+      "name": "점수 계산",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "d9fa709d-1840-5090-92fd-19c21ca86906",
+              "leftValue": "={{ $json.mode }}",
+              "rightValue": "live",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "87bb08fc-72ba-5a70-b17e-d76db3b52ff2",
+      "name": "라이브인가",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().filter(i => i.json.mode === 'live');"
+      },
+      "id": "e86b5ebf-a316-578b-a3ed-59dcdabe029b",
+      "name": "scores 칼럼",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('받기').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "scores",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "key"
+          ],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "insertInNewColumn"
+        }
+      },
+      "id": "4ea2a3c0-30d8-5893-9ae1-6da834fbe21d",
+      "name": "scores 쓰기",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1320,
+        -100
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "google_sheets"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// live: Top N만 순위대로 넘긴다\nreturn $('점수 계산').all().map(i => i.json).filter(r => r.is_top).sort((a, b) => a.rank - b.rank).map(r => ({ json: r }));\n"
+      },
+      "id": "224499b5-a81c-589b-a287-5fe591dc2b81",
+      "name": "Top N 넘기기",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -100
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('점수 계산').all();"
+      },
+      "id": "3df245f9-69e1-5e79-a704-c553714daa45",
+      "name": "백테스트 결과 넘기기",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        120
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "content": "## SUB-4 점수 (은지)\n**점수 계산** 노드는 SPEC 4장·7장대로 만든 *임시* 코드. 은지님 코드로 바꿔도 입력·출력 형식만 지키면 됨.\n- live: Top N을 순위대로 반환 (WF-B)\n- backtest: eval_dates마다 G·S·capture 반환 (WF-D)",
+        "height": 220,
+        "width": 480
+      },
+      "id": "78b3c537-5d21-5fb3-a50a-6af96999d553",
+      "name": "안내",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        -320
+      ]
+    }
+  ],
+  "connections": {
+    "받기": {
+      "main": [
+        [
+          {
+            "node": "weekly 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "weekly 읽기": {
+      "main": [
+        [
+          {
+            "node": "approvals 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "approvals 읽기": {
+      "main": [
+        [
+          {
+            "node": "점수 계산",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "점수 계산": {
+      "main": [
+        [
+          {
+            "node": "라이브인가",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "라이브인가": {
+      "main": [
+        [
+          {
+            "node": "scores 칼럼",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "백테스트 결과 넘기기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "scores 칼럼": {
+      "main": [
+        [
+          {
+            "node": "scores 쓰기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "scores 쓰기": {
+      "main": [
+        [
+          {
+            "node": "Top N 넘기기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Seoul",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

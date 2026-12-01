@@ -1,0 +1,70 @@
+{
+  "name": "SUB-3 재수집 (여은)",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "4c843610-c675-53e7-bb21-de6ce28426c9",
+      "name": "받기",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ③ 브랜드별 재수집 — 여은님 코드로 바꿀 자리 (이 노드 대신 수집 노드들을 넣으면 됨)\n//\n// 입력 (item 1개, WF-A와 WF-D가 같은 형식으로 넘김)\n//   { sheet_id, mode: 'live' | 'backtest', run_date, start_date, end_date, weeks: [...월요일],\n//     brands: [ { brand: '메노킨', search_terms: ['메노킨', 'MENOKIN', '메노킨 버블팩'] } ] }\n//\n// 할 일 (SPEC 3장·9장)\n//   - weekly 탭 [3]: brand, week_start, source, metric, value, query, collected_at  (키: brand + week_start + source + metric)\n//   - links 탭 [4]: link_id, brand, source, url, title, description, published_at, views, comments, has_utm  (키: url)\n//     ※ description은 스펙 [4]에 아직 없음. ⑤ 판정 입력에 \"설명 앞부분\"이 들어가서 추가 제안 중\n//\n// 출력: 브랜드마다 item 1개 { brand, status: 'ok' | 'failed', weekly_rows, link_rows }\n//\n// 연결 전에는 weekly·links 탭을 손으로 채워서 ④⑤를 테스트하면 된다.\nconst inp = $input.first().json;\nreturn (inp.brands || []).map(b => ({ json: {\n  brand: b.brand,\n  status: 'placeholder',\n  weekly_rows: 0,\n  link_rows: 0,\n  note: '③ 수집 코드 연결 전: weekly·links 탭을 직접 채워 테스트',\n} }));\n"
+      },
+      "id": "5abcd46e-ea89-5331-81af-5bc8adc76bc9",
+      "name": "③ 브랜드별 재수집 (여은 코드 자리)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## SUB-3 재수집 (여은)\nWF-A(라이브)와 WF-D(백테스트)가 **같은 형식**으로 부름.\n입력·출력 형식은 Code 노드 맨 위 주석과 n8n/README.md 참고.\nweekly 탭은 brand+week_start+source+metric, links 탭은 url 기준으로 덮어쓰기.",
+        "height": 200,
+        "width": 460
+      },
+      "id": "7f35eeb4-14b9-5b24-90d7-921ee679535f",
+      "name": "안내",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ]
+    }
+  ],
+  "connections": {
+    "받기": {
+      "main": [
+        [
+          {
+            "node": "③ 브랜드별 재수집 (여은 코드 자리)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Seoul",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
