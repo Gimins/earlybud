@@ -233,8 +233,8 @@ console.log('백테스트');
 const ctxBt = JSON.parse(JSON.stringify(ctx)); ctxBt.settings.backtest_brands = ['메노킨'];
 const tg = run('d_targets.js', { '설정 정리': [ctxBt] }, []);
 assert.equal(tg.length, 1);
-assert.equal(tg[0].weeks.length, 36);
-assert.equal(tg[0].eval_dates[0], '2025-02-10');
+assert.equal(tg[0].weeks.length, 69);            // 월요일 2024-03-04 ~ 2025-06-23 (메노킨 기간을 앞당김)
+assert.equal(tg[0].eval_dates[0], '2024-06-24');
 // 메노킨 가짜 시계열: 2025-03-24 주부터 급증
 const wk = tg[0].weeks;
 const btWeekly = [];
@@ -248,7 +248,27 @@ assert.equal(btScores.length, tg[0].eval_dates.length);
 const lead = run('d_lead.js', { '백테스트 대상': tg }, btScores)[0];
 assert.equal(lead.capture_week, '2025-03-24');
 assert.equal(lead.weeks_ahead, 6);
+assert.equal(lead.censored, false);
+assert.equal(lead.capture_week_2w, '2025-03-24');
 ok(`메노킨 가짜 데이터: 포착 ${lead.capture_week}, 결과 ${lead.outcome_week} → ${lead.verdict}`);
+// 언급이 적으면 G·S가 기준을 넘어도 포착하지 않음 (라이브 최소 언급과 같은 문턱)
+const thin = [];
+// 직전엔 4주에 1건, 이후엔 2주에 1건 → G = 2지만 최근 4주 언급은 2건뿐
+wk.forEach((w, i) => {
+  const boom = w >= '2025-03-24';
+  thin.push({ brand: '메노킨', week_start: w, source: 'youtube', metric: 'mentions', value: boom ? (i % 2 === 0 ? 1 : 0) : (i % 4 === 0 ? 1 : 0) });
+  thin.push({ brand: '메노킨', week_start: w, source: 'naver_datalab', metric: 'search_index', value: boom ? 60 : 10 });
+});
+const thinScores = run('s4_score.js', { '받기': [tg[0]], 'weekly 읽기': thin, 'approvals 읽기': [] }, []);
+assert(thinScores.some(r => r.G >= 2 && r.S > 1), '노이즈 구간에서 G·S는 기준을 넘음');
+assert(!thinScores.some(r => r.capture), '최근 4주 언급이 최소 건수 미만이면 포착 안 함');
+ok('언급이 최소 건수 미만이면 G ≥ 2여도 포착하지 않음');
+// 첫 평가 주에 이미 포착 → censored
+const early = btWeekly.map(r => ({ ...r, value: r.week_start >= '2024-06-17' ? (r.source === 'youtube' ? 12 : 60) : (r.source === 'youtube' ? 2 : 10) }));
+const leadEarly = run('d_lead.js', { '백테스트 대상': tg }, run('s4_score.js', { '받기': [tg[0]], 'weekly 읽기': early, 'approvals 읽기': [] }, []))[0];
+assert.equal(leadEarly.censored, true);
+assert(leadEarly.verdict.includes('이상 먼저'));
+ok(`첫 평가 주 포착은 '이상'으로 표시: ${leadEarly.verdict}`);
 
 // 9. 오류 알림
 const er = run('e_error.js', { '상수': [{ slack_channel: 'C1' }] }, [{ workflow: { name: 'WF-B' }, execution: { lastNodeExecuted: '판정 쓰기', error: { message: 'boom' }, url: 'https://x/1' } }])[0];

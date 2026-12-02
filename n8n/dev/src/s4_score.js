@@ -1,7 +1,7 @@
-// ④ 점수 — 임시 구현 (SPEC 4장·7장 그대로). 은지님 코드로 바꿀 자리.
+// ④ 점수 (SPEC 4장·7장). 은지 검토 반영 2026-12-02: 백테스트 포착에 최소 언급 조건 추가.
 // 입력 { sheet_id, mode: 'live' | 'backtest', run_date, eval_dates?: [...], brands?: [...], settings }
 //   live: eval_dates = [run_date], 이번 주 수집된 브랜드만, 제외 목록 적용, Top N
-//   backtest: eval_dates = 여러 run_date, 절대 기준 capture = G >= backtest_g && S > 1
+//   backtest: eval_dates = 여러 run_date, 절대 기준 capture = 최근 4주 언급 >= min_mentions_4w && G >= backtest_g && S > 1
 // 출력: (run_date × 브랜드) 행
 const inp = $('받기').first().json;
 const S = inp.settings;
@@ -66,7 +66,8 @@ for (const rd of evalDates) {
       pass_g: G > 1,
       pass_s: Sv != null && Sv > 1,
       excluded,
-      capture: G >= S.backtest_g && Sv != null && Sv > 1,
+      // 백테스트 포착: 라이브 1단계(최소 언급)와 같은 문턱을 넘은 뒤에만 G·S를 본다 (노이즈로 'N주 먼저'가 부풀지 않게)
+      capture: mentions_4w >= S.min_mentions_4w && G >= S.backtest_g && Sv != null && Sv > 1,
       capture_week: P.last_week_start,
       rank: 0, is_top: false,
     });

@@ -3,7 +3,8 @@ const ctx = $('설정 정리').first().json;
 const S = ctx.settings;
 const TARGETS = [
   { brand: '바이오던스', kind: '뜬 브랜드(간접 근거)', outcome_week: '2023-04-17', start_date: '2022-10-03', end_date: '2023-05-21', search_terms: ['바이오던스'] },
-  { brand: '메노킨', kind: '뜬 브랜드', outcome_week: '2025-05-05', start_date: '2024-10-21', end_date: '2025-06-29', search_terms: ['메노킨', '메노킨 버블팩'] },
+  // 메노킨: 쇼핑 클릭이 2024-11에 이미 올라서(score/data), 상승 전 16주가 들어가도록 2024-03부터 받는다
+  { brand: '메노킨', kind: '뜬 브랜드', outcome_week: '2025-05-05', start_date: '2024-03-04', end_date: '2025-06-29', search_terms: ['메노킨', '메노킨 버블팩'] },
   { brand: '리터니티', kind: '뜬 브랜드', outcome_week: '2025-05-05', start_date: '2024-10-21', end_date: '2025-06-29', search_terms: ['리터니티', '리터니티 율무팩'] },
   { brand: '샤르드', kind: '반짝 브랜드(대조군)', outcome_week: '', start_date: '2025-09-08', end_date: '2026-04-26', search_terms: ['샤르드', '샤르드 멜라필', '멜라필 크림 마스크'] },
 ];
