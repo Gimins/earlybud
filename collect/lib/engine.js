@@ -1,0 +1,178 @@
+// n8n 없이 ①·③을 돌리는 작은 엔진 (담당: 여은)
+// collect/build.py가 n8n 노드에 넣는 것과 **같은 코드**(_helpers.js + _collect.js + 노드 파일)를
+// 같은 순서로 실행하고, HTTP Request 노드가 하는 일(페이지 넘기기, 실패를 { error }로 넘기기, pairedItem)을 흉내 낸다.
+// http는 바꿔 끼울 수 있다: 실제 API(realHttp) 또는 테스트용 가짜(test_collect.js).
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const TEAM_SRC = path.join(ROOT, 'n8n', 'dev', 'src');
+const MY_SRC = path.join(ROOT, 'collect', 'src');
+const HELP = fs.readFileSync(path.join(TEAM_SRC, '_helpers.js'), 'utf8');
+const COLLECT = fs.readFileSync(path.join(MY_SRC, '_collect.js'), 'utf8');
+const { COLLECT: COLLECT_SETTINGS } = new Function(HELP + '\n' + COLLECT + '\nreturn { COLLECT };')();
+const srcOf = f => fs.readFileSync(fs.existsSync(path.join(MY_SRC, f)) ? path.join(MY_SRC, f) : path.join(TEAM_SRC, f), 'utf8');
+
+// item = { json, pairedItem? }
+const wrap = items => ({ all: () => items, first: () => items[0] });
+function runCode(file, nodes, input = [], { collect = true } = {}) {
+  const $ = name => { if (!(name in nodes)) throw new Error(`실행 안 된 노드: ${name}`); return wrap(nodes[name]); };
+  const fn = new Function('$', '$input', HELP + '\n' + (collect ? COLLECT + '\n' : '') + srcOf(file));
+  const out = fn($, wrap(input));
+  if (!Array.isArray(out)) throw new Error(`${file}: 배열을 돌려줘야 함`);
+  return out.map((o, i) => ({ json: o.json, pairedItem: o.pairedItem ?? { item: i } }));
+}
+const J = items => items.map(i => i.json);
+const asItems = arr => arr.map((json, i) => ({ json, pairedItem: { item: i } }));
+
+// HTTP Request 노드 흉내: 요청 item마다 call(json) → 응답 body. 실패는 { error } (onError: continueRegularOutput)
+async function httpNode(reqItems, call, { pages = 1 } = {}) {
+  const out = [];
+  for (let i = 0; i < reqItems.length; i++) {
+    let token = null, n = 0;
+    do {
+      let body;
+      try { body = await call(reqItems[i].json, token); }
+      catch (e) { out.push({ json: { error: { message: e.message } }, pairedItem: { item: i } }); break; }
+      out.push({ json: body, pairedItem: { item: i } });
+      token = body && body.nextPageToken;
+      n++;
+    } while (token && n < pages);
+  }
+  return out;
+}
+
+// ── 실제 API ──
+function loadEnv() {
+  for (const f of [path.join(ROOT, 'collect', '.env'), path.join(ROOT, '.env')]) {
+    if (!fs.existsSync(f)) continue;
+    for (const line of fs.readFileSync(f, 'utf8').split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+      if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+    }
+  }
+}
+function realHttp() {
+  loadEnv();
+  const { YOUTUBE_API_KEY: yt, NAVER_CLIENT_ID: nid, NAVER_CLIENT_SECRET: nsec } = process.env;
+  const need = [];
+  if (!yt) need.push('YOUTUBE_API_KEY');
+  if (!nid || !nsec) need.push('NAVER_CLIENT_ID, NAVER_CLIENT_SECRET');
+  if (need.length) throw new Error(`collect/.env에 ${need.join(', ')}가 없어요 (collect/env.example 참고)`);
+  const usage = { youtube_units: 0, naver_search: 0, datalab: 0 };
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  async function get(url, headers, tries = 3) {
+    for (let t = 1; ; t++) {
+      const res = await fetch(url, { headers });
+      const text = await res.text();
+      let body; try { body = JSON.parse(text); } catch { body = { raw: text.slice(0, 200) }; }
+      if (res.ok) return body;
+      const msg = (body.error && (body.error.message || body.error)) || body.errorMessage || body.raw || res.statusText;
+      // 할당량·권한 오류는 다시 해도 안 됨
+      if (t >= tries || res.status === 403 || res.status === 400 || res.status === 401) throw new Error(`${res.status} ${msg}`);
+      await sleep(5000);
+    }
+  }
+  const naverHeaders = { 'X-Naver-Client-Id': nid, 'X-Naver-Client-Secret': nsec };
+  const qs = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v != null && v !== '')).toString();
+  return {
+    usage,
+    async ytSearch(r, pageToken) {
+      usage.youtube_units += 100;
+      return get('https://www.googleapis.com/youtube/v3/search?' + qs({ part: 'snippet', q: r.q, type: 'video', order: 'date',
+        publishedAfter: r.publishedAfter, publishedBefore: r.publishedBefore, regionCode: 'KR', relevanceLanguage: 'ko',
+        maxResults: 50, pageToken, key: yt }));
+    },
+    async ytVideos(r) {
+      usage.youtube_units += 1;
+      return get('https://www.googleapis.com/youtube/v3/videos?' + qs({ part: 'snippet,statistics', id: r.ids, maxResults: 50, key: yt }));
+    },
+    async naverSearch(r, display, start) {
+      usage.naver_search += 1;
+      await sleep(120);
+      return get(`https://openapi.naver.com/v1/search/${r.endpoint}?` + qs({ query: r.q, display, start, sort: 'date' }), naverHeaders);
+    },
+    async datalab(r) {
+      usage.datalab += 1;
+      const res = await fetch('https://openapi.naver.com/v1/datalab/search', {
+        method: 'POST', headers: { ...naverHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify(r.body) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(`${res.status} ${body.errorMessage || res.statusText}`);
+      return body;
+    },
+  };
+}
+
+// ── ③ 브랜드별 재수집 (SUB-3과 같은 순서) ──
+// input: n8n/README.md "③ 재수집" 형식. 돌려줌: { results, weekly, links } (weekly·links는 시트에 쓸 행)
+async function collectBrands(input, http) {
+  const nodes = { '받기': [{ json: input }] };
+  nodes['③ 준비'] = runCode('s3_prepare.js', nodes);
+  nodes['③ YouTube 검색'] = await httpNode(nodes['③ 준비'], (r, tok) => http.ytSearch(r, tok), { pages: 10 });
+  nodes['③ 영상 ID 묶기'] = runCode('s3_video_ids.js', nodes, nodes['③ YouTube 검색']);
+  nodes['③ 영상 정보'] = await httpNode(nodes['③ 영상 ID 묶기'], r => http.ytVideos(r));
+  nodes['③ 데이터랩 요청'] = runCode('s3_datalab_requests.js', nodes);
+  nodes['③ 데이터랩'] = await httpNode(nodes['③ 데이터랩 요청'], r => http.datalab(r));
+  nodes['③ 근거 요청'] = runCode('s3_naver_requests.js', nodes);
+  const ev = nodes['③ 근거 요청'].filter(i => i.json.q);  // IF 근거 받나
+  if (ev.length) nodes['③ 네이버 근거'] = await httpNode(ev, r => http.naverSearch(r, 10, 1));
+  nodes['③ 브랜드 행 만들기'] = runCode('s3_brand_rows.js', nodes);
+  const weekly = J(runCode('s3_weekly_rows.js', nodes)).filter(r => r.key);
+  const links = J(runCode('s3_link_rows.js', nodes)).filter(r => r.url);
+  const results = J(runCode('s3_result.js', nodes));
+  return { results, weekly, links, nodes };
+}
+
+// ── ① 카테고리 수집 (WF-A와 같은 순서) ── ctx = 설정 정리 결과
+async function collectCategory(ctx, http) {
+  const nodes = { '설정 정리': [{ json: ctx }] };
+  nodes['① YouTube 요청'] = runCode('c1_yt_requests.js', nodes);
+  nodes['① YouTube 검색'] = await httpNode(nodes['① YouTube 요청'], (r, tok) => http.ytSearch(r, tok), { pages: 4 });
+  nodes['① 네이버 요청'] = runCode('c1_naver_requests.js', nodes);
+  nodes['① 네이버 검색'] = await httpNode(nodes['① 네이버 요청'], r => http.naverSearch(r, 100, r.start));
+  nodes['① posts 행 만들기'] = runCode('c1_posts.js', nodes, nodes['① 네이버 검색']);
+  const posts = J(nodes['① posts 행 만들기']).filter(r => r.url);
+  const summary = J(runCode('c1_summary.js', nodes))[0];
+  return { posts, summary, nodes };
+}
+
+// ── 팀 코드 실행 (settings.js, d_targets.js, s4_score.js 등) ──
+const runTeam = (file, nodes, input = []) => J(runCode(file, Object.fromEntries(
+  Object.entries(nodes).map(([k, v]) => [k, asItems(v)])), asItems(input), { collect: false }));
+
+// ── CSV ──
+function parseCSV(text) {
+  const rows = []; let row = [], cur = '', q = false;
+  text = text.replace(/^﻿/, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"' && text[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(cur); cur = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+    else cur += c;
+  }
+  if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+  const [h, ...body] = rows.filter(r => r.some(x => x !== ''));
+  return h ? body.map(r => Object.fromEntries(h.map((k, i) => [k.trim(), (r[i] ?? '').trim()]))) : [];
+}
+const toCSV = (rows, cols) => [cols.join(','), ...rows.map(r => cols.map(c => {
+  const v = r[c] == null ? '' : String(r[c]); return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}).join(','))].join('\n') + '\n';
+
+const WEEKLY_COLS = ['brand', 'week_start', 'source', 'metric', 'value', 'query', 'collected_at', 'key'];
+const LINK_COLS = ['link_id', 'brand', 'source', 'url', 'title', 'description', 'published_at', 'views', 'comments', 'has_utm'];
+const POST_COLS = ['source', 'query', 'url', 'title', 'description', 'published_at'];
+
+// 기존 CSV에 덮어쓰기 (시트의 appendOrUpdate와 같은 기준 키)
+function upsertCSV(file, rows, cols, keyCol) {
+  const old = fs.existsSync(file) ? parseCSV(fs.readFileSync(file, 'utf8')) : [];
+  const m = new Map(old.map(r => [r[keyCol], r]));
+  for (const r of rows) m.set(r[keyCol], r);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, toCSV([...m.values()], cols));
+  return m.size;
+}
+
+module.exports = { ROOT, COLLECT: COLLECT_SETTINGS, runCode, runTeam, httpNode, realHttp, collectBrands, collectCategory,
+  parseCSV, toCSV, upsertCSV, WEEKLY_COLS, LINK_COLS, POST_COLS };

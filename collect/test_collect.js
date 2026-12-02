@@ -1,0 +1,232 @@
+// ①·③ 가짜 API 테스트 (담당: 여은) — 키 없이 돌아감: node collect/test_collect.js
+// n8n 노드와 같은 코드를 가짜 응답으로 돌리고, 결과 weekly를 은지님 점수 코드(s4_score.js)·
+// 승재님 근거 코드(b_evidence.js)에 그대로 넣어 형식이 맞는지 확인한다.
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const E = require('./lib/engine');
+
+const ok = m => console.log('  ✓', m);
+const addDays = (s, n) => new Date(Date.parse(s + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+
+// ── 가짜 API ──
+// videos: { id, brandText, date(YYYY-MM-DD 한국), title, desc, snippetDesc? }
+function fakeHttp({ videos = [], datalab = {}, naver = {}, fail = {} } = {}) {
+  const usage = { youtube_units: 0, naver_search: 0, datalab: 0 };
+  const byId = new Map(videos.map(v => [v.id, v]));
+  const iso = d => `${addDays(d, -1)}T16:00:00Z`; // 한국 날짜 d 01:00
+  return {
+    usage,
+    async ytSearch(r, tok) {
+      usage.youtube_units += 100;
+      if (fail.yt != null && r.q.includes(fail.yt)) throw new Error('403 quotaExceeded');
+      const terms = r.q.split('|');
+      const after = r.publishedAfter, before = r.publishedBefore;
+      // YouTube처럼 검색어와 상관없는 영상도 섞여 나온다 (brandText로 검색어에 걸리는 것만 + noise)
+      const hits = videos.filter(v => (terms.some(t => v.brandText === t) || v.noiseFor === terms[0])
+        && iso(v.date) >= after && iso(v.date) < before)
+        .sort((a, b) => b.date.localeCompare(a.date));
+      const page = tok ? Number(tok) : 0;
+      const items = hits.slice(page * 50, page * 50 + 50).map(v => ({ id: { kind: 'youtube#video', videoId: v.id },
+        snippet: { publishedAt: iso(v.date), title: v.title, description: v.snippetDesc ?? v.desc.slice(0, 100) } }));
+      return { items, ...(hits.length > (page + 1) * 50 ? { nextPageToken: String(page + 1) } : {}) };
+    },
+    async ytVideos(r) {
+      usage.youtube_units += 1;
+      if (fail.videos) throw new Error('500 backendError');
+      return { items: r.ids.split(',').filter(id => byId.has(id)).map(id => {
+        const v = byId.get(id);
+        return { id, snippet: { publishedAt: iso(v.date), title: v.title, description: v.desc },
+                 statistics: { viewCount: '1234', commentCount: '5' } };
+      }) };
+    },
+    async datalab(r) {
+      usage.datalab += 1;
+      const g = r.body.keywordGroups[0];
+      if (fail.datalab === g.groupName) throw new Error('429 rate limit');
+      const d = datalab[g.groupName] || {};
+      const shift = d._sunday ? -1 : 0; // 일요일 시작으로 주는 경우도 맞춰지는지
+      return { startDate: r.body.startDate, endDate: r.body.endDate, timeUnit: 'week',
+        results: [{ title: g.groupName, keywords: g.keywords,
+          data: Object.entries(d).filter(([k]) => k[0] !== '_').map(([w, ratio]) => ({ period: addDays(w, shift), ratio })) }] };
+    },
+    async naverSearch(r, display, start) {
+      usage.naver_search += 1;
+      if (fail.naver === r.source) throw new Error('401 auth');
+      const items = (naver[`${r.source}|${r.q}`] || []).slice(start - 1, start - 1 + display);
+      return { total: items.length, start, display, items };
+    },
+  };
+}
+
+// 메노킨 백테스트용 가짜 영상: 앞 기간은 주 1~2개, 2025-03부터 주 8개 (+ 브랜드명 없는 잡음 영상)
+const target = E.runTeam('d_targets.js', { '설정 정리': [E.runTeam('settings.js', { '상수': [{ sheet_id: 'S' }] },
+  [{ key: 'backtest_brands', value: '메노킨' }])[0]] })[0];
+const vids = [];
+const expect = new Map();
+let n = 0;
+for (const w of target.weeks) {
+  const k = w >= '2025-03-03' ? 8 : (w === target.weeks[20] ? 0 : 1 + (n % 2));
+  expect.set(w, k);
+  for (let i = 0; i < k; i++) {
+    const d = addDays(w, i % 7);
+    vids.push({ id: `m${n++}`, brandText: '메노킨', date: d, title: i % 3 ? `메노킨 버블팩 후기 ${i}` : `모공 클렌징 루틴 ${i}`,
+      // 제목에 없고 설명란 뒤쪽에만 브랜드명이 있는 영상: 검색 결과 설명(앞 100자)으로는 못 찾고 videos.list로만 찾음
+      desc: (i % 3 ? '' : 'x'.repeat(150) + ' 메노킨 버블팩 사용') + (i === 1 ? ' 구매 https://brand.kr/?utm_source=yt' : '') });
+  }
+  vids.push({ id: `noise${w}`, noiseFor: '메노킨', date: addDays(w, 2), title: '그냥 마스크팩 하울', desc: '브랜드 없음' });
+}
+const dl = {};
+target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 60 + i % 5 : 10 + i % 3; });
+
+(async () => {
+  console.log('③ 백테스트 (메노킨, 가짜 API)');
+  const http = fakeHttp({ videos: vids, datalab: { '메노킨': dl } });
+  const r = await E.collectBrands(target, http);
+  const res = r.results[0];
+  assert.equal(res.status, 'ok', JSON.stringify(res.errors));
+  assert.equal(r.weekly.length, target.weeks.length * 2);
+  const yt = r.weekly.filter(x => x.source === 'youtube');
+  for (const w of target.weeks) assert.equal(yt.find(x => x.week_start === w).value, expect.get(w), w);
+  ok(`${target.weeks.length}주 × 2소스 = ${r.weekly.length}행, 영상 없는 주도 0으로, 주별 개수 정확`);
+  assert(yt.every(x => x.query === '메노킨 | 메노킨 버블팩'));
+  assert.equal(yt[0].key, `메노킨|${target.weeks[0]}|youtube|mentions`);
+  ok('잡음 영상(브랜드명 없음) 제외, 설명란 뒤쪽에만 있는 브랜드명도 videos.list로 찾음, key 형식');
+  const dlRows = r.weekly.filter(x => x.source === 'naver_datalab');
+  assert.equal(dlRows.find(x => x.week_start === target.weeks[3]).value, 0);
+  assert.equal(dlRows.find(x => x.week_start === target.weeks[0]).value, dl[target.weeks[0]]);
+  ok('데이터랩 응답에 없는 주는 0');
+  assert.equal(r.links.length, 0);
+  ok('백테스트는 links를 쓰지 않음');
+  assert.equal(r.nodes['③ 준비'].length, Math.ceil(target.weeks.length / E.COLLECT.yt_window_weeks));
+  ok(`긴 기간은 ${E.COLLECT.yt_window_weeks}주씩 ${r.nodes['③ 준비'].length}번 나눠 검색`);
+
+  // 은지님 점수 코드에 그대로 넣기
+  const ctx = E.runTeam('settings.js', { '상수': [{ sheet_id: 'S' }] }, [{ key: 'run_date', value: '2026-12-07' }])[0];
+  const sc = E.runTeam('s4_score.js', { '받기': [{ ...target, settings: ctx.settings }], 'weekly 읽기': r.weekly, 'approvals 읽기': [] });
+  assert.equal(sc.length, target.eval_dates.length);
+  const cap = sc.find(x => x.capture);
+  assert(cap && cap.capture_week >= '2025-03-03', JSON.stringify(cap));
+  ok(`s4_score.js가 그대로 읽음: 평가 ${sc.length}주, 첫 포착 ${cap.capture_week} (G ${cap.G}, S ${cap.S})`);
+
+  // backtest_local.js (은지) 에 CSV로 넣기
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'earlybud-'));
+  const csv = path.join(tmp, 'weekly.csv');
+  E.upsertCSV(csv, r.weekly, E.WEEKLY_COLS, 'key');
+  E.upsertCSV(csv, r.weekly, E.WEEKLY_COLS, 'key');  // 두 번 써도 행이 늘지 않음
+  assert.equal(E.parseCSV(fs.readFileSync(csv, 'utf8')).length, r.weekly.length);
+  const outp = execFileSync('node', [path.join(E.ROOT, 'score', 'backtest_local.js'), '--weekly', csv, '--brands', '메노킨', '--out', tmp], { encoding: 'utf8' });
+  assert(fs.existsSync(path.join(tmp, 'backtest_summary.csv')), outp);
+  ok('같은 key로 다시 써도 행 중복 없음, score/backtest_local.js가 CSV를 읽어 결과를 만듦');
+  fs.rmSync(tmp, { recursive: true, force: true });
+
+  console.log('③ 실패 처리');
+  const many = Array.from({ length: 520 }, (_, i) => ({ id: `t${i}`, brandText: '트렌디', date: '2026-11-10', title: '트렌디 팩', desc: '' }));
+  const live = { sheet_id: 'S', mode: 'live', run_date: ctx.run_date, weeks: ctx.period.weeks,
+    start_date: ctx.period.start_date, end_date: ctx.period.end_date,
+    brands: [{ brand: '트렌디', search_terms: ['트렌디'] }, { brand: '메노킨', search_terms: ['메노킨'] }] };
+  const f1 = await E.collectBrands(live, fakeHttp({ videos: many, datalab: { '트렌디': {}, '메노킨': {} }, fail: { datalab: '메노킨' } }));
+  const tr = f1.results.find(x => x.brand === '트렌디'), me = f1.results.find(x => x.brand === '메노킨');
+  assert.equal(tr.status, 'failed'); assert.equal(tr.failed_sources, 'youtube');
+  assert(!f1.weekly.some(x => x.brand === '트렌디' && x.source === 'youtube'));
+  assert.equal(f1.weekly.filter(x => x.brand === '트렌디' && x.source === 'naver_datalab').length, 16);
+  ok('500개 넘게 나와 잘리면 YouTube 실패 → 그 브랜드 youtube 행 안 씀 (데이터랩은 씀)');
+  assert.equal(me.failed_sources, 'naver_datalab');
+  assert(!f1.weekly.some(x => x.brand === '메노킨' && x.source === 'naver_datalab'));
+  assert.equal(f1.weekly.filter(x => x.brand === '메노킨' && x.source === 'youtube').length, 16);
+  ok('데이터랩 실패 → 그 브랜드 데이터랩 행 안 씀, status failed');
+  await assert.rejects(E.collectBrands(live, fakeHttp({ fail: { yt: '' } })), /모든 브랜드 YouTube 실패/);
+  ok('모든 브랜드 YouTube 실패(할당량 소진 등)면 멈춤 → WF-E 알림');
+  const f2 = await E.collectBrands({ ...live, brands: [live.brands[1]] }, fakeHttp({ videos: vids.filter(v => v.date >= '2026-08-17'), datalab: { '메노킨': {} }, fail: { videos: true } }));
+  assert.equal(f2.results[0].status, 'ok');
+  assert(f2.results[0].errors.some(e => e.includes('videos.list')));
+  ok('videos.list 실패 시 검색 결과 설명으로 판정하고 경고만 남김');
+
+  console.log('③ 라이브 근거 링크');
+  const lv = [];
+  for (let i = 0; i < 14; i++) lv.push({ id: `L${i}`, brandText: '메노킨', date: addDays('2026-11-30', -i * 3), title: `메노킨 버블팩 ${i}`,
+    desc: i < 7 ? '협찬 https://x.kr/p?utm_source=youtube&utm_medium=video' : '내돈내산' });
+  lv.push({ id: 'future', brandText: '메노킨', date: '2026-12-09', title: '메노킨 미래 영상', desc: '' });
+  const shard = [
+    { id: 's1', brandText: '샤르드', date: '2026-11-20', title: '샤르드 멜라필 마스크 후기', desc: '' },
+    { id: 's2', brandText: '샤르드', date: '2026-11-21', title: '샤르드 그 의미', desc: '단어 이야기' },
+  ];
+  const naver = {
+    'naver_blog|메노킨': [
+      { title: '<b>메노킨</b> 버블팩 써봄', link: 'https://blog.naver.com/a/1', description: '모공 <b>메노킨</b>', postdate: '20261201' },
+      { title: '다른 글', link: 'https://blog.naver.com/a/2', description: '상관없음', postdate: '20261130' },
+      { title: '메노킨 미래 글', link: 'https://blog.naver.com/a/3', description: '', postdate: '20261210' },
+    ],
+    'naver_cafe|메노킨': [{ title: '메노킨 어디서 사요', link: 'https://cafe.naver.com/x/9', description: '', cafename: '파우더룸' }],
+  };
+  const lvIn = { ...live, brands: [{ brand: '메노킨', search_terms: ['메노킨'] }, { brand: '샤르드', search_terms: ['샤르드'] }] };
+  const L = await E.collectBrands(lvIn, fakeHttp({ videos: [...lv, ...shard], datalab: { '메노킨': { _sunday: 1, '2026-11-30': 77 }, '샤르드': {} }, naver }));
+  const yl = L.links.filter(x => x.brand === '메노킨' && x.source === 'youtube');
+  assert.equal(yl.length, 10);
+  assert.equal(yl[0].url, 'https://www.youtube.com/watch?v=L0');
+  assert(!L.links.some(x => x.url.includes('future') || x.url.endsWith('/a/3')));
+  ok('YouTube 근거 최신 10개, 기간 밖(미래) 글 제외');
+  assert.equal(yl[0].has_utm, true); assert.equal(yl.find(x => x.url.endsWith('L8')).has_utm, false);
+  assert.equal(yl[0].views, '1234');
+  assert(/^L[0-9a-f]{8}$/.test(yl[0].link_id));
+  const again = await E.collectBrands(lvIn, fakeHttp({ videos: [...lv, ...shard], datalab: { '메노킨': {}, '샤르드': {} }, naver }));
+  assert.equal(again.links.find(x => x.url === yl[0].url).link_id, yl[0].link_id);
+  ok('has_utm·조회수, link_id는 URL로 정해져 다시 돌려도 같음');
+  assert.deepEqual(L.links.filter(x => x.source !== 'youtube').map(x => [x.source, x.published_at]), [['naver_blog', '2026-12-01'], ['naver_cafe', '']]);
+  assert.equal(L.links.find(x => x.source === 'naver_blog').title, '메노킨 버블팩 써봄');
+  ok('블로그·카페 근거: 브랜드명 없는 글 제외, 태그 제거, 카페는 날짜 비움');
+  assert.equal(L.weekly.find(x => x.brand === '메노킨' && x.source === 'naver_datalab' && x.week_start === '2026-11-30').value, 77);
+  ok('데이터랩이 일요일 시작 주로 줘도 가까운 월요일에 맞춤');
+  const sh = L.weekly.filter(x => x.brand === '샤르드' && x.source === 'youtube').reduce((s, x) => s + x.value, 0);
+  assert.equal(sh, 1);
+  ok('샤르드는 멜라필·마스크가 같이 있는 영상만 셈 (SPEC 7장)');
+
+  // 승재님 근거 고르기에 그대로 넣기
+  const ctxL = E.runTeam('settings.js', { '상수': [{ sheet_id: 'S' }] }, [{ key: 'run_date', value: live.run_date }])[0];
+  const ev = E.runTeam('b_evidence.js', { '설정 정리': [ctxL], '④ 점수': [{ brand: '메노킨', rank: 1, G: 3, S: 2, mentions_4w: 9 }] }, L.links);
+  assert.equal(ev[0].evidence_count, 12);
+  assert(ev[0].risks.includes('광고 비중 높음'));
+  ok(`b_evidence.js가 그대로 읽음: 근거 ${ev[0].evidence_count}개, 리스크 ${ev[0].risks.join(', ')}`);
+  const fn = await E.collectBrands(lvIn, fakeHttp({ videos: lv, datalab: { '메노킨': {}, '샤르드': {} }, naver, fail: { naver: 'naver_cafe' } }));
+  assert.equal(fn.results[0].status, 'ok');
+  assert(fn.results[0].errors.some(e => e.startsWith('naver_cafe 근거')));
+  ok('근거 검색 실패는 경고만 (점수용 weekly는 그대로)');
+
+  console.log('① 카테고리 수집');
+  const cv = [
+    { id: 'c1', brandText: '마스크팩', date: '2026-11-20', title: '이번 달 <b>마스크팩</b> &amp; 추천', desc: '메노킨, 리터니티' },
+    { id: 'c2', brandText: '시트마스크', date: '2026-11-20', title: '시트 추천', desc: '' },
+    { id: 'c3', brandText: '시트마스크', date: '2026-11-21', title: '중복될 영상', desc: '' },
+    { id: 'c3', brandText: '마스크팩', date: '2026-11-21', title: '중복될 영상', desc: '' },
+  ];
+  const cn = {
+    'naver_blog|마스크팩': [
+      { title: '블로그 글', link: 'https://blog/1', description: '설명', postdate: '20261125' },
+      { title: '오래된 글', link: 'https://blog/old', description: '', postdate: '20260101' }],
+    'naver_cafe|마스크팩': [{ title: '카페 글', link: 'https://cafe/1', description: '', cafename: 'c' }],
+  };
+  const C = await E.collectCategory(ctx, fakeHttp({ videos: cv, naver: cn }));
+  assert.deepEqual(C.posts.map(p => p.url).sort(), ['https://blog/1', 'https://cafe/1', ...['c1', 'c2', 'c3'].map(i => `https://www.youtube.com/watch?v=${i}`)].sort());
+  assert.equal(C.posts.find(p => p.url.endsWith('c1')).title, '이번 달 마스크팩 & 추천');
+  assert.equal(C.summary.status, 'ok');
+  ok(`posts ${C.posts.length}개: 4주 밖 글 제외, 같은 URL 하나만, 카페 날짜 비움, 태그 제거`);
+  const batches = E.runTeam('a_pick_posts.js', { '설정 정리': [ctx] }, C.posts);
+  assert.equal(batches[0].posts.length, C.posts.length);
+  ok('승재님 a_pick_posts.js가 posts 행을 그대로 읽음');
+  const ytReq = C.nodes['① YouTube 요청'][0].json;
+  assert.equal(ytReq.publishedAfter, `${addDays(ctx.period.posts_from, -1)}T15:00:00Z`);
+  ok(`YouTube 기간 = 한국 시간 ${ctx.period.posts_from} 0시 ~ ${ctx.period.posts_to} 24시`);
+  const Cp = await E.collectCategory(ctx, fakeHttp({ videos: cv, naver: cn, fail: { naver: 'naver_cafe' } }));
+  assert.equal(Cp.summary.status, 'partial');
+  ok('한 소스 실패는 partial로 진행');
+  await assert.rejects(E.collectCategory(ctx, fakeHttp({ fail: { yt: '마스크', naver: 'naver_blog' } })).then(async () => {
+    // 모든 소스 실패
+    const h = fakeHttp(); h.ytSearch = h.naverSearch = async () => { throw new Error('500'); };
+    return E.collectCategory(ctx, h);
+  }), /① 카테고리 수집 실패/);
+  ok('전부 실패해 글이 0개면 멈춤 → WF-E 알림');
+
+  console.log('\n모두 통과');
+})().catch(e => { console.error('✗', e); process.exit(1); });

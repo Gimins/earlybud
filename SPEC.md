@@ -113,7 +113,7 @@ flowchart TD
 
 | 컬럼 | 내용 |
 | --- | --- |
-| link_id | 행마다 붙는 고유 번호. 판정 LLM은 이 번호만 고릅니다 |
+| link_id | 행마다 붙는 고유 번호. 판정 LLM은 이 번호만 고릅니다. URL로 정해지는 `L` + 16진수 8자리(예: `L3f9a01c2`)라 다시 수집해도 같은 글은 같은 번호 |
 | brand, source | 브랜드, youtube / naver_blog / naver_cafe |
 | url, title, published_at | 주소, 제목, 날짜 |
 | description | 설명 앞부분 (YouTube 설명란, 블로그·카페 요약). ⑤ 판정 LLM 입력에 씀. 없으면 비움 |
@@ -351,6 +351,8 @@ MD는 월요일 아침 Slack 알림 하나를 받고, 브랜드마다 카드를 
 | ③ 데이터랩 | `POST /v1/datalab/search` | `startDate`=16주 전 월요일, `endDate`=지난주 일요일, `timeUnit=week`, `keywordGroups=[{groupName: 브랜드, keywords: 검색어 변형}]`. 브랜드당 1회 |
 | ③ 근거 링크 | ③ YouTube 결과 + `GET blog/cafearticle` | 블로그·카페는 `query`=브랜드 검색어, `display=10`, `sort=date` |
 
+- **③ YouTube 기간 나누기:** search.list는 검색 하나에 최대 500개(10페이지)라, 수집 기간을 16주씩 나눠 검색합니다. 라이브는 1번, 백테스트(30~70주)는 3~5번입니다. 10페이지를 받고도 다음 페이지가 남으면 오래된 영상이 잘린 것이라 그 브랜드의 YouTube를 실패로 두고 행을 쓰지 않습니다. 검색어 변형은 `|`(OR)로 묶어 한 번에 검색합니다.
+- **실패한 소스:** 그 소스의 [3] 행을 쓰지 않고 ③ 결과에 `status = failed`로 남깁니다(반만 받은 숫자로 점수를 내지 않게). 모든 브랜드의 YouTube가 실패하면(할당량 소진 등) 워크플로를 멈춰 WF-E가 알립니다.
 - **브랜드명 일치:** 대소문자와 공백을 무시하고, candidates 탭의 검색어 변형 중 하나라도 제목이나 설명 전체에 있으면 일치로 봅니다.
 - **has_utm:** 설명 전체에 `utm_`로 시작하는 파라미터가 있으면 true.
 - **후보 상한:** ② 뒤 후보가 30개를 넘으면 [2]에서 많이 언급된 순으로 30개만 ③으로 넘깁니다.
@@ -370,7 +372,8 @@ MD는 월요일 아침 Slack 알림 하나를 받고, 브랜드마다 카드를 
 ### 시트 쓰기
 
 - 탭과 칼럼 이름은 3장·8장 그대로 씁니다.
-- 덮어쓸 때 기준 키: weekly = `brand + week_start + source + metric`, links = `url`, candidates·scores·verdicts = `key` 칼럼(`run_date|brand`). n8n 시트 노드는 기준 칼럼을 하나만 받아서 candidates·scores·verdicts에 `key` 칼럼을 둡니다. 같은 주를 다시 돌려도 행이 중복되지 않습니다.
+- 덮어쓸 때 기준 키: weekly = `key` 칼럼(`brand|week_start|source|metric`), links = `url`, candidates·scores·verdicts = `key` 칼럼(`run_date|brand`). n8n 시트 노드는 기준 칼럼을 하나만 받아서 weekly·candidates·scores·verdicts에 `key` 칼럼을 둡니다. weekly의 `key`는 [3] 칼럼 맨 뒤에 붙습니다. 같은 주를 다시 돌려도 행이 중복되지 않습니다.
+- posts 탭([2])은 ①이 매주 비우고 그 주 4주치로 새로 씁니다. 카페 글은 날짜가 없어 쌓아 두면 ②에서 걸러지지 않기 때문입니다.
 - 시트에는 RAW로 씁니다. 사람이 입력한 값(승인 메모 등)이 `=`, `+`, `-`, `@`로 시작하면 앞에 `'`를 붙여 수식으로 실행되지 않게 합니다.
 - ④ 점수는 Code 노드(JS) 하나에서 weekly를 읽어 계산합니다.
 
@@ -432,3 +435,4 @@ MD는 월요일 아침 Slack 알림 하나를 받고, 브랜드마다 카드를 
 | 2026-12-01 | 지민 | **v2.** 8장 일정을 10장 역할·마감에 맞춰 다시 작성(12/7 첫 정기 실행 기준). 10장 마감에 날짜 추가, 머리말에 최신본 안내 |
 | 2026-12-01 | 승재 | **v3.** 1차 워크플로를 만들며 정한 것 반영: [4]에 description 칼럼 추가(⑤ 입력), candidates 탭 칼럼 정의, candidates·scores·verdicts 덮어쓰기 기준을 `key` 칼럼 하나로(n8n 시트 노드 제약), ② LLM 출력 형식(post_id·as_written), "근거 부족"이면 "지켜볼 것"으로 고정, 미래 날짜 근거 제외, verdicts 칼럼과 status, 웹훅 주소 `/webhook/earlybud/...`, WF-E 오류 알림, 프롬프트·수식 주입 방어 |
 | 2026-12-02 | 은지 | 7장 백테스트: 포착 조건에 라이브와 같은 최소 언급(5건) 추가, 첫 평가 주 포착은 "N주 이상"으로 표시, 2주 연속 기준 민감도 추가, 쇼핑 클릭 상승 주를 보조 기준으로 추가, 메노킨 수집 시작을 2024-03-04로 앞당김(쇼핑 클릭 2024-11 상승). 로컬 실행 스크립트 `score/backtest_local.js` 추가 |
+| 2026-12-02 | 여은 | 데이터 연결(①·③) 반영: weekly 덮어쓰기 기준을 `key` 칼럼(`brand|week_start|source|metric`)으로(n8n 시트 노드 제약, 다른 탭과 같은 방식), link_id를 URL로 정하는 번호로, ③ YouTube를 16주씩 나눠 검색(500개 상한 때문, 잘리면 실패 처리), 실패한 소스는 행을 쓰지 않음, posts 탭은 매주 비우고 새로 씀. 코드·사용법은 `collect/README.md` |
