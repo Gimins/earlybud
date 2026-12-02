@@ -108,15 +108,15 @@ const leads = run('d_lead.js', { '백테스트 대상': targets }, allScores)
 
 // ── 출력
 fs.mkdirSync(OUT, { recursive: true });
-const sumCols = ['brand', 'kind', 'outcome_week', 'capture_week', 'weeks_ahead', 'censored', 'capture_week_2w', 'weeks_ahead_2w', 'shopping_rise_week', 'weeks_vs_shopping', 'verdict', 'weeks_scored'];
+const sumCols = ['brand', 'kind', 'outcome_week', 'capture_week', 'weeks_ahead', 'censored', 'capture_week_2w', 'weeks_ahead_2w', 'shopping_rise_week', 'weeks_vs_shopping', 'verdict', 'weeks_scored', 'flash_weeks'];
 fs.writeFileSync(path.join(OUT, 'backtest_summary.csv'), toCSV(leads, sumCols));
 const ser = leads.flatMap(l => l.series.map(s => ({ brand: l.brand, ...s })));
-fs.writeFileSync(path.join(OUT, 'backtest_series.csv'), toCSV(ser, ['brand', 'week', 'G', 'S', 'mentions_4w', 'capture']));
+fs.writeFileSync(path.join(OUT, 'backtest_series.csv'), toCSV(ser, ['brand', 'week', 'G', 'S', 'mentions_4w', 'search_spike', 'search_vs_peak', 'flash_suspect', 'capture']));
 
 const S = ctx.settings;
 const md = [
   `# 얼리버드 백테스트 결과${flag('--demo') ? ' (가짜 데이터 — 발표용 아님)' : ''}`, '',
-  `포착 기준: 최근 4주 YouTube 언급 ${S.min_mentions_4w}건 이상 · G ≥ ${S.backtest_g} · S > 1 인 첫 주 (SPEC 7장)`, '',
+  `포착 기준: 최근 4주 YouTube 언급 ${S.min_mentions_4w}건 이상 · G ≥ ${S.backtest_g} · S > 1 · 반짝 의심 아님(검색 급등 ${S.flash_spike_s}배 미만, 16주 정점 대비 ${S.flash_peak_ratio} 이상) 인 첫 주 (SPEC 7장)`, '',
   '| 브랜드 | 구분 | 올리브영 Top3 | 포착 주 | N주 먼저 | 2주 연속 기준 | 쇼핑 클릭 상승 | 쇼핑 클릭 대비 | 판정 |',
   '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ...leads.map(l => `| ${l.brand} | ${l.kind} | ${l.outcome_week || '—'} | ${l.capture_week || '—'} | ${l.weeks_ahead ?? '—'}${l.censored ? ' 이상' : ''} | ${l.weeks_ahead_2w ?? '—'} | ${l.shopping_rise_week || '—'} | ${l.weeks_vs_shopping == null ? '—' : (l.weeks_vs_shopping >= 0 ? `${l.weeks_vs_shopping}주 먼저` : `${-l.weeks_vs_shopping}주 늦게`)} | ${l.verdict} |`),
@@ -124,7 +124,8 @@ const md = [
   '- N주 먼저 = 올리브영 페이셜팩 Top3 첫 진입 주 − 포착 주. "이상"은 첫 평가 주에 이미 포착돼 실제로는 더 일찍 잡혔을 수 있다는 뜻.',
   '- 2주 연속 기준 = 포착 조건을 2주 연속 넘은 첫 주로 다시 잰 값 (한 주만 튄 신호에 흔들리는지 확인).',
   '- 쇼핑 클릭 대비 = 네이버 쇼핑인사이트 클릭이 본격적으로 오른 주(score/data) − 포착 주. 보조 기준.',
-  '- 반짝 브랜드는 결과 시점이 없으므로 "포착 조건에 걸리지 않았는가"로 평가.', '',
+  '- 반짝 브랜드는 결과 시점이 없으므로 "포착 조건에 걸리지 않았는가"로 평가.',
+  '- 반짝 의심 = 최근 8주 안 어느 4주 평균 검색이 앞 8주 평균의 flash_spike_s배 이상(급등) 또는 지난주 검색이 16주 최고치의 flash_peak_ratio 미만(정점 지남). 라이브에선 경고로만 표시하고, 백테스트에선 포착으로 세지 않음. flash_weeks = 반짝 의심이 붙은 평가 주 수.', '',
 ].join('\n');
 fs.writeFileSync(path.join(OUT, 'backtest_report.md'), md);
 
@@ -155,7 +156,7 @@ const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>
 <h1>얼리버드 백테스트 — 주간 G·S와 포착 시점</h1>
 ${flag('--demo') ? '<p class="warn">가짜 데이터(--demo) 결과입니다. 발표에 쓰지 마세요.</p>' : ''}
 <p class="lg"><span style="color:#c2305f">━ G (YouTube 언급 성장)</span><span style="color:#1f6e72">┅ S (검색 성장)</span><span style="color:#2e7a4f">│ 포착</span><span>│ 올리브영 Top3</span><span style="color:#a8711a">│ 쇼핑 클릭 상승</span></p>
-<p style="font-size:13px;color:#55504f">포착 기준: 최근 4주 언급 ${S.min_mentions_4w}건 이상 · G ≥ ${S.backtest_g} · S &gt; 1 인 첫 주</p>
+<p style="font-size:13px;color:#55504f">포착 기준: 최근 4주 언급 ${S.min_mentions_4w}건 이상 · G ≥ ${S.backtest_g} · S &gt; 1 · 반짝 의심 아님 인 첫 주</p>
 ${leads.map(chart).join('\n')}</body></html>`;
 fs.writeFileSync(path.join(OUT, 'backtest_chart.html'), html);
 

@@ -269,6 +269,21 @@ const leadEarly = run('d_lead.js', { '백테스트 대상': tg }, run('s4_score.
 assert.equal(leadEarly.censored, true);
 assert(leadEarly.verdict.includes('이상 먼저'));
 ok(`첫 평가 주 포착은 '이상'으로 표시: ${leadEarly.verdict}`);
+// 반짝 의심: 검색이 평소 2 → 3주 만에 100으로 폭등했다 꺾이고, 영상은 그 뒤에 몰림 (샤르드형)
+const flash = [];
+wk.forEach(w => {
+  const t = Math.round((Date.parse(w) - Date.parse('2025-03-03')) / 6048e5); // 0 = 검색 폭등 시작 주
+  const dl = t < 0 ? 2 : t === 0 ? 40 : t === 1 ? 100 : Math.max(10, 100 - 12 * (t - 1));
+  const yt = t >= 3 && t <= 6 ? (t === 3 ? 7 : 3) : (t < 0 ? 0 : 1);
+  flash.push({ brand: '메노킨', week_start: w, source: 'youtube', metric: 'mentions', value: yt });
+  flash.push({ brand: '메노킨', week_start: w, source: 'naver_datalab', metric: 'search_index', value: dl });
+});
+const flashScores = run('s4_score.js', { '받기': [tg[0]], 'weekly 읽기': flash, 'approvals 읽기': [] }, []);
+assert(flashScores.some(r => r.mentions_4w >= 5 && r.G >= 2 && r.S > 1), '반짝형도 G·S·최소 언급은 넘음');
+assert(flashScores.filter(r => r.mentions_4w >= 5 && r.G >= 2 && r.S > 1).every(r => r.flash_suspect), '조건을 넘은 주는 모두 반짝 의심');
+assert(!flashScores.some(r => r.capture), '반짝 의심이면 백테스트 포착으로 세지 않음');
+assert.equal(btScores.find(r => r.capture_week === '2025-03-24').flash_suspect, false, '평소 대비 6배 급증이라도 첫 주는 반짝 의심 아님');
+ok('검색 폭등 후 꺾이는 반짝형은 반짝 의심으로 표시되고 포착으로 세지 않음');
 
 // 9. 오류 알림
 const er = run('e_error.js', { '상수': [{ slack_channel: 'C1' }] }, [{ workflow: { name: 'WF-B' }, execution: { lastNodeExecuted: '판정 쓰기', error: { message: 'boom' }, url: 'https://x/1' } }])[0];

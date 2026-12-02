@@ -1,5 +1,5 @@
 // N주 먼저: 브랜드별로 포착 시점과 결과 시점의 차이를 계산한다.
-// 포착 = 최근 4주 언급 >= min_mentions_4w 이면서 G >= backtest_g, S > 1인 첫 주 (s4_score의 capture)
+// 포착 = 최근 4주 언급 >= min_mentions_4w 이면서 G >= backtest_g, S > 1, 반짝 의심 아님인 첫 주 (s4_score의 capture)
 // 같이 내는 것: 첫 평가 주에 이미 포착됐는지(censored: 실제로는 더 일찍 잡혔을 수 있음), 2주 연속 기준 포착(민감도)
 const targets = $('백테스트 대상').all().map(i => i.json);
 const rows = $input.all().map(i => i.json).filter(r => r.brand);
@@ -22,6 +22,7 @@ return targets.map(t => {
     brand: t.brand, kind: t.kind, outcome_week: t.outcome_week,
     capture_week, weeks_ahead, censored, capture_week_2w, weeks_ahead_2w, verdict,
     weeks_scored: mine.length,
-    series: mine.map(r => ({ week: r.capture_week, G: r.G, S: r.S, mentions_4w: r.mentions_4w, capture: r.capture })),
+    flash_weeks: mine.filter(r => r.flash_suspect).length,
+    series: mine.map(r => ({ week: r.capture_week, G: r.G, S: r.S, mentions_4w: r.mentions_4w, search_spike: r.search_spike, search_vs_peak: r.search_vs_peak, flash_suspect: r.flash_suspect, capture: r.capture })),
   } };
 });
