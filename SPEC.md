@@ -346,9 +346,9 @@ MD는 월요일 아침 Slack 알림 하나를 받고, 브랜드마다 카드를 
 | 단계 | 호출 | 값 |
 | --- | --- | --- |
 | ① YouTube | `GET search.list` | `part=snippet`, `q`=카테고리 검색어, `type=video`, `order=date`, `publishedAfter`=4주 전 월요일, `regionCode=KR`, `relevanceLanguage=ko`, `maxResults=50`, 검색어당 최대 4페이지 |
-| ① 블로그·카페 | `GET /v1/search/blog.json`, `cafearticle.json` | `query`=카테고리 검색어, `display=100`, `sort=date`, `start=1·101·201`. 블로그는 4주보다 오래된 글이 나오면 멈춤 |
+| ① 블로그·카페 | `GET /search/v1/blog`, `/search/v1/cafearticle` (NAVER API HUB, `format=json`) | `query`=카테고리 검색어, `display=100`, `sort=date`, `start=1·101·201`. 블로그는 4주보다 오래된 글이 나오면 멈춤 |
 | ③ YouTube 언급 | `GET search.list` → `GET videos.list` | search: `q`=브랜드 검색어, `publishedAfter`=16주 전 월요일, `publishedBefore`=지난주 일요일 24:00, 나머지는 ①과 같음, 최대 10페이지. videos: `id` 50개씩, `part=snippet,statistics` |
-| ③ 데이터랩 | `POST /v1/datalab/search` | `startDate`=16주 전 월요일, `endDate`=지난주 일요일, `timeUnit=week`, `keywordGroups=[{groupName: 브랜드, keywords: 검색어 변형}]`. 브랜드당 1회 |
+| ③ 데이터랩 | `POST /search-trend/v1/search` (NAVER API HUB 검색어 트렌드) | `startDate`=16주 전 월요일, `endDate`=지난주 일요일, `timeUnit=week`, `keywordGroups=[{groupName: 브랜드, keywords: 검색어 변형}]`. 브랜드당 1회 |
 | ③ 근거 링크 | ③ YouTube 결과 + `GET blog/cafearticle` | 블로그·카페는 `query`=브랜드 검색어, `display=10`, `sort=date` |
 
 - **③ YouTube 기간 나누기:** search.list는 검색 하나에 최대 500개(10페이지)라, 수집 기간을 16주씩 나눠 검색합니다. 라이브는 1번, 백테스트(30~70주)는 3~5번입니다. 10페이지를 받고도 다음 페이지가 남으면 오래된 영상이 잘린 것이라 그 브랜드의 YouTube를 실패로 두고 행을 쓰지 않습니다. 검색어 변형은 `|`(OR)로 묶어 한 번에 검색합니다.
@@ -392,7 +392,7 @@ MD는 월요일 아침 Slack 알림 하나를 받고, 브랜드마다 카드를 
 
 ### 키(credential) 이름
 
-`youtube_api`, `naver_openapi`(검색과 데이터랩을 한 앱에서 사용), `llm`, `slack_bot`, `google_sheets`. 키는 n8n credential에만 저장하고 시트나 코드, 이 저장소에 적지 않습니다.
+`youtube_api`, `naver_openapi`(NAVER API HUB 키 하나로 검색과 검색어 트렌드를 같이 사용. 개발자센터 신규 발급은 2026-07-31 종료), `llm`, `slack_bot`, `google_sheets`. 키는 n8n credential에만 저장하고 시트나 코드, 이 저장소에 적지 않습니다.
 
 ## 10. 역할과 마감, 조정할 값
 
@@ -436,3 +436,4 @@ MD는 월요일 아침 Slack 알림 하나를 받고, 브랜드마다 카드를 
 | 2026-12-01 | 승재 | **v3.** 1차 워크플로를 만들며 정한 것 반영: [4]에 description 칼럼 추가(⑤ 입력), candidates 탭 칼럼 정의, candidates·scores·verdicts 덮어쓰기 기준을 `key` 칼럼 하나로(n8n 시트 노드 제약), ② LLM 출력 형식(post_id·as_written), "근거 부족"이면 "지켜볼 것"으로 고정, 미래 날짜 근거 제외, verdicts 칼럼과 status, 웹훅 주소 `/webhook/earlybud/...`, WF-E 오류 알림, 프롬프트·수식 주입 방어 |
 | 2026-12-02 | 은지 | 7장 백테스트: 포착 조건에 라이브와 같은 최소 언급(5건) 추가, 첫 평가 주 포착은 "N주 이상"으로 표시, 2주 연속 기준 민감도 추가, 쇼핑 클릭 상승 주를 보조 기준으로 추가, 메노킨 수집 시작을 2024-03-04로 앞당김(쇼핑 클릭 2024-11 상승). 로컬 실행 스크립트 `score/backtest_local.js` 추가 |
 | 2026-12-02 | 여은 | 데이터 연결(①·③) 반영: weekly 덮어쓰기 기준을 `key` 칼럼(`brand|week_start|source|metric`)으로(n8n 시트 노드 제약, 다른 탭과 같은 방식), link_id를 URL로 정하는 번호로, ③ YouTube를 16주씩 나눠 검색(500개 상한 때문, 잘리면 실패 처리), 실패한 소스는 행을 쓰지 않음, posts 탭은 매주 비우고 새로 씀. 코드·사용법은 `collect/README.md` |
+| 2026-12-02 | 여은 | 9장 네이버 API를 NAVER API HUB(네이버 클라우드)로: 개발자센터의 검색·데이터랩 신규 발급이 2026-07-31에 끝나 새 키는 HUB에서만 받음. 주소 `naverapihub.apigw.ntruss.com`, 헤더 `X-NCP-APIGW-API-KEY-ID`/`X-NCP-APIGW-API-KEY`. 파라미터·응답 형식은 같고 현재 무료(월 한도에서 자동 차단) |

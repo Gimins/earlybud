@@ -5,6 +5,7 @@
 //   node collect/run_local.js brands --brands "메노킨,리터니티" --run-date 2026-12-07   # 라이브 16주 weekly·links
 //   node collect/run_local.js category --run-date 2026-12-07   # ① 카테고리 4주 posts
 //   --dry : API를 부르지 않고 요청 수·YouTube 할당량 추정만
+//   --sources youtube | naver : 그 소스만 부름 (네이버 키가 없을 때 YouTube 먼저, 나중에 naver만 → 같은 CSV에 합쳐짐)
 //
 // 키: collect/.env (collect/env.example 복사해서 채우기). 결과: collect/out/ (git에 안 올라감)
 // 백테스트 점수: node score/backtest_local.js --weekly collect/out/weekly_backtest.csv --brands 메노킨
@@ -16,6 +17,7 @@ const args = process.argv.slice(2);
 const cmd = args[0];
 const opt = k => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined; };
 const flag = k => args.includes(k);
+const SOURCES = (opt('--sources') || 'youtube,naver').split(',').map(x => x.trim()).filter(Boolean);
 const OUT = path.resolve(opt('--out') || path.join(__dirname, 'out'));
 
 if (!['backtest', 'brands', 'category'].includes(cmd)) {
@@ -57,7 +59,7 @@ function report(results, http) {
     console.log(`백테스트 수집: ${targets.map(t => `${t.brand}(${t.weeks[0]}~${t.end_date}, ${t.weeks.length}주)`).join(', ')}`);
     console.log('  ' + estimate(targets));
     if (flag('--dry')) return;
-    const http = E.realHttp();
+    const http = E.realHttp(SOURCES);
     const file = path.join(OUT, 'weekly_backtest.csv');
     for (const t of targets) {
       const { results, weekly } = await E.collectBrands(t, http);
@@ -78,7 +80,7 @@ function report(results, http) {
     console.log(`라이브 재수집 (run_date ${ctx.run_date}, ${inp.start_date}~${inp.end_date})`);
     console.log('  ' + estimate([inp]));
     if (flag('--dry')) return;
-    const http = E.realHttp();
+    const http = E.realHttp(SOURCES);
     const { results, weekly, links } = await E.collectBrands(inp, http);
     report(results, http);
     console.log(`  → collect/out/weekly_live.csv (${E.upsertCSV(path.join(OUT, 'weekly_live.csv'), weekly, E.WEEKLY_COLS, 'key')}행)`);
@@ -90,7 +92,7 @@ function report(results, http) {
     console.log(`카테고리 수집 (${ctx.period.posts_from}~${ctx.period.posts_to}): ${q.join(', ')}`);
     console.log(`  YouTube 검색 ${q.length}번 × 최대 4페이지 → 최대 ${q.length * 400}유닛 · 네이버 검색 ${q.length * 6}회`);
     if (flag('--dry')) return;
-    const http = E.realHttp();
+    const http = E.realHttp(SOURCES);
     const { posts, summary } = await E.collectCategory(ctx, http);
     console.log(`  ${summary.status}: 글 ${summary.posts}개`, summary.by_source, summary.errors.length ? summary.errors : '');
     fs.mkdirSync(OUT, { recursive: true });

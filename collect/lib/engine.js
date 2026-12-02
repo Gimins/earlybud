@@ -52,12 +52,15 @@ function loadEnv() {
     }
   }
 }
-function realHttp() {
+// sources: 이번에 부를 소스 ('youtube', 'naver'). 빠진 소스는 부르지 않고 실패로 넘긴다 → 그 소스 행만 안 씀.
+// 예: 네이버 키가 아직 없을 때 YouTube만 먼저 받고, 나중에 naver만 받아 같은 CSV에 합친다 (key로 덮어쓰기)
+function realHttp(sources = ['youtube', 'naver']) {
   loadEnv();
   const { YOUTUBE_API_KEY: yt, NAVER_CLIENT_ID: nid, NAVER_CLIENT_SECRET: nsec } = process.env;
+  const on = new Set(sources);
   const need = [];
-  if (!yt) need.push('YOUTUBE_API_KEY');
-  if (!nid || !nsec) need.push('NAVER_CLIENT_ID, NAVER_CLIENT_SECRET');
+  if (on.has('youtube') && !yt) need.push('YOUTUBE_API_KEY');
+  if (on.has('naver') && (!nid || !nsec)) need.push('NAVER_CLIENT_ID, NAVER_CLIENT_SECRET');
   if (need.length) throw new Error(`collect/.env에 ${need.join(', ')}가 없어요 (collect/env.example 참고)`);
   const usage = { youtube_units: 0, naver_search: 0, datalab: 0 };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -67,37 +70,44 @@ function realHttp() {
       const text = await res.text();
       let body; try { body = JSON.parse(text); } catch { body = { raw: text.slice(0, 200) }; }
       if (res.ok) return body;
-      const msg = (body.error && (body.error.message || body.error)) || body.errorMessage || body.raw || res.statusText;
+      const msg = (body.error && (body.error.message || body.error)) || body.errorMessage || body.errMsg || body.raw || res.statusText;
       // 할당량·권한 오류는 다시 해도 안 됨
       if (t >= tries || res.status === 403 || res.status === 400 || res.status === 401) throw new Error(`${res.status} ${msg}`);
       await sleep(5000);
     }
   }
-  const naverHeaders = { 'X-Naver-Client-Id': nid, 'X-Naver-Client-Secret': nsec };
+  // NAVER API HUB(네이버 클라우드) 키. 개발자센터 신규 발급은 2026-07-31 종료
+  const naverHeaders = { 'X-NCP-APIGW-API-KEY-ID': nid, 'X-NCP-APIGW-API-KEY': nsec };
+  const HUB = 'https://naverapihub.apigw.ntruss.com';
   const qs = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v != null && v !== '')).toString();
+  const skip = s => { if (!on.has(s)) throw new Error(`이번 실행에서 ${s}는 건너뜀 (--sources)`); };
   return {
-    usage,
+    usage, partial: on.size < 2,
     async ytSearch(r, pageToken) {
+      skip('youtube');
       usage.youtube_units += 100;
       return get('https://www.googleapis.com/youtube/v3/search?' + qs({ part: 'snippet', q: r.q, type: 'video', order: 'date',
         publishedAfter: r.publishedAfter, publishedBefore: r.publishedBefore, regionCode: 'KR', relevanceLanguage: 'ko',
         maxResults: 50, pageToken, key: yt }));
     },
     async ytVideos(r) {
+      skip('youtube');
       usage.youtube_units += 1;
       return get('https://www.googleapis.com/youtube/v3/videos?' + qs({ part: 'snippet,statistics', id: r.ids, maxResults: 50, key: yt }));
     },
     async naverSearch(r, display, start) {
+      skip('naver');
       usage.naver_search += 1;
       await sleep(120);
-      return get(`https://openapi.naver.com/v1/search/${r.endpoint}?` + qs({ query: r.q, display, start, sort: 'date' }), naverHeaders);
+      return get(`${HUB}/search/v1/${r.endpoint}?` + qs({ query: r.q, display, start, sort: 'date', format: 'json' }), naverHeaders);
     },
     async datalab(r) {
+      skip('naver');
       usage.datalab += 1;
-      const res = await fetch('https://openapi.naver.com/v1/datalab/search', {
+      const res = await fetch(`${HUB}/search-trend/v1/search`, {
         method: 'POST', headers: { ...naverHeaders, 'Content-Type': 'application/json' }, body: JSON.stringify(r.body) });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(`${res.status} ${body.errorMessage || res.statusText}`);
+      if (!res.ok) throw new Error(`${res.status} ${body.errMsg || body.errorMessage || (body.error && body.error.message) || res.statusText}`);
       return body;
     },
   };
@@ -119,7 +129,12 @@ async function collectBrands(input, http) {
   nodes['③ 브랜드 행 만들기'] = runCode('s3_brand_rows.js', nodes);
   const weekly = J(runCode('s3_weekly_rows.js', nodes)).filter(r => r.key);
   const links = J(runCode('s3_link_rows.js', nodes)).filter(r => r.url);
-  const results = J(runCode('s3_result.js', nodes));
+  let results;
+  try { results = J(runCode('s3_result.js', nodes)); }
+  catch (e) {  // 소스 하나만 받는 실행에서는 'YouTube 전부 실패'로 멈추지 않는다
+    if (!http.partial) throw e;
+    results = J(nodes['③ 브랜드 행 만들기']).map(({ _weekly, _links, ...r }) => r);
+  }
   return { results, weekly, links, nodes };
 }
 

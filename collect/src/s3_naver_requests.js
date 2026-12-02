@@ -5,7 +5,7 @@ if (inp.mode === 'backtest') return [{ json: { skip: true } }];
 const out = [];
 inp.brands.forEach((b, bi) => {
   const q = String((b.search_terms || [])[0] || b.brand).trim();
-  for (const [source, endpoint] of [['naver_blog', 'blog.json'], ['naver_cafe', 'cafearticle.json']]) {
+  for (const [source, endpoint] of [['naver_blog', 'blog'], ['naver_cafe', 'cafearticle']]) {
     out.push({ json: { brand_no: bi, brand: String(b.brand).trim(), source, endpoint, q } });
   }
 });

@@ -30,9 +30,9 @@ settings `category_queries` 검색어마다 YouTube(최신순 4페이지 × 50) 
 
 1. **키(credential) 2개 추가** — 이름을 SPEC 9장 그대로
    - `youtube_api`: 종류 **Query Auth**, Name `key`, Value = YouTube Data API v3 키
-   - `naver_openapi`: 종류 **Custom Auth**, JSON
+   - `naver_openapi`: 종류 **Custom Auth**, JSON (NAVER API HUB 키)
      ```json
-     { "headers": { "X-Naver-Client-Id": "클라이언트 ID", "X-Naver-Client-Secret": "클라이언트 시크릿" } }
+     { "headers": { "X-NCP-APIGW-API-KEY-ID": "Client ID", "X-NCP-APIGW-API-KEY": "Client Secret" } }
      ```
 2. **시트 머리글** (1행)
    - weekly: `brand, week_start, source, metric, value, query, collected_at, key` ← 맨 뒤 **key** 꼭
@@ -81,5 +81,6 @@ python3 collect/build.py && python3 n8n/dev/validate.py collect/n8n
 ## API 키 만드는 곳
 
 - **YouTube Data API v3**: Google Cloud Console → 프로젝트 → API 및 서비스 → 라이브러리에서 "YouTube Data API v3" 사용 → 사용자 인증 정보 → API 키 (키 제한: YouTube Data API v3만)
-- **네이버 검색 + 데이터랩**: NAVER Developers → Application 등록 → 사용 API에 **검색**, **데이터랩(검색어트렌드)** 추가 → 클라이언트 ID·시크릿. 비로그인 오픈 API라 서비스 환경은 WEB(아무 주소)로
-- 할당량: YouTube 하루 10,000유닛(search 100, videos 1) · 네이버 검색 하루 25,000회 · 데이터랩 하루 1,000회
+- **네이버 검색 + 검색어 트렌드**: 개발자센터(developers.naver.com)는 2026-07-31부터 검색·데이터랩 **신규 발급이 끝나서** 목록에 없습니다. 대신 **네이버 클라우드 플랫폼 콘솔 → NAVER API HUB → Subscription에서 이용 신청 → Application 등록**에서 "NAVER 검색"의 **블로그**, **카페**와 "Data Lab"의 **검색어 트렌드**를 고르고 → [인증 정보]의 Client ID·Secret. 주소는 `naverapihub.apigw.ntruss.com` (블로그 `/search/v1/blog`, 카페 `/search/v1/cafearticle`, 트렌드 `POST /search-trend/v1/search`)
+- 비용: YouTube Data API는 유료 요금제가 없음(할당량을 넘으면 그날 막힘). NAVER API HUB는 **현재 한시적 무료**이고 월 한도(검색 775,000건, 검색어 트렌드 50,000건)에 닿으면 자동 차단. HUB Application의 [한도 및 알림]에서 월·일 한도를 더 낮게 걸어 둘 수 있음
+- 할당량: YouTube 하루 10,000유닛(search 100, videos 1) · 네이버 API HUB 키당 초당 50회

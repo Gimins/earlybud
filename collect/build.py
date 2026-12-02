@@ -28,7 +28,7 @@ def js(name):
 RETRY = {'retryOnFail': True, 'maxTries': 3, 'waitBetweenTries': 5000}
 CRED = {
     'youtube': {'httpQueryAuth': {'id': '', 'name': 'youtube_api'}},       # Query Auth: 이름 key, 값 = API 키
-    'naver': {'httpCustomAuth': {'id': '', 'name': 'naver_openapi'}},      # Custom Auth: X-Naver-Client-Id/Secret 헤더
+    'naver': {'httpCustomAuth': {'id': '', 'name': 'naver_openapi'}},      # Custom Auth: NAVER API HUB 헤더 X-NCP-APIGW-API-KEY-ID / X-NCP-APIGW-API-KEY
     'sheets': {'googleSheetsOAuth2Api': {'id': '', 'name': 'google_sheets'}},
 }
 
@@ -120,7 +120,7 @@ def http_get(w, name, url, query, cred, pos, pages=None, batch=None):
 
 def http_datalab(w, name, pos):
     return w.add(name, 'n8n-nodes-base.httpRequest', 4.2, {
-        'method': 'POST', 'url': 'https://openapi.naver.com/v1/datalab/search',
+        'method': 'POST', 'url': 'https://naverapihub.apigw.ntruss.com/search-trend/v1/search',
         'authentication': 'genericCredentialType', 'genericAuthType': 'httpCustomAuth',
         'sendBody': True, 'contentType': 'json', 'specifyBody': 'json',
         'jsonBody': '={{ JSON.stringify($json.body) }}',
@@ -170,7 +170,8 @@ def note(w, name, text, pos, width=420, height=220, color=None):
 
 YT_SEARCH = 'https://www.googleapis.com/youtube/v3/search'
 YT_VIDEOS = 'https://www.googleapis.com/youtube/v3/videos'
-NAVER_SEARCH = '=https://openapi.naver.com/v1/search/{{ $json.endpoint }}'
+# 네이버 검색·데이터랩은 2026-07-31부터 신규 키를 NAVER API HUB(네이버 클라우드)에서만 발급 → 주소·헤더가 HUB 기준
+NAVER_SEARCH = '=https://naverapihub.apigw.ntruss.com/search/v1/{{ $json.endpoint }}'
 
 # ═════════════ WF-A: ① 카테고리 수집 ═════════════
 w = Patch(ROOT / 'n8n' / 'WF-A_collect.json')
@@ -187,7 +188,7 @@ http_get(w, '① YouTube 검색', YT_SEARCH, qs(
     publishedAfter='={{ $json.publishedAfter }}', publishedBefore='={{ $json.publishedBefore }}',
     regionCode='KR', relevanceLanguage='ko', maxResults=50), 'youtube', (x0, y), pages=4)
 code(w, '① 네이버 요청', 'c1_naver_requests.js', (x0 + 220, y), executeOnce=True)
-http_get(w, '① 네이버 검색', NAVER_SEARCH, qs(query='={{ $json.q }}', display=100, start='={{ $json.start }}', sort='date'),
+http_get(w, '① 네이버 검색', NAVER_SEARCH, qs(query='={{ $json.q }}', display=100, start='={{ $json.start }}', sort='date', format='json'),
          'naver', (x0 + 440, y), batch=5)
 code(w, '① posts 행 만들기', 'c1_posts.js', (x0 + 660, y))
 if_not_empty(w, '① 글 있나', '={{ $json.url }}', (x0 + 880, y))
@@ -228,7 +229,7 @@ code(w, '③ 데이터랩 요청', 's3_datalab_requests.js', (X + 880, 0), execu
 http_datalab(w, '③ 데이터랩', (X + 1100, 0))
 code(w, '③ 근거 요청', 's3_naver_requests.js', (X + 1320, 0), executeOnce=True)
 if_not_empty(w, '근거 받나', '={{ $json.q }}', (X + 1540, 0))
-http_get(w, '③ 네이버 근거', NAVER_SEARCH, qs(query='={{ $json.q }}', display=10, sort='date'),
+http_get(w, '③ 네이버 근거', NAVER_SEARCH, qs(query='={{ $json.q }}', display=10, sort='date', format='json'),
          'naver', (X + 1760, -140), batch=5)
 code(w, '③ 브랜드 행 만들기', 's3_brand_rows.js', (X + 1980, 0), executeOnce=True)
 code(w, '③ weekly 펼치기', 's3_weekly_rows.js', (X + 2200, 0))
@@ -256,7 +257,7 @@ WF-A(라이브)와 WF-D(백테스트)가 **같은 형식**으로 부름 (n8n/REA
 3. 라이브만: 근거 링크 (YouTube·블로그·카페 최신 10개씩)
 4. weekly 탭(기준 **key** = brand|week_start|source|metric), links 탭(기준 url)에 덮어쓰기
 
-**키**: youtube_api(Query Auth, 이름 `key`), naver_openapi(Custom Auth), google_sheets
+**키**: youtube_api(Query Auth, 이름 `key`), naver_openapi(Custom Auth, NAVER API HUB 키), google_sheets
 **weekly 탭 맨 오른쪽에 `key` 칼럼 머리글**이 있어야 덮어쓰기가 됩니다.
 소스가 실패하면 그 소스는 행을 안 쓰고 status = failed. 전부 실패하면 멈춤 → WF-E""",
      (0, -420), width=620, height=300, color=6)
