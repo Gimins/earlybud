@@ -164,6 +164,10 @@ assert.deepEqual(ev[1].risks, ['근거 부족']);
 assert(ev[0].evidence_text.includes('[L001]'));
 assert.deepEqual(ev[0].allowed_ids.slice(0, 3).map(id => ev[0].link_map[id].source).sort(), ['naver_blog', 'naver_cafe', 'youtube']);
 ok('리스크 플래그(광고·근거 부족), 기준일 이후 글 차단, 출처 번갈아 고르기');
+const evFlash = run('b_evidence.js', { '설정 정리': [ctx], '④ 점수': [{ ...top[0], flash_suspect: true }, { ...top[1], flash_suspect: 'false' }] }, links);
+assert(evFlash[0].risks.includes('반짝 의심'));
+assert(!evFlash[1].risks.includes('반짝 의심'));
+ok('④의 flash_suspect → 리스크 "반짝 의심" (탈락 없이 표시만)');
 const llm2 = [
   { output: { brand: '메노킨', verdict: '주목', one_line: '버블팩 리뷰가 늘고 검색도 오름', reasons: [
     { text: '유튜브 리뷰 연달아', link_ids: ['L001', 'L002'] },
@@ -198,6 +202,12 @@ assert(slack.text.includes('⚠️ 광고 비중 높음'));
 const slack0 = run('b_slack.js', { '설정 정리': [ctx] }, [])[0];
 assert(slack0.text.includes('없어요'));
 ok('제목·카드 링크·리스크 표시, 후보 0개 메시지');
+const checkedFlash = run('b_check.js', { '설정 정리': [ctx], '근거 고르기': evFlash }, llm2);
+assert.equal(checkedFlash[0].verdict, '주목', '반짝 의심은 판정을 바꾸지 않음');
+assert(checkedFlash[0].risks.includes('반짝 의심'));
+const slackFlash = run('b_slack.js', { '설정 정리': [ctx], '판정 검사': checkedFlash }, [])[0];
+assert(/⚠️ [^\n]*반짝 의심/.test(slackFlash.text));
+ok('반짝 의심: verdicts risks와 Slack ⚠️에 표시, 판정은 그대로');
 console.log(slack.text.split('\n').map(l => '      | ' + l).join('\n'));
 
 // 7. 카드·승인
@@ -220,6 +230,11 @@ const latest = run('c_card.js', { '설정 정리': [ctx], '카드 요청': [{ qu
 assert.equal(latest.status, 200);
 fs.writeFileSync(path.join(require('os').tmpdir(), 'earlybud_card_preview.html'), card.html);
 ok('카드 HTML·데이터·폼 주소, HTML 이스케이프, 없는 브랜드 404, run_date 생략 시 최신');
+const cardFlash = run('c_card.js', { '설정 정리': [ctx], '카드 요청': [{ query: { brand: '메노킨', run_date: '2026-12-07' } }], 'verdicts 읽기': checkedFlash, 'weekly 읽기': [], 'approvals 읽기': [] }, [])[0];
+const CARDF = JSON.parse(cardFlash.html.match(/window\.CARD = (.*);<\/script>/)[1]);
+assert(CARDF.risks.includes('반짝 의심'));
+assert(/⚠️[^<]*반짝 의심/.test(cardFlash.html));
+ok('카드: risks에 반짝 의심, 화면에 ⚠️ 표시');
 const ap = run('c_approve.js', { '승인 요청': [{ body: { brand: '메노킨', run_date: '2026-12-07', decision: '제외', who: '=HYPERLINK("x")', memo: '이미 입점' } }] }, [])[0];
 assert(ap.ok);
 assert.equal(ap.row.who[0], "'");

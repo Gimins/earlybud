@@ -32,6 +32,7 @@ for (const t of top) {
   if (adRatio != null && adRatio >= S.ad_flag_ratio) risks.push('광고 비중 높음');
   if (L.length < S.min_evidence) risks.push('근거 부족');
   if (t.S != null && t.S < S.weak_search_s) risks.push('검색 약함');
+  if (truthy(t.flash_suspect)) risks.push('반짝 의심'); // ④가 붙인 경고(검색 급등·정점 지남). 탈락시키지 않고 표시만 (SPEC 4장)
 
   // 근거 고르기: 최신·조회수 점수로 정렬한 뒤 출처를 번갈아 뽑아 다양성 확보
   const daysAgo = d => d ? Math.max(0, (Date.parse(P.last_week_end) - Date.parse(d)) / 864e5) : 60;

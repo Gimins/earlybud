@@ -320,7 +320,7 @@ note(w, '안내', """## WF-B 선별·전달 · 월 09:00
 4. 워크플로 설정 → Error workflow: WF-E
 settings 탭: slack_channel, webhook_base_url 필수""", (200, -320), width=420, height=260)
 note(w, '⑤ 판정', """### ⑤ 판정 (승재)
-- 리스크 플래그는 **코드 규칙** (광고 비중·근거 부족·검색 약함)
+- 리스크 플래그는 **코드 규칙** (광고 비중·근거 부족·검색 약함·반짝 의심)
 - LLM은 link_id만 고르고 URL은 코드가 붙임. 없는 번호는 버림
 - 근거 부족이면 "지켜볼 것"으로 고정, LLM 실패면 숫자만""", (1500, -260), width=520, height=200, color=4)
 w.save('WF-B_select_deliver.json')

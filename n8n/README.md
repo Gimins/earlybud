@@ -6,12 +6,12 @@ SPEC 9장 구성 그대로 만든 n8n 워크플로입니다. 각자 만든 코�
 
 | 파일 | 하는 일 | 실행 | 안에 들어갈 코드 |
 | --- | --- | --- | --- |
-| `WF-A_collect.json` | ① 수집 → ② 정제 → ③ 재수집 호출 | 월 07:00 | ① 여은 · ② 승재(완성) |
+| `WF-A_collect.json` | ① 수집 → ② 정제 → ③ 재수집 호출 | 월 07:00 | ① 여은(완성, **`collect/n8n/` 버전을 씀**) · ② 승재(완성) |
 | `WF-B_select_deliver.json` | ④ 점수 호출 → ⑤ 판정 → Slack | 월 09:00 | ⑤ 승재(완성) |
 | `WF-C_card.json` | 웹훅 `GET /webhook/earlybud/card`, `POST /webhook/earlybud/approve` | 호출될 때 | 화면 지민 |
 | `WF-D_backtest.json` | ③ + ④를 날짜만 바꿔 호출 → N주 먼저 | 수동 | – |
-| `SUB-3_recollect.json` | ③ 브랜드별 재수집 (하위 워크플로) | WF-A, WF-D가 부름 | **여은** (지금은 빈 자리) |
-| `SUB-4_score.json` | ④ 점수 (하위 워크플로) | WF-B, WF-D가 부름 | **은지** (지금은 SPEC대로 만든 임시 코드) |
+| `SUB-3_recollect.json` | ③ 브랜드별 재수집 (하위 워크플로) | WF-A, WF-D가 부름 | **여은**(완성, **`collect/n8n/` 버전을 씀**) |
+| `SUB-4_score.json` | ④ 점수 (하위 워크플로) | WF-B, WF-D가 부름 | **은지**(완성: 최소 언급·반짝 의심 반영) |
 | `WF-E_error_alert.json` | 실패하면 Slack에 `[오류] 워크플로 · 노드 · 메시지` | 오류 날 때 | – |
 | `samples/` | settings 탭 예시, posts 탭 테스트용 게시물 | | |
 | `dev/` | Code 노드 원본, 로컬 테스트, JSON 생성 스크립트 | | |
@@ -20,6 +20,9 @@ SPEC 9장 구성 그대로 만든 n8n 워크플로입니다. 각자 만든 코�
 
 1. 키 5개가 n8n credential에 SPEC 9장 이름 그대로 있는지 확인합니다: `google_sheets`, `llm`, `slack_bot`, `youtube_api`, `naver_openapi`. 키 만들기는 여은님 담당입니다(SPEC 10장). 이 폴더의 JSON에는 키 값이 들어 있지 않습니다.
 2. **SUB-3 → SUB-4 → WF-E → WF-A → WF-B → WF-C → WF-D** 순서로 Import from File.
+   - **SUB-3과 WF-A는 `collect/n8n/`에서** 가져옵니다. 이 폴더(`n8n/`)의 두 파일은 수집 자리가 비어 있는 뼈대입니다. 나머지 5개는 이 폴더에서 가져옵니다.
+   - 다시 Import할 때는 기존 워크플로를 지우거나 이름을 바꾼 뒤 가져오고, 하위 워크플로 선택(3번)을 다시 확인합니다.
+   - 수집 노드에는 키 `youtube_api`(Query Auth), `naver_openapi`(Custom Auth, NAVER API HUB 헤더)를 고릅니다. 형식은 [`collect/README.md`](../collect/README.md) "n8n에 넣기".
 3. 각 워크플로에서
    - **상수** 노드에 시트 ID (시트 주소 `/d/` 와 `/edit` 사이 문자열). WF-E는 Slack 채널 ID.
    - 키가 빨갛게 보이는 노드는 키를 다시 선택.
@@ -32,12 +35,19 @@ SPEC 9장 구성 그대로 만든 n8n 워크플로입니다. 각자 만든 코�
 
 n8n 화면은 승재가 관리합니다. 각자 자기 폴더에 올려 주시면 승재가 해당 노드에 붙이고 한 번 돌려 본 뒤 알려 드립니다.
 
-| 담당 | 올릴 곳 | 붙는 노드 |
-| --- | --- | --- |
-| 여은 ① | `collect/` | WF-A **① 카테고리 수집 (여은)** — posts 탭 [2] 행을 돌려주는 Code 노드, 또는 HTTP Request 노드 구성(검색어·파라미터) |
-| 여은 ③ | `collect/` | SUB-3 **③ 브랜드별 재수집 (여은 코드 자리)** — 아래 "③ 재수집" 입력을 받아 weekly·links 행을 만듦 |
-| 은지 ④ | `score/` | SUB-4 **점수 계산** — 아래 "④ 점수" 형식 그대로 |
-| 지민 카드 | `card/` | WF-C **카드 만들기** — `window.CARD`를 읽어 그리는 HTML |
+| 담당 | 올릴 곳 | 붙는 노드 | 상태 |
+| --- | --- | --- | --- |
+| 여은 ① | `collect/` | WF-A **① 카테고리 수집 (여은)** 자리 | 완성. `collect/build.py`가 이 자리를 수집 노드들로 바꿔 `collect/n8n/`에 씀 |
+| 여은 ③ | `collect/` | SUB-3 **③ 브랜드별 재수집 (여은 코드 자리)** | 완성. 위와 같음 |
+| 은지 ④ | `n8n/dev/src/s4_score.js`, `score/` | SUB-4 **점수 계산** — 아래 "④ 점수" 형식 그대로 | 완성 |
+| 지민 카드 | `card/` | WF-C **카드 만들기** — `window.CARD`를 읽어 그리는 HTML | 임시 화면 |
+
+**JSON 다시 만들기:** Code 노드 원본(`dev/src/*.js`)이나 `dev/build.py`를 고치면 아래 두 줄을 차례로 돌립니다. 두 번째 줄을 빼먹으면 `collect/n8n/`의 WF-A·SUB-3이 예전 뼈대로 남습니다.
+
+```bash
+python3 n8n/dev/build.py n8n && python3 collect/build.py
+node n8n/dev/test.js && node collect/test_collect.js
+```
 
 - Code 노드에서는 `$input.all()`로 들어온 행을 읽고 `[{ json: {...} }]` 배열을 돌려줍니다. 시트 읽기·쓰기는 앞뒤 노드가 하니 코드에서는 계산만 하면 됩니다.
 - API 키는 코드에 적지 않습니다. 키는 n8n credential(SPEC 9장 이름)에 들어가고, HTTP Request 노드가 그 이름으로 씁니다.
@@ -46,16 +56,16 @@ n8n 화면은 승재가 관리합니다. 각자 자기 폴더에 올려 주시�
 ## 시트 탭과 칼럼
 
 탭 이름과 칼럼 이름은 SPEC 3장·8장 그대로입니다. 첫 줄에 칼럼 이름만 넣어 두면 됩니다 (없는 칼럼은 n8n이 뒤에 추가).
-덮어쓰기 기준 칼럼이 하나여야 해서 candidates·scores·verdicts에는 `key`(= `run_date|brand`) 칼럼을 둡니다.
+덮어쓰기 기준 칼럼이 하나여야 해서 candidates·scores·verdicts에는 `key`(= `run_date|brand`), weekly에는 `key`(= `brand|week_start|source|metric`) 칼럼을 둡니다.
 
 | 탭 | 칼럼 | 쓰는 곳 |
 | --- | --- | --- |
 | settings | `key`, `value` (아래 표) | 사람 |
 | posts | source, query, url, title, description, published_at | ① 여은 |
 | candidates | key, run_date, brand, aliases, product, search_terms, post_count, sources, sample_urls, first_seen, is_new, short_name, selected, rank, note | ② 승재 |
-| weekly | brand, week_start, source, metric, value, query, collected_at | ③ 여은 |
+| weekly | brand, week_start, source, metric, value, query, collected_at, **key** (맨 뒤) | ③ 여은 |
 | links | link_id, brand, source, url, title, **description**, published_at, views, comments, has_utm | ③ 여은 |
-| scores | key, run_date, mode, brand, G, S, mentions_4w, yt_4w_avg, yt_12w_avg, dl_4w_avg, dl_12w_avg, pass_min, pass_g, pass_s, excluded, capture, capture_week, rank, is_top | ④ 은지 |
+| scores | key, run_date, mode, brand, G, S, mentions_4w, yt_4w_avg, yt_12w_avg, dl_4w_avg, dl_12w_avg, pass_min, pass_g, pass_s, excluded, search_spike, search_vs_peak, flash_spike, flash_past_peak, flash_suspect, capture, capture_week, rank, is_top | ④ 은지 |
 | verdicts | key, run_date, rank, brand, verdict, one_line, reasons_json, risks, G, S, mentions_4w, evidence_count, status, dropped_reasons, verdict_forced, checked_at | ⑤ 승재 |
 | approvals | run_date, brand, decision, memo, who, decided_at | 카드 |
 
@@ -63,6 +73,7 @@ n8n 화면은 승재가 관리합니다. 각자 자기 폴더에 올려 주시�
 - **links의 description**: SPEC [4]에는 없지만 ⑤ 판정 입력에 "설명 앞부분"이 들어가서 추가를 제안합니다. 비어 있어도 동작합니다.
 - **verdicts의 reasons_json**: `[{"text": "...", "link_ids": ["L012"], "links": [{"link_id", "url", "title", "source", "date"}]}]`. URL은 LLM이 아니라 코드가 links 탭에서 붙입니다.
 - **verdicts의 status**: `ok` 정상 · `incomplete` 근거가 확인된 이유가 3개 미만 · `llm_failed` 판정 없이 숫자만 · `brand_mismatch` LLM이 다른 브랜드를 씀.
+- **verdicts의 risks**: 광고 비중 높음 · 근거 부족 · 검색 약함 · 반짝 의심(④의 `flash_suspect`). Slack 줄 끝과 카드에 ⚠️로 표시됩니다. 반짝 의심은 판정을 바꾸지 않습니다.
 
 ### settings 탭 (`key` | `value`)
 
@@ -80,6 +91,8 @@ n8n 화면은 승재가 관리합니다. 각자 자기 폴더에 올려 주시�
 | top_n | 추천 개수 (5) |
 | ad_flag_ratio · min_evidence · weak_search_s | 리스크 플래그 기준 (0.5 · 3 · 1.2) |
 | backtest_g | 백테스트 포착 기준 G (2) |
+| flash_spike_s | 반짝 의심 ① 급등: 최근 8주 안 4주 평균 검색 ≥ 앞 8주 평균 × 이 값 (5) |
+| flash_peak_ratio | 반짝 의심 ② 정점 지남: 지난주 검색 < 16주 최고치 × 이 값 (0.5, `0`이면 끔) |
 | force_watch_on_thin_evidence | "근거 부족"이면 판정을 "지켜볼 것"으로 고정 (true) |
 | slack_channel | 알림 채널 ID (필수) |
 | webhook_base_url | `https://<n8n 주소>/webhook/earlybud` (필수, 끝에 / 없이). 카드는 `/card`, 승인은 `/approve`가 뒤에 붙음 |
@@ -108,7 +121,7 @@ n8n 화면은 승재가 관리합니다. 각자 자기 폴더에 올려 주시�
 
 - live: 16주 (`start_date` ~ `end_date`). backtest: SPEC 7장의 앞 28주 + 뒤 4주.
 - **할 일**: weekly 탭 [3], links 탭 [4]에 쓰기. 기준 키는 SPEC 9장 "시트 쓰기".
-- **돌려줄 것**: 브랜드마다 `{ brand, status: "ok" | "failed", weekly_rows, link_rows }`.
+- **돌려줄 것**: 브랜드마다 `{ brand, status: "ok" | "failed", weekly_rows, link_rows, failed_sources, errors }`. 실제 구현과 실패 처리는 [`collect/README.md`](../collect/README.md).
 
 ### ④ 점수 (은지) — `SUB-4_score.json`
 
@@ -122,7 +135,7 @@ backtest일 때는 `"mode": "backtest"`, `"eval_dates": ["2025-02-10", "..."]`, 
 
 - **live 돌려줄 것**: Top N을 순위대로. 행마다 `brand, G, S, mentions_4w, rank` 필수. scores 탭에 쓰기.
 - **backtest 돌려줄 것**: eval_dates × 브랜드마다 `brand, G, S, capture, capture_week`. `capture_week` = 그 run_date의 지난주 월요일.
-- 지금 들어 있는 **점수 계산** 코드는 SPEC 4장·7장대로 만든 임시 버전입니다 (live는 이번 주에 수집된 브랜드만, 분모 0이면 1, MD가 "제외"한 브랜드 빠짐). 은지님 코드로 바꾸거나 검토 후 그대로 써도 됩니다.
+- **점수 계산** 코드는 은지님이 검토·보완한 버전입니다 (live는 이번 주에 수집된 브랜드만, 분모 0이면 1, MD가 "제외"한 브랜드 빠짐, 반짝 의심 표시). 로컬 백테스트는 `score/backtest_local.js`가 같은 코드로 돌립니다.
 
 ## 카드 데이터 (지민)
 
@@ -136,7 +149,7 @@ window.CARD = {
   weeks: ["2026-08-17", "... 16개"],
   series: { youtube: [1, 1, "... 16개"], datalab: [10, 10, "... 16개, 없으면 null"] },
   reasons: [{ text: "...", link_ids: ["L001"], links: [{ link_id, url, title, source, date }] }],
-  risks: ["광고 비중 높음"],
+  risks: ["광고 비중 높음", "반짝 의심"],
   past_pattern: "비슷한 패턴이던 메노킨은 포착 6주 뒤 올리브영 Top3",
   status: "ok",
   decisions: [{ decision: "관심", memo: "", who: "MD", decided_at: "..." }],
@@ -149,8 +162,9 @@ MD 버튼은 `approve_url`로 `brand, run_date, decision(관심|보류|제외), 
 ## 테스트하는 법
 
 1. settings 탭에 `samples/settings.csv`를 붙여 넣고 `slack_channel`, `webhook_base_url`을 채웁니다.
-2. posts 탭에 `samples/posts_sample.csv`를 붙여 넣고 WF-A를 수동 실행 → candidates 탭 확인.
-3. weekly·links 탭에 여은님 메노킨 샘플을 넣고 WF-B를 수동 실행 → verdicts 탭, Slack, 카드 링크 확인.
+2. settings 탭 `run_date`를 고정하고, WF-D를 `backtest_brands = 메노킨`으로 수동 실행 → SUB-3 수집(weekly 탭)과 N주 먼저 결과 확인. YouTube 할당량이 하루 10,000이라 백테스트는 하루에 브랜드 1~2개씩.
+3. WF-A를 수동 실행 → posts 탭(①), candidates 탭(②), weekly·links 탭(③) 확인.
+4. WF-B를 수동 실행 → scores·verdicts 탭, Slack, 카드 링크 확인. 반짝 의심이 붙은 브랜드는 ⚠️로 보입니다.
 
 Code 노드 로직은 `dev/`에서 n8n 없이 테스트할 수 있습니다: `node n8n/dev/test.js`
 
