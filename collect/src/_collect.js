@@ -3,7 +3,12 @@
 
 // 수집 기본값. 바꾸고 싶으면 여기 숫자만 고치고 build를 다시 돌린다.
 const COLLECT = {
-  yt_window_weeks: 16,       // ③ YouTube 검색을 몇 주 단위로 나눠서 할지. 10페이지(500개)를 넘는 브랜드가 있으면 줄인다
+  yt_window_weeks: 16,
+  // ③ 라이브 YouTube 검색 예산(유닛). 하루 무료 한도 10,000 − ① 카테고리 최대 1,600(검색어 4개 × 4페이지)
+  // − videos.list·추가 페이지 여유 1,400. 검색 1번 = 100유닛으로 세고, 모든 브랜드의 첫 검색어 → 둘째 검색어 → …
+  // 순서로 예산이 닿을 때까지 검색한다. 후보 30개면 브랜드당 2~3개, 후보가 적으면 검색어 전부.
+  // 백테스트는 검색어를 다 검색(브랜드별로 따로 돌림). 일치 판정은 언제나 검색어 전부로
+  yt_live_budget_units: 7000,       // ③ YouTube 검색을 몇 주 단위로 나눠서 할지. 10페이지(500개)를 넘는 브랜드가 있으면 줄인다
   links_per_source: 10,      // ③ 근거 링크: 소스(youtube / naver_blog / naver_cafe)마다 최신 몇 개
   desc_chars: 300,           // links·posts의 description 앞부분 길이
   // 브랜드명이 다른 뜻으로도 쓰여서, 같이 나와야 하는 단어 (SPEC 7장: 샤르드는 '멜라필'이나 '마스크'가 같이 있는 영상만)
@@ -15,13 +20,27 @@ const mondayOf = d => addDays(d, -((_d(d).getUTCDay() + 6) % 7));
 // 한국 날짜 0시를 YouTube가 받는 RFC3339(UTC)로: 2026-08-17 → 2026-08-16T15:00:00Z
 const kstStartUTC = d => `${addDays(d, -1)}T15:00:00Z`;
 
-// 검색어 변형 → 비교용 키 (대소문자·공백·기호 무시). 한 글자짜리는 아무 데나 걸리니 뺀다
-const termKeys = terms => [...new Set((terms || []).map(keyOf).filter(k => k.length >= 2))];
-// 제목+설명에 브랜드 검색어 중 하나라도 있고, 문맥 단어가 정해진 브랜드는 그 단어도 있어야 일치
+// 브랜드 일치는 단어 단위로 본다 ('포들'이 '포들러스(신발)'에 걸리지 않게).
+// - 앞: 글 처음이거나 글자·숫자가 아닌 것(띄어쓰기, #, 괄호 등)
+// - 뒤: 글 끝이거나 글자·숫자가 아닌 것. 한국어 조사(은·는·이·가·을·를·의·에·도·로 …)는 붙어도 됨
+// - 띄어쓰기 있는 검색어는 붙여 써도 됨: '메노킨 버블팩'은 '#메노킨버블팩'에도 걸림
+// 그래서 '#바이오던스콜라겐'처럼 브랜드명에 제품명을 붙여 쓴 것은 그 붙인 형태를 검색어로 넣어야 잡힌다.
+const WORD_CH = '0-9a-z\\u3131-\\u318e\\uac00-\\ud7a3';
+const JOSA = ['이에요', '예요', '이랑', '으로', '에서', '에게', '까지', '부터', '처럼', '보다', '이나', '이고',
+  '은', '는', '이', '가', '을', '를', '의', '에', '와', '과', '도', '로', '랑', '만', '나', '요', '고'];
+const normText = s => String(s ?? '').normalize('NFKC').toLowerCase();
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function termRegex(term) {
+  const parts = normText(term).split(new RegExp(`[^${WORD_CH}]+`)).filter(Boolean);
+  if (parts.join('').length < 2) return null; // 한 글자짜리는 아무 데나 걸리니 뺀다
+  return new RegExp(`(?:^|[^${WORD_CH}])${parts.map(escRe).join(`[^${WORD_CH}]*`)}(?:${JOSA.join('|')})?(?=$|[^${WORD_CH}])`);
+}
+const termKeys = terms => [...new Set((terms || []).map(t => normText(t).trim()))].map(termRegex).filter(Boolean);
+// 제목+설명에 브랜드 검색어 중 하나라도 단어로 있고, 문맥 단어가 정해진 브랜드는 그 단어도 있어야 일치 (문맥 단어는 글자 포함: '마스크팩'의 '마스크')
 function matchesBrand(text, keys, ctxWords) {
-  const t = keyOf(text);
-  if (!keys.some(k => t.includes(k))) return false;
-  if (ctxWords && ctxWords.length) return ctxWords.map(keyOf).some(k => t.includes(k));
+  const t = normText(text);
+  if (!keys.some(re => re.test(t))) return false;
+  if (ctxWords && ctxWords.length) { const k = keyOf(text); return ctxWords.map(keyOf).some(w => k.includes(w)); }
   return true;
 }
 const contextFor = brand => COLLECT.context_words[brand] || COLLECT.context_words[String(brand).trim()] || null;

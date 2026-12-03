@@ -17,9 +17,9 @@ settings `category_queries` 검색어마다 YouTube(최신순 4페이지 × 50) 
 
 **③ 브랜드별 재수집** (SUB-3, WF-A·WF-D가 같은 형식으로 부름)
 
-1. YouTube search.list: 검색어 변형을 `|`로 묶어 기간을 **16주씩** 나눠 검색 (최대 10페이지)
+1. YouTube search.list: 검색어 변형을 **하나씩 따로**, 기간을 **16주씩** 나눠 검색 (최대 10페이지), 영상 ID로 중복 제거. 라이브는 하루 무료 한도 안에서 ③ 예산 7,000유닛(`_collect.js`의 `yt_live_budget_units`)까지 모든 브랜드의 첫 검색어 → 둘째 → … 순서로, 백테스트는 전부
 2. videos.list: 설명란 전체·조회수·댓글 수 (검색 결과 설명은 잘려 있어서)
-3. 제목+설명란에 검색어 변형이 있는 영상만, 업로드 날짜(한국)의 주 월요일로 셈. 영상 없는 주도 `0` 행. 샤르드는 `멜라필`·`마스크`가 같이 있어야 셈(SPEC 7장)
+3. 제목+설명란에 검색어 변형이 **단어로** 있는 영상만('포들'은 '포들러스'에 안 걸림, 조사는 붙어도 됨, '메노킨 버블팩'은 '#메노킨버블팩'에도 걸림), 업로드 날짜(한국)의 주 월요일로 셈. 영상 없는 주도 `0` 행. 샤르드는 `멜라필`·`마스크`가 같이 있어야 셈(SPEC 7장)
 4. 데이터랩: 브랜드당 1번, 기간 전체. 응답에 없는 주는 `0`
 5. 라이브만: 근거 링크 = YouTube·블로그·카페 최신 10개씩
 6. weekly 탭(기준 `key`), links 탭(기준 `url`)에 덮어쓰기 → 브랜드마다 `{ brand, status, weekly_rows, link_rows, failed_sources, errors }` 반환
@@ -63,7 +63,7 @@ node collect/run_local.js backtest --brands 메노킨
 node score/backtest_local.js --weekly collect/out/weekly_backtest.csv --brands 메노킨
 ```
 
-- `--dry`: API를 부르지 않고 요청 수·할당량만 추정. 메노킨(69주)은 YouTube 검색 5번 = 최대 5,050유닛(하루 10,000)이라 **하루에 브랜드 1~2개씩**.
+- `--dry`: API를 부르지 않고 요청 수·할당량만 추정. 메노킨(69주 × 검색어 2개)은 YouTube 검색 10번 = 적어도 1,000유닛. 2026-12-03에 4개 브랜드 전체를 다시 받을 때 약 4,300유닛(하루 10,000).
 - 라이브 형식으로 몇 브랜드만: `node collect/run_local.js brands --brands "메노킨=MENOKIN|메노킨 버블팩" --run-date 2026-12-07` → `collect/out/weekly_live.csv`, `links.csv`
 - ①만: `node collect/run_local.js category --run-date 2026-12-07` → `collect/out/posts.csv`
 - 같은 key는 덮어써서 여러 번 돌려도 행이 늘지 않음. `collect/out/`은 git에 안 올라감 → 결과 CSV는 시트 weekly 탭에 붙여 넣어 공유.

@@ -38,9 +38,14 @@ function estimate(inputs) {
   let windows = 0, brands = 0;
   for (const inp of inputs) {
     brands += inp.brands.length;
-    windows += inp.brands.length * Math.ceil(inp.weeks.length / COLLECT.yt_window_weeks);
+    // 검색어 변형마다 따로 검색 (브랜드명 + search_terms, 중복 제외)
+    for (const b of inp.brands) {
+      const n = new Set([b.brand, ...(b.search_terms || [])].map(s => String(s).trim()).filter(Boolean)).size;
+      windows += n * Math.ceil(inp.weeks.length / COLLECT.yt_window_weeks);
+    }
   }
-  return `브랜드 ${brands}개 · YouTube 검색 ${windows}번 × 최대 10페이지 → 최대 ${windows * 1000 + 50}유닛 (보통 훨씬 적음, 하루 10,000) · 데이터랩 ${brands}번`;
+  if (inputs.some(i => i.mode !== 'backtest')) windows = Math.min(windows, Math.floor(COLLECT.yt_live_budget_units / 100));
+  return `브랜드 ${brands}개 · YouTube 검색 ${windows}번(기간 조각 × 검색어) × 최대 10페이지 → 적어도 ${windows * 100}유닛, 최대 ${windows * 1000 + 50}유닛 (하루 10,000) · 데이터랩 ${brands}번`;
 }
 
 function report(results, http) {
