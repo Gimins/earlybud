@@ -62,7 +62,7 @@ node n8n/dev/test.js && node collect/test_collect.js
 | --- | --- | --- |
 | settings | `key`, `value` (아래 표) | 사람 |
 | posts | source, query, url, title, description, published_at | ① 여은 |
-| candidates | key, run_date, brand, aliases, product, search_terms, post_count, sources, sample_urls, first_seen, is_new, short_name, is_major, selected, rank, note | ② 승재 |
+| candidates | key, run_date, brand, aliases, product, search_terms, post_count, sources, sample_urls, first_seen, is_new, short_name, selected, rank, note | ② 승재 |
 | weekly | brand, week_start, source, metric, value, query, collected_at, **key** (맨 뒤) | ③ 여은 |
 | links | link_id, brand, source, url, title, **description**, published_at, views, comments, has_utm | ③ 여은 |
 | scores | key, run_date, mode, brand, G, S, mentions_4w, yt_4w_avg, yt_12w_avg, dl_4w_avg, dl_12w_avg, pass_min, pass_g, pass_s, excluded, search_spike, search_vs_peak, flash_spike, flash_past_peak, flash_suspect, capture, capture_week, rank, is_top | ④ 은지 |
@@ -84,8 +84,7 @@ node n8n/dev/test.js && node collect/test_collect.js
 | run_date | 기준 날짜 (비우면 오늘). 이 날짜 직전의 월~일이 "지난주" |
 | category_name | 카드·메일에 쓰는 카테고리 이름 (마스크팩) |
 | category_queries | ① 카테고리 검색어 (마스크팩, 시트마스크, 겔마스크, 워시오프팩) |
-| exclude_brands | 이미 뜬 브랜드 제외 목록. ②와 ④에서 빠짐 (기록도 안 함) |
-| watch_brands | 대형 브랜드 목록. candidates 탭에 `is_major = true`로 남아 언급 수는 쌓이고, 순위·③ 재수집·Top5에서는 빠짐 |
+| exclude_brands | 이미 뜬 브랜드 제외 목록. ②와 ④에서 빠짐 |
 | brand_aliases | 표기 통일 사전. `MENOKIN=메노킨; BIODANCE=바이오던스` |
 | min_mentions_4w | 최근 4주 언급 최소 건수 (5) |
 | candidate_cap | ③으로 넘길 후보 상한 (30) |
