@@ -326,29 +326,42 @@ note(w, '⑤ 판정', """### ⑤ 판정 (승재)
 - 근거 부족이면 "지켜볼 것"으로 고정, LLM 실패면 숫자만""", (1500, -260), width=520, height=200, color=4)
 w.save('WF-B_select_deliver.json')
 
-# ═════════════ WF-C 카드 ═════════════
-w = WF('WF-C 카드 (웹훅)')
+# ═════════════ WF-C 리포트·카드 ═════════════
+w = WF('WF-C 카드 (웹훅)')  # 서버·setup_keys가 이 이름으로 찾으므로 이름은 그대로 둔다
+w.add('리포트 요청', 'n8n-nodes-base.webhook', 2.1, {'httpMethod': 'GET', 'path': 'earlybud/report', 'responseMode': 'responseNode', 'options': {}},
+      (0, -200), webhookId=str(uuid.uuid5(NS, 'report-webhook')))
 w.add('카드 요청', 'n8n-nodes-base.webhook', 2.1, {'httpMethod': 'GET', 'path': 'earlybud/card', 'responseMode': 'responseNode', 'options': {}},
       (0, 0), webhookId=str(uuid.uuid5(NS, 'card-webhook')))
 w.add('승인 요청', 'n8n-nodes-base.webhook', 2.1, {'httpMethod': 'POST', 'path': 'earlybud/approve', 'responseMode': 'responseNode', 'options': {}},
       (0, 300), webhookId=str(uuid.uuid5(NS, 'approve-webhook')))
 const(w, '상수', {'sheet_id': '여기에_시트_ID'}, (220, 150))
-w.link('카드 요청', '상수')
-w.link('승인 요청', '상수')
-if_node(w, '카드 요청인가', "={{ $('카드 요청').isExecuted }}", 'true', (440, 150))
-w.link('상수', '카드 요청인가')
+for hook in ('리포트 요청', '카드 요청', '승인 요청'):
+    w.link(hook, '상수')
+if_node(w, '승인 요청인가', "={{ $('승인 요청').isExecuted }}", 'true', (440, 150))
+w.link('상수', '승인 요청인가')
+# 리포트·카드: 시트 탭을 읽은 뒤 갈라짐
 sheets_read(w, 'settings 읽기', 'settings', "$('상수').first().json.sheet_id", (660, 0), once=False)
 code(w, '설정 정리', js('settings.js'), (880, 0))
 sheets_read(w, 'verdicts 읽기', 'verdicts', SHEET, (1100, 0))
-sheets_read(w, 'weekly 읽기', 'weekly', SHEET, (1320, 0))
+sheets_read(w, 'scores 읽기', 'scores', SHEET, (1320, 0))
 sheets_read(w, 'approvals 읽기', 'approvals', SHEET, (1540, 0))
-code(w, '카드 만들기', js('c_card.js'), (1760, 0))
+if_node(w, '리포트 요청인가', "={{ $('리포트 요청').isExecuted }}", 'true', (1760, 0))
+code(w, '리포트 만들기', js('r_report.js'), (1980, -120))
+sheets_read(w, 'weekly 읽기', 'weekly', SHEET, (1980, 100))
+sheets_read(w, 'candidates 읽기', 'candidates', SHEET, (2200, 100))
+code(w, '카드 만들기', js('c_card.js'), (2420, 100))
 RESP_HDR = {'responseHeaders': {'entries': [{'name': 'Content-Type', 'value': 'text/html; charset=utf-8'}]}}
-w.add('카드 응답', 'n8n-nodes-base.respondToWebhook', 1.5, {
-    'respondWith': 'text', 'responseBody': '={{ $json.html }}',
-    'options': {'responseCode': '={{ $json.status || 200 }}', **RESP_HDR}}, (1980, 0))
-w.link('카드 요청인가', 'settings 읽기', out=0)
-w.chain('settings 읽기', '설정 정리', 'verdicts 읽기', 'weekly 읽기', 'approvals 읽기', '카드 만들기', '카드 응답')
+for name, pos in (('리포트 응답', (2200, -120)), ('카드 응답', (2640, 100))):
+    w.add(name, 'n8n-nodes-base.respondToWebhook', 1.5, {
+        'respondWith': 'text', 'responseBody': '={{ $json.html }}',
+        'options': {'responseCode': '={{ $json.status || 200 }}', **RESP_HDR}}, pos)
+w.link('승인 요청인가', 'settings 읽기', out=1)
+w.chain('settings 읽기', '설정 정리', 'verdicts 읽기', 'scores 읽기', 'approvals 읽기', '리포트 요청인가')
+w.link('리포트 요청인가', '리포트 만들기', out=0)
+w.link('리포트 요청인가', 'weekly 읽기', out=1)
+w.chain('리포트 만들기', '리포트 응답')
+w.chain('weekly 읽기', 'candidates 읽기', '카드 만들기', '카드 응답')
+# 승인
 code(w, '승인 검사', js('c_approve.js'), (660, 300))
 if_node(w, '입력 맞나', '={{ $json.ok }}', 'true', (880, 300))
 code(w, '승인 행', js('c_approve_row.js', helpers=False), (1100, 220))
@@ -357,16 +370,17 @@ w.add('승인 응답', 'n8n-nodes-base.respondToWebhook', 1.5, {
     'respondWith': 'text', 'responseBody': "={{ $('승인 검사').first().json.html }}", 'options': RESP_HDR}, (1540, 220))
 w.add('잘못된 요청 응답', 'n8n-nodes-base.respondToWebhook', 1.5, {
     'respondWith': 'text', 'responseBody': '={{ $json.html }}', 'options': {'responseCode': 400, **RESP_HDR}}, (1100, 400))
-w.link('카드 요청인가', '승인 검사', out=1)
+w.link('승인 요청인가', '승인 검사', out=0)
 w.link('승인 검사', '입력 맞나')
 w.link('입력 맞나', '승인 행', out=0)
 w.link('입력 맞나', '잘못된 요청 응답', out=1)
 w.chain('승인 행', 'approvals 쓰기', '승인 응답')
-note(w, '안내', """## WF-C 카드 (웹훅 2개)
-- GET  /webhook/earlybud/card?brand=&run_date=  → 카드 HTML
+note(w, '안내', """## WF-C 리포트·카드 (웹훅 3개)
+- GET  /webhook/earlybud/report?run_date=  → 주간 리포트 (이번 주 Top5 + 최근 5주, run_date 생략 시 최신)
+- GET  /webhook/earlybud/card?brand=&run_date=  → 카드 (상품 링크·지난 결정 포함)
 - POST /webhook/earlybud/approve  → approvals 탭에 기록 → "기록했습니다"
-화면은 **카드 만들기** 노드의 임시 템플릿. 지민님 HTML은 window.CARD 데이터를 읽어 그리면 됨 (n8n/README.md "카드 데이터").
-활성화(Active)해야 Production URL이 열림. https://<n8n 주소>/webhook/earlybud 를 settings 탭 webhook_base_url에 넣기""", (180, -340), width=520, height=260)
+화면은 **리포트 만들기**·**카드 만들기** 노드의 임시 템플릿. 지민님 HTML은 window.REPORT·window.CARD를 읽어 그리면 됨 (n8n/README.md).
+활성화해야 Production URL이 열림. https://<n8n 주소>/webhook/earlybud 를 settings 탭 webhook_base_url에 넣기""", (180, -480), width=560, height=260)
 w.save('WF-C_card.json')
 
 # ═════════════ WF-D 백테스트 ═════════════

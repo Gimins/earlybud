@@ -8,7 +8,7 @@ SPEC 9장 구성 그대로 만든 n8n 워크플로입니다. 각자 만든 코�
 | --- | --- | --- | --- |
 | `WF-A_collect.json` | ① 수집 → ② 정제 → ③ 재수집 호출 | 월 07:00 | ① 여은(완성, **`collect/n8n/` 버전을 씀**) · ② 승재(완성) |
 | `WF-B_select_deliver.json` | ④ 점수 호출 → ⑤ 판정 → 메일 | 월 09:00 | ⑤ 승재(완성) |
-| `WF-C_card.json` | 웹훅 `GET /webhook/earlybud/card`, `POST /webhook/earlybud/approve` | 호출될 때 | 화면 지민 |
+| `WF-C_card.json` | 웹훅 `GET /webhook/earlybud/report`, `GET /webhook/earlybud/card`, `POST /webhook/earlybud/approve` | 호출될 때 | 화면 지민 |
 | `WF-D_backtest.json` | ③ + ④를 날짜만 바꿔 호출 → N주 먼저 | 수동 | – |
 | `SUB-3_recollect.json` | ③ 브랜드별 재수집 (하위 워크플로) | WF-A, WF-D가 부름 | **여은**(완성, **`collect/n8n/` 버전을 씀**) |
 | `SUB-4_score.json` | ④ 점수 (하위 워크플로) | WF-B, WF-D가 부름 | **은지**(완성: 최소 언급·반짝 의심 반영) |
@@ -138,6 +138,30 @@ backtest일 때는 `"mode": "backtest"`, `"eval_dates": ["2025-02-10", "..."]`, 
 - **backtest 돌려줄 것**: eval_dates × 브랜드마다 `brand, G, S, capture, capture_week`. `capture_week` = 그 run_date의 지난주 월요일.
 - **점수 계산** 코드는 은지님이 검토·보완한 버전입니다 (live는 이번 주에 수집된 브랜드만, 분모 0이면 1, MD가 "제외"한 브랜드 빠짐, 반짝 의심 표시). 로컬 백테스트는 `score/backtest_local.js`가 같은 코드로 돌립니다.
 
+## 리포트 데이터 (지민)
+
+`GET {webhook_base_url}/report?run_date=2026-12-07`(`run_date`를 빼면 최신 주)은 지금 임시 화면을 돌려줍니다. 화면에 필요한 데이터는 페이지 안 `window.REPORT` 하나에 모두 들어 있습니다. "최근 5주"는 시트 요약 탭 없이 **리포트 만들기** 노드가 verdicts·scores·approvals로 계산합니다.
+
+```js
+window.REPORT = {
+  category: "마스크팩", run_date: "2026-12-07", period: { from: "2026-11-30", to: "2026-12-06" },
+  window: { from: "2026-11-03", to: "2026-12-07", weeks: 5, runs: ["2026-11-16", "...", "2026-12-07"] },
+  top: [{ rank: 1, brand: "메노킨", verdict: "주목", one_line: "...", G: 4.5, S: 3.5, mentions_4w: 18,
+          risks: ["광고 비중 높음"], decision: "관심",                   // 이번 주 결정 ('' = 미정)
+          previous_decision: { decision: "보류", run_date: "2026-11-30", memo: "", who: "" },  // 없으면 null
+          card_url: "https://.../card?brand=...&run_date=2026-12-07" }],
+  tally: { 관심: 1, 보류: 1, 제외: 0, 미정: 3 },
+  recent: [{ brand: "메노킨", first_in: "2026-11-16", times_in_top: 4, in_this_week: true,
+             last_verdict: "주목", last_risks: [], trend: "up",          // up | down | flat | new
+             series: [{ run_date: "2026-11-16", mentions_4w: 8, in_top: true }],
+             last_decision: { decision: "관심", run_date: "2026-12-07", memo: "", who: "" }, card_url: "..." }],
+  other_reports: [{ run_date: "2026-11-30", url: "https://.../report?run_date=2026-11-30" }]
+}
+```
+
+- **흐름(trend):** 5주 안 실행마다 최근 4주 언급 수(scores `mentions_4w`)를 놓고 처음과 마지막을 비교합니다. 10% 넘게 늘면 up, 줄면 down, 아니면 flat, 점이 하나면 new.
+- **결정:** 같은 브랜드·같은 주에 여러 번 누르면 가장 나중 것을 씁니다. 그 주 이후의 결정과 판정은 쓰지 않습니다(지난 주 리포트를 열어도 그때 기준).
+
 ## 카드 데이터 (지민)
 
 `GET {webhook_base_url}/card?brand=메노킨&run_date=2026-12-07`은 지금 임시 화면을 돌려줍니다. 화면에 필요한 데이터는 페이지 안 `window.CARD` 하나에 모두 들어 있으니, 지민님 HTML은 이것만 읽어서 그리면 됩니다. HTML을 `card/`에 올려 주시면 **카드 만들기** 노드의 임시 템플릿 자리에 넣겠습니다.
@@ -153,8 +177,12 @@ window.CARD = {
   risks: ["광고 비중 높음", "반짝 의심"],
   past_pattern: "비슷한 패턴이던 메노킨은 포착 6주 뒤 올리브영 Top3",
   status: "ok",
-  decisions: [{ decision: "관심", memo: "", who: "MD", decided_at: "..." }],
-  approve_url: "https://.../webhook/earlybud/approve"
+  product: "버블팩",                                     // candidates 탭의 가장 많이 언급된 제품명 ('' 가능)
+  product_links: { naver: "https://search.naver.com/search.naver?...", oliveyoung: "https://www.oliveyoung.co.kr/store/search/..." },
+  decisions: [{ decision: "관심", memo: "", who: "MD", decided_at: "..." }],                 // 이번 주
+  past_decisions: [{ run_date: "2026-11-30", decision: "보류", memo: "", who: "", decided_at: "..." }],  // 지난주까지
+  approve_url: "https://.../webhook/earlybud/approve",
+  report_url: "https://.../webhook/earlybud/report?run_date=2026-12-07"
 }
 ```
 
@@ -165,7 +193,7 @@ MD 버튼은 `approve_url`로 `brand, run_date, decision(관심|보류|제외), 
 1. settings 탭에 `samples/settings.csv`를 붙여 넣고 `mail_to`, `mail_from`, `webhook_base_url`을 채웁니다.
 2. settings 탭 `run_date`를 고정하고, WF-D를 `backtest_brands = 메노킨`으로 수동 실행 → SUB-3 수집(weekly 탭)과 N주 먼저 결과 확인. YouTube 할당량이 하루 10,000이라 백테스트는 하루에 브랜드 1~2개씩.
 3. WF-A를 수동 실행 → posts 탭(①), candidates 탭(②), weekly·links 탭(③) 확인.
-4. WF-B를 수동 실행 → scores·verdicts 탭, 메일, 카드 링크 확인. 반짝 의심이 붙은 브랜드는 ⚠️로 보입니다.
+4. WF-B를 수동 실행 → scores·verdicts 탭, 메일, 리포트·카드 링크 확인. 반짝 의심이 붙은 브랜드는 ⚠️로 보입니다.
 
 Code 노드 로직은 `dev/`에서 n8n 없이 테스트할 수 있습니다: `node n8n/dev/test.js`
 

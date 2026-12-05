@@ -199,9 +199,10 @@ const mailOut = run('b_mail.js', { '설정 정리': [ctx], '판정 검사': chec
 assert.equal(mailOut.to, 'a@x.com, b@x.com');
 assert.equal(mailOut.from, '얼리버드 Early Bud <bot@gmail.com>');
 assert.equal(mailOut.subject, '[얼리버드] 이번 주 마스크팩 뜨는 브랜드 2 (2026-12-07)');
-const CARD_URL = 'https://n8n.example.com/webhook/earlybud/card?brand=%EB%A9%94%EB%85%B8%ED%82%A8&run_date=2026-12-07';
-assert(mailOut.text.includes('카드: ' + CARD_URL));
-assert(mailOut.html.includes(`href="${CARD_URL.replace(/&/g, '&amp;')}"`));
+const REPORT_URL = 'https://n8n.example.com/webhook/earlybud/report?run_date=2026-12-07';
+assert(mailOut.text.includes(REPORT_URL));
+assert(mailOut.html.includes(`href="${REPORT_URL}"`));
+assert(!mailOut.html.includes('/card?'), '메일에는 리포트 링크 하나만');
 assert(mailOut.text.includes('⚠️ 광고 비중 높음') && mailOut.html.includes('⚠️ 광고 비중 높음'));
 assert(!/<script/i.test(mailOut.html));
 const mail0 = run('b_mail.js', { '설정 정리': [ctx] }, [])[0];
@@ -210,7 +211,7 @@ const noTo = JSON.parse(JSON.stringify(ctx)); noTo.settings.mail_to = '';
 assert.throws(() => run('b_mail.js', { '설정 정리': [noTo] }, []), /mail_to/);
 const evil = checked.map(r => ({ ...r, one_line: '<img src=x onerror=alert(1)>' }));
 assert(!run('b_mail.js', { '설정 정리': [ctx], '판정 검사': evil }, [])[0].html.includes('<img'));
-ok('받는 사람·제목·카드 링크·리스크, 후보 0개, 주소 없으면 멈춤, HTML 이스케이프');
+ok('받는 사람·제목·리포트 링크·리스크, 후보 0개, 주소 없으면 멈춤, HTML 이스케이프');
 const checkedFlash = run('b_check.js', { '설정 정리': [ctx], '근거 고르기': evFlash }, llm2);
 assert.equal(checkedFlash[0].verdict, '주목', '반짝 의심은 판정을 바꾸지 않음');
 assert(checkedFlash[0].risks.includes('반짝 의심'));
@@ -239,6 +240,19 @@ const latest = run('c_card.js', { '설정 정리': [ctx], '카드 요청': [{ qu
 assert.equal(latest.status, 200);
 fs.writeFileSync(path.join(require('os').tmpdir(), 'earlybud_card_preview.html'), card.html);
 ok('카드 HTML·데이터·폼 주소, HTML 이스케이프, 없는 브랜드 404, run_date 생략 시 최신');
+// 상품 링크·지난 결정
+const cardP = run('c_card.js', { '설정 정리': [ctx], '카드 요청': [{ query: { brand: '메노킨', run_date: '2026-12-07' } }], 'verdicts 읽기': verdictRows, 'weekly 읽기': [],
+  'candidates 읽기': [{ run_date: '2026-11-30', brand: '메노킨', product: '옛제품' }, { run_date: '2026-12-07', brand: '메노킨', product: '버블팩' }, { run_date: '2026-12-14', brand: '메노킨', product: '미래제품' }],
+  'approvals 읽기': [{ run_date: '2026-11-30', brand: '메노킨', decision: '보류', memo: '더 보자', who: 'A', decided_at: '2026-11-30T10:00' },
+                     { run_date: '2026-12-07', brand: '메노킨', decision: '관심', memo: '', who: 'B', decided_at: '2026-12-07T10:00' }] }, [])[0];
+const CP = JSON.parse(cardP.html.match(/window\.CARD = (.*);<\/script>/)[1]);
+assert.equal(CP.product, '버블팩', '그 주 이전 가장 최근 후보의 제품명 (미래 주는 안 씀)');
+assert.equal(CP.product_links.naver, 'https://search.naver.com/search.naver?where=nexearch&query=' + encodeURIComponent('메노킨 버블팩'));
+assert.equal(CP.product_links.oliveyoung, 'https://www.oliveyoung.co.kr/store/search/getSearchMain.do?query=' + encodeURIComponent('메노킨'));
+assert.equal(CP.decisions.length, 1);
+assert.deepEqual(CP.past_decisions.map(d => d.decision), ['보류']);
+assert(cardP.html.includes('네이버에서 보기') && cardP.html.includes('지난 결정') && cardP.html.includes('/report?run_date=2026-12-07'));
+ok('카드: 상품 링크(네이버 메인·올리브영 보조), 지난 결정, 리포트로 돌아가기');
 const cardFlash = run('c_card.js', { '설정 정리': [ctx], '카드 요청': [{ query: { brand: '메노킨', run_date: '2026-12-07' } }], 'verdicts 읽기': checkedFlash, 'weekly 읽기': [], 'approvals 읽기': [] }, [])[0];
 const CARDF = JSON.parse(cardFlash.html.match(/window\.CARD = (.*);<\/script>/)[1]);
 assert(CARDF.risks.includes('반짝 의심'));
@@ -251,6 +265,54 @@ const apBad = run('c_approve.js', { '승인 요청': [{ body: { brand: '메노�
 assert(!apBad.ok);
 assert.equal(run('c_approve_row.js', { '승인 검사': [ap] }, [])[0].decision, '제외');
 ok('승인 기록: 값 검사, 시트 수식 막기');
+
+// 7-2. 리포트
+console.log('리포트');
+const vrow = (rd, brand, rank, extra = {}) => ({ run_date: rd, brand, rank, verdict: '주목', one_line: brand + ' 한 줄', G: 3, S: 2, mentions_4w: 10, risks: '', ...extra });
+const repVerdicts = [
+  vrow('2026-10-26', '옛브랜드', 1),                                   // 5주 밖
+  vrow('2026-11-16', '메노킨', 2), vrow('2026-11-16', '샤르드', 1),
+  vrow('2026-11-23', '메노킨', 1), vrow('2026-11-23', '샤르드', 2, { risks: '반짝 의심' }),
+  vrow('2026-11-30', '메노킨', 1),
+  vrow('2026-12-07', '메노킨', 1, { risks: '광고 비중 높음' }), vrow('2026-12-07', '리터니티', 2), vrow('2026-12-07', '바이오던스', 3),
+];
+const repScores = [['2026-11-16', 8], ['2026-11-23', 12], ['2026-11-30', 15], ['2026-12-07', 20]].map(([rd, m]) => ({ run_date: rd, mode: 'live', brand: '메노킨', mentions_4w: m }))
+  .concat([['2026-11-16', 20], ['2026-11-23', 14], ['2026-11-30', 6], ['2026-12-07', 3]].map(([rd, m]) => ({ run_date: rd, mode: 'live', brand: '샤르드', mentions_4w: m })))
+  .concat([{ run_date: '2026-12-07', mode: 'backtest', brand: '메노킨', mentions_4w: 999 }]);
+const repApprovals = [
+  { run_date: '2026-11-23', brand: '샤르드', decision: '제외', decided_at: '2026-11-23T10:00' },
+  { run_date: '2026-11-30', brand: '메노킨', decision: '보류', decided_at: '2026-11-30T10:00' },
+  { run_date: '2026-12-07', brand: '메노킨', decision: '보류', decided_at: '2026-12-07T09:00' },
+  { run_date: '2026-12-07', brand: '메노킨', decision: '관심', decided_at: '2026-12-07T11:00' },  // 같은 주 나중 것이 이김
+  { run_date: '2026-12-07', brand: '리터니티', decision: '보류', decided_at: '2026-12-07T10:00' },
+];
+const rep = (query, extra = {}) => run('r_report.js', { '설정 정리': [ctx], '리포트 요청': [{ query }], 'verdicts 읽기': repVerdicts, 'scores 읽기': repScores, 'approvals 읽기': repApprovals, ...extra }, [])[0];
+const R1 = rep({});
+assert.equal(R1.status, 200);
+const RP = JSON.parse(R1.html.match(/window\.REPORT = (.*);<\/script>/)[1]);
+assert.equal(RP.run_date, '2026-12-07', 'run_date 생략 시 최신');
+assert.deepEqual(RP.top.map(t => t.brand), ['메노킨', '리터니티', '바이오던스']);
+assert.equal(RP.top[0].decision, '관심');
+assert.equal(RP.top[0].previous_decision.decision, '보류');
+assert.deepEqual(RP.tally, { 관심: 1, 보류: 1, 제외: 0, 미정: 1 });
+assert.deepEqual(RP.window.runs, ['2026-11-16', '2026-11-23', '2026-11-30', '2026-12-07']);
+assert(!RP.recent.some(r => r.brand === '옛브랜드'), '5주 밖은 빠짐');
+const men = RP.recent.find(r => r.brand === '메노킨'), sha = RP.recent.find(r => r.brand === '샤르드');
+assert.equal(RP.recent[0].brand, '메노킨', 'Top5에 많이 든 순');
+assert.equal(men.times_in_top, 4); assert.equal(men.first_in, '2026-11-16'); assert.equal(men.trend, 'up'); assert(men.in_this_week);
+assert.deepEqual(men.series.map(p => p.mentions_4w), [8, 12, 15, 20], 'backtest 점수는 안 섞임');
+assert.equal(sha.trend, 'down'); assert.equal(sha.last_decision.decision, '제외'); assert(sha.last_risks.includes('반짝 의심')); assert(!sha.in_this_week);
+assert.equal(sha.card_url, 'https://n8n.example.com/webhook/earlybud/card?brand=' + encodeURIComponent('샤르드') + '&run_date=2026-11-23');
+assert.equal(RP.recent.find(r => r.brand === '리터니티').trend, 'new');
+const R2 = JSON.parse(rep({ run_date: '2026-11-23' }).html.match(/window\.REPORT = (.*);<\/script>/)[1]);
+assert.deepEqual(R2.top.map(t => t.brand), ['메노킨', '샤르드']);
+assert(!R2.recent.some(r => r.brand === '리터니티'), '그 주 이후 데이터는 안 씀');
+assert.equal(R2.recent.find(r => r.brand === '메노킨').last_decision, null, '그 주 이후 결정은 안 씀');
+assert.equal(rep({ run_date: '2026-12-01' }).status, 404);
+const RX = rep({}, { 'verdicts 읽기': repVerdicts.map(v => ({ ...v, one_line: '<script>alert(1)</script>' })) });
+assert(!RX.html.includes('<script>alert(1)'));
+fs.writeFileSync(path.join(require('os').tmpdir(), 'earlybud_report_preview.html'), R1.html);
+ok('리포트: 이번 주 Top5·결정 집계(같은 주는 나중 결정), 최근 5주(처음 든 주·횟수·흐름·마지막 결정), 지난 주 리포트, 없는 주 404, 이스케이프');
 
 // 8. 백테스트
 console.log('백테스트');

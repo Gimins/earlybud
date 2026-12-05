@@ -1,0 +1,123 @@
+// 리포트 만들기 (SPEC 6장): GET /report?run_date= → verdicts·scores·approvals 탭을 읽어 주간 리포트 HTML을 만든다.
+// 섹션 ① 이번 주 Top5 + MD 결정 집계 ② 최근 5주 동안 Top5에 든 브랜드 (코드로 계산, 요약 탭 없음)
+// 화면 디자인은 지민님 HTML로 바꿀 자리. 데이터는 window.REPORT 하나로 넘긴다 (형식은 n8n/README.md "리포트 데이터").
+const ctx = $('설정 정리').first().json;
+const S = ctx.settings;
+const q = $('리포트 요청').first().json.query || {};
+const WINDOW_WEEKS = 5;
+
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const page = (title, body, status = 200) => [{ json: { status, html: `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="font-family:system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;color:#111">${body}</body></html>` } }];
+const rowsOf = name => $(name).all().map(i => i.json).filter(r => r.brand && toDate(r.run_date));
+
+const verdicts = rowsOf('verdicts 읽기');
+const runDates = [...new Set(verdicts.map(r => toDate(r.run_date)))].sort();
+let run_date = toDate(q.run_date);
+if (!run_date) run_date = runDates[runDates.length - 1] || '';
+if (!run_date || !runDates.includes(run_date)) return page('리포트 없음', `<p>${esc(run_date || '아직')} 판정 기록이 없습니다.</p>`, 404);
+
+// 최근 5주 = run_date가 속한 주를 포함해 거슬러 올라간 5주 (그 안에 돈 실행만)
+const from = addDays(run_date, -7 * WINDOW_WEEKS + 1);
+const inWindow = d => d >= from && d <= run_date;
+const windowRuns = runDates.filter(inWindow);
+
+// 결정: 브랜드·run_date마다 가장 늦게 누른 것 하나
+const latestBy = new Map();
+for (const r of rowsOf('approvals 읽기')) {
+  const k = `${keyOf(r.brand)}|${toDate(r.run_date)}`;
+  const prev = latestBy.get(k);
+  if (!prev || String(r.decided_at) >= String(prev.decided_at)) latestBy.set(k, r);
+}
+const decisionsOf = bk => [...latestBy.values()].filter(r => keyOf(r.brand) === bk)
+  .sort((a, b) => toDate(a.run_date).localeCompare(toDate(b.run_date)) || String(a.decided_at).localeCompare(String(b.decided_at)));
+const lastDecision = (bk, upTo) => {
+  const d = decisionsOf(bk).filter(r => toDate(r.run_date) <= upTo).pop();
+  return d ? { decision: String(d.decision || ''), run_date: toDate(d.run_date), memo: String(d.memo || ''), who: String(d.who || '') } : null;
+};
+
+// 브랜드·run_date별 점수 (최근 4주 언급 수로 흐름을 본다)
+const scoreOf = new Map();
+for (const r of rowsOf('scores 읽기')) {
+  if (r.mode && String(r.mode) !== 'live') continue;
+  scoreOf.set(`${keyOf(r.brand)}|${toDate(r.run_date)}`, r);
+}
+const base = S.webhook_base_url;
+const cardUrl = (brand, rd) => base ? `${base}/card?brand=${encodeURIComponent(brand)}&run_date=${rd}` : '';
+const risksOf = v => String(v.risks || '').split(',').map(s => s.trim()).filter(Boolean);
+
+// ① 이번 주 Top5
+const top = verdicts.filter(r => toDate(r.run_date) === run_date).sort((a, b) => num(a.rank, 99) - num(b.rank, 99))
+  .map(v => {
+    const bk = keyOf(v.brand);
+    const d = latestBy.get(`${bk}|${run_date}`);
+    return {
+      rank: num(v.rank), brand: String(v.brand), verdict: String(v.verdict || ''), one_line: String(v.one_line || ''),
+      G: num(v.G), S: num(v.S), mentions_4w: num(v.mentions_4w), risks: risksOf(v),
+      decision: d ? String(d.decision || '') : '',                    // 이번 주에 누른 결정
+      previous_decision: lastDecision(bk, addDays(run_date, -1)),      // 지난주까지 마지막 결정
+      card_url: cardUrl(v.brand, run_date),
+    };
+  });
+const tally = { 관심: 0, 보류: 0, 제외: 0, 미정: 0 };
+for (const t of top) tally[t.decision in tally ? t.decision : '미정']++;
+
+// ② 최근 5주 동안 Top5에 든 브랜드
+const byBrand = new Map();
+for (const v of verdicts.filter(r => inWindow(toDate(r.run_date)))) {
+  const bk = keyOf(v.brand);
+  if (!byBrand.has(bk)) byBrand.set(bk, { brand: String(v.brand), runs: [] });
+  byBrand.get(bk).runs.push(v);
+}
+const recent = [...byBrand.entries()].map(([bk, b]) => {
+  const runs = b.runs.sort((a, c) => toDate(a.run_date).localeCompare(toDate(c.run_date)));
+  const last = runs[runs.length - 1];
+  const lastRd = toDate(last.run_date);
+  // 흐름: 5주 안 실행마다 최근 4주 언급 수 (Top5 밖이었던 주도 scores에 있으면 포함)
+  const series = windowRuns.map(rd => { const s = scoreOf.get(`${bk}|${rd}`); return { run_date: rd, mentions_4w: s ? num(s.mentions_4w) : null, in_top: runs.some(r => toDate(r.run_date) === rd) }; });
+  const pts = series.map(p => p.mentions_4w).filter(x => x != null);
+  let trend = 'new';
+  if (pts.length >= 2) { const a = pts[0], z = pts[pts.length - 1]; trend = z > a * 1.1 ? 'up' : z < a * 0.9 ? 'down' : 'flat'; }
+  return {
+    brand: b.brand, first_in: toDate(runs[0].run_date), times_in_top: new Set(runs.map(r => toDate(r.run_date))).size,
+    in_this_week: lastRd === run_date, last_verdict: String(last.verdict || ''), last_risks: risksOf(last),
+    trend, series, last_decision: lastDecision(bk, run_date), card_url: cardUrl(b.brand, lastRd),
+  };
+}).sort((a, b) => b.times_in_top - a.times_in_top || b.first_in.localeCompare(a.first_in));
+
+const REPORT = {
+  category: S.category_name, run_date, period: { from: periodFor(run_date).last_week_start, to: periodFor(run_date).last_week_end },
+  window: { from, to: run_date, weeks: WINDOW_WEEKS, runs: windowRuns },
+  top, tally, recent,
+  other_reports: runDates.slice(-8).map(rd => ({ run_date: rd, url: base ? `${base}/report?run_date=${rd}` : '' })),
+};
+
+// ── 임시 템플릿 (지민님 HTML로 교체) ──
+const fx = x => x == null ? '-' : `×${Number(x).toFixed(1)}`;
+const ARROW = { up: '↗', down: '↘', flat: '→', new: '·' };
+const badge = d => d ? `<span style="padding:1px 8px;border-radius:10px;background:${d === '관심' ? '#e6f4ea' : d === '제외' ? '#fce8e6' : '#f1f3f4'}">${esc(d)}</span>` : '<span style="color:#999">미정</span>';
+const th = 'style="text-align:left;padding:6px 8px;border-bottom:2px solid #ddd;font-weight:600"';
+const td = 'style="padding:8px;border-bottom:1px solid #eee;vertical-align:top"';
+const body = `
+<p style="color:#666;margin:0">${esc(S.category_name)} · ${esc(REPORT.period.from)} ~ ${esc(REPORT.period.to)} 기준</p>
+<h1 style="margin:4px 0 16px">얼리버드 주간 리포트 · ${esc(run_date)}</h1>
+<h2 style="margin-bottom:4px">이번 주 Top${top.length}</h2>
+<p style="color:#555;margin-top:0">MD 결정: 관심 ${tally.관심} · 보류 ${tally.보류} · 제외 ${tally.제외} · 미정 ${tally.미정}</p>
+<table style="width:100%;border-collapse:collapse">
+<tr><th ${th}>#</th><th ${th}>브랜드</th><th ${th}>숫자</th><th ${th}>결정</th></tr>
+${top.map(t => `<tr><td ${td}>${t.rank ?? ''}</td>
+<td ${td}><a href="${esc(t.card_url)}" style="font-weight:600;color:#2563eb">${esc(t.brand)}</a> · ${esc(t.verdict || '판정 없음')}<br><span style="color:#444">${esc(t.one_line)}</span>${t.risks.length ? `<br><span style="color:#b45309">⚠️ ${t.risks.map(esc).join(' · ')}</span>` : ''}${t.previous_decision ? `<br><small style="color:#888">지난 결정: ${esc(t.previous_decision.decision)} (${esc(t.previous_decision.run_date)})</small>` : ''}</td>
+<td ${td}>언급 ${fx(t.G)}<br>검색 ${fx(t.S)}<br><small>4주 영상 ${t.mentions_4w ?? '-'}개</small></td>
+<td ${td}>${badge(t.decision)}</td></tr>`).join('')}
+</table>
+<h2 style="margin:28px 0 4px">최근 ${WINDOW_WEEKS}주 들어온 브랜드</h2>
+<p style="color:#555;margin-top:0">${esc(from)} ~ ${esc(run_date)} · 실행 ${windowRuns.length}번 · 흐름은 최근 4주 언급 수</p>
+<table style="width:100%;border-collapse:collapse">
+<tr><th ${th}>브랜드</th><th ${th}>처음 든 주</th><th ${th}>Top5</th><th ${th}>흐름</th><th ${th}>마지막 결정</th></tr>
+${recent.map(r => `<tr><td ${td}><a href="${esc(r.card_url)}" style="color:#2563eb">${esc(r.brand)}</a>${r.in_this_week ? ' <small style="color:#1a7f37">이번 주</small>' : ''}${r.last_risks.includes('반짝 의심') ? ' ⚠️' : ''}</td>
+<td ${td}>${esc(r.first_in)}</td><td ${td}>${r.times_in_top}번</td>
+<td ${td} title="${esc(r.series.map(p => `${p.run_date}: ${p.mentions_4w ?? '-'}`).join(', '))}">${ARROW[r.trend]} <small style="color:#888">${r.series.map(p => p.mentions_4w ?? '-').join(' · ')}</small></td>
+<td ${td}>${r.last_decision ? badge(r.last_decision.decision) : badge('')}</td></tr>`).join('')}
+</table>
+${REPORT.other_reports.length > 1 ? `<p style="margin-top:24px;color:#666">다른 주: ${REPORT.other_reports.map(o => o.run_date === run_date ? `<b>${esc(o.run_date)}</b>` : `<a href="${esc(o.url)}">${esc(o.run_date)}</a>`).join(' · ')}</p>` : ''}
+<script>window.REPORT = ${JSON.stringify(REPORT).replace(/</g, '\\u003c')};</script>`;
+return page(`얼리버드 리포트 ${run_date}`, body);
