@@ -12,6 +12,7 @@ const DEF = {
   category_name: '마스크팩',
   category_queries: '마스크팩, 시트마스크, 겔마스크, 워시오프팩',
   exclude_brands: '',
+  watch_brands: '',
   brand_aliases: '',
   min_mentions_4w: 5,
   candidate_cap: 30,
@@ -37,6 +38,7 @@ const settings = {
   category_name: String(v('category_name')),
   category_queries: list(v('category_queries')),
   exclude_brands: list(v('exclude_brands')),
+  watch_brands: list(v('watch_brands')), // 대형 브랜드: Top5 후보 자리에서 빼고 언급 수만 쌓음 (대형 브랜드 흐름은 확장)
   brand_aliases: String(v('brand_aliases')),
   min_mentions_4w: num(v('min_mentions_4w'), 5),
   candidate_cap: num(v('candidate_cap'), 30),

@@ -3,6 +3,7 @@ run_date,2026-12-01
 category_name,마스크팩
 category_queries,"마스크팩, 시트마스크, 겔마스크, 워시오프팩"
 exclude_brands,"메디힐, 아비브"
+watch_brands,
 brand_aliases,MENOKIN=메노킨; BIODANCE=바이오던스; RETERNITY=리터니티
 min_mentions_4w,5
 candidate_cap,30

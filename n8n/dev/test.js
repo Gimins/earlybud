@@ -103,6 +103,16 @@ const noAlias = run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 �
 assert.equal(noAlias.length, 1);
 assert.equal(noAlias[0].brand, '메노킨');
 ok('별칭 설정 없이도 as_written으로 같은 브랜드 묶음');
+const ctxMajor = JSON.parse(JSON.stringify(ctxAlias)); ctxMajor.settings.watch_brands = ['MENOKIN']; ctxMajor.settings.candidate_cap = 1;
+const major = run('a_merge_brands.js', { '설정 정리': [ctxMajor], '게시물 고르기': batches, '브랜드 추출': llmOut }, prevCands);
+const mj = Object.fromEntries(major.map(r => [r.brand, r]));
+assert(mj['메노킨'] && mj['메노킨'].is_major, '대형은 지우지 않고 표시 (영문 표기로 적어도 같은 브랜드)');
+assert.equal(mj['메노킨'].post_count, 2, '언급 수는 그대로 기록');
+assert.equal(mj['메노킨'].selected, false); assert.equal(mj['메노킨'].rank, 0);
+assert.equal(major.filter(r => r.selected).length, 1, '후보 자리는 대형을 뺀 브랜드가 채움');
+assert(!major.find(r => r.selected).is_major);
+assert.equal(major[0]._stats.major, 1);
+ok('watch_brands: 대형은 후보 탭에 남기되 rank·선택에서 빠짐, 자리는 신생·중소가 채움');
 const rowsOnly = run('a_rows_only.js', {}, merged);
 assert(!Object.keys(rowsOnly[0]).some(k => k.startsWith('_')));
 const sub3 = run('a_to_sub3.js', { '설정 정리': [ctx], '브랜드 합치기': merged }, rowsOnly)[0];

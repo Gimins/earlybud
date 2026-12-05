@@ -11,6 +11,9 @@ const STOP = new Set([
   '시카', '히알루론산', '콜라겐', '비타민', '나이아신아마이드', '레티놀', '세라마이드', '판테놀', '병풀',
 ].map(keyOf));
 const excludeKeys = new Set(S.exclude_brands.map(keyOf));
+// 대형 브랜드(settings watch_brands): 후보 탭에는 남겨 언급 수를 매주 쌓되, ③ 재수집·Top5 후보 자리에서는 뺀다.
+// 큰 브랜드가 언급 수로 30자리를 차지해 신생·중소 브랜드가 점수도 못 받던 문제 (12/4 실행: 310개 중 상위 30개가 대형 위주)
+const majorKeys = new Set((S.watch_brands || []).map(keyOf));
 
 // union-find
 const parent = new Map();
@@ -109,18 +112,22 @@ for (const g of groups.values()) {
     first_seen,
     is_new: first_seen === run_date,
     short_name: bk.length <= 2,
+    is_major: [...g.keys].some(k => majorKeys.has(k)),
     selected: false,
     rank: 0,
     note: '',
     _search_terms: search_terms,
   });
 }
-rows.sort((a, b) => b.post_count - a.post_count || a.brand.localeCompare(b.brand, 'ko'));
-rows.forEach((r, i) => {
-  r.rank = i + 1;
-  r.selected = i < S.candidate_cap;
+// 순위·선택은 대형이 아닌 브랜드끼리만. 대형은 rank 0, selected false로 기록만 한다.
+rows.sort((a, b) => (a.is_major - b.is_major) || b.post_count - a.post_count || a.brand.localeCompare(b.brand, 'ko'));
+let rank = 0;
+for (const r of rows) {
+  if (r.is_major) { r.note = '대형 브랜드(watch_brands): 언급 수만 기록'; continue; }
+  r.rank = ++rank;
+  r.selected = r.rank <= S.candidate_cap;
   if (r.short_name) r.note = '이름이 짧아 일반 단어와 겹칠 수 있음: 제품명 붙은 검색어 권장';
-});
+}
 
-const stats = { batches_ok: okBatches, batches_failed: failedBatches, brands: rows.length, excluded: excludedCount, selected: rows.filter(r => r.selected).length };
+const stats = { batches_ok: okBatches, batches_failed: failedBatches, brands: rows.length, excluded: excludedCount, major: rows.filter(r => r.is_major).length, selected: rows.filter(r => r.selected).length };
 return rows.map(r => ({ json: { ...r, _stats: stats } }));
