@@ -7,29 +7,29 @@ SPEC 9장 구성 그대로 만든 n8n 워크플로입니다. 각자 만든 코�
 | 파일 | 하는 일 | 실행 | 안에 들어갈 코드 |
 | --- | --- | --- | --- |
 | `WF-A_collect.json` | ① 수집 → ② 정제 → ③ 재수집 호출 | 월 07:00 | ① 여은(완성, **`collect/n8n/` 버전을 씀**) · ② 승재(완성) |
-| `WF-B_select_deliver.json` | ④ 점수 호출 → ⑤ 판정 → Slack | 월 09:00 | ⑤ 승재(완성) |
+| `WF-B_select_deliver.json` | ④ 점수 호출 → ⑤ 판정 → 메일 | 월 09:00 | ⑤ 승재(완성) |
 | `WF-C_card.json` | 웹훅 `GET /webhook/earlybud/card`, `POST /webhook/earlybud/approve` | 호출될 때 | 화면 지민 |
 | `WF-D_backtest.json` | ③ + ④를 날짜만 바꿔 호출 → N주 먼저 | 수동 | – |
 | `SUB-3_recollect.json` | ③ 브랜드별 재수집 (하위 워크플로) | WF-A, WF-D가 부름 | **여은**(완성, **`collect/n8n/` 버전을 씀**) |
 | `SUB-4_score.json` | ④ 점수 (하위 워크플로) | WF-B, WF-D가 부름 | **은지**(완성: 최소 언급·반짝 의심 반영) |
-| `WF-E_error_alert.json` | 실패하면 Slack에 `[오류] 워크플로 · 노드 · 메시지` | 오류 날 때 | – |
+| `WF-E_error_alert.json` | 실패하면 메일로 `[얼리버드 오류] 워크플로` (본문: 노드 · 메시지) | 오류 날 때 | – |
 | `samples/` | settings 탭 예시, posts 탭 테스트용 게시물 | | |
 | `dev/` | Code 노드 원본, 로컬 테스트, JSON 생성 스크립트 | | |
 
 ## 가져와서 켜는 순서
 
-1. 키 5개가 n8n credential에 SPEC 9장 이름 그대로 있는지 확인합니다: `google_sheets`, `llm`, `slack_bot`, `youtube_api`, `naver_openapi`. 키 만들기는 여은님 담당입니다(SPEC 10장). 이 폴더의 JSON에는 키 값이 들어 있지 않습니다. `google_sheets`를 뺀 4개는 Import 뒤 `python3 n8n/dev/setup_keys.py`로 한 번에 만들고 노드에 연결할 수 있습니다 ([`dev/README.md`](dev/README.md) "키 연결").
+1. 키 5개가 n8n credential에 SPEC 9장 이름 그대로 있는지 확인합니다: `google_sheets`, `llm`, `gmail`, `youtube_api`, `naver_openapi`. 키 만들기는 여은님, `gmail`(Gmail 앱 비밀번호, SMTP)은 승재 담당입니다(SPEC 10장). 이 폴더의 JSON에는 키 값이 들어 있지 않습니다. `google_sheets`를 뺀 4개는 Import 뒤 `python3 n8n/dev/setup_keys.py`로 한 번에 만들고 노드에 연결할 수 있습니다 ([`dev/README.md`](dev/README.md) "키 연결").
 2. **SUB-3 → SUB-4 → WF-E → WF-A → WF-B → WF-C → WF-D** 순서로 Import from File.
    - **SUB-3과 WF-A는 `collect/n8n/`에서** 가져옵니다. 이 폴더(`n8n/`)의 두 파일은 수집 자리가 비어 있는 뼈대입니다. 나머지 5개는 이 폴더에서 가져옵니다.
    - 다시 Import할 때는 기존 워크플로를 지우거나 이름을 바꾼 뒤 가져오고, 하위 워크플로 선택(3번)을 다시 확인합니다.
    - 수집 노드에는 키 `youtube_api`(Query Auth), `naver_openapi`(Custom Auth, NAVER API HUB 헤더)를 고릅니다. 형식은 [`collect/README.md`](../collect/README.md) "n8n에 넣기".
 3. 각 워크플로에서
-   - **상수** 노드에 시트 ID (시트 주소 `/d/` 와 `/edit` 사이 문자열). WF-E는 Slack 채널 ID.
+   - **상수** 노드에 시트 ID (시트 주소 `/d/` 와 `/edit` 사이 문자열). WF-E는 `mail_to`(받는 사람, 쉼표로)·`mail_from`(보내는 Gmail). 시트가 고장 나도 오류 메일이 가야 해서 WF-E만 주소를 상수 노드에 둡니다.
    - 키가 빨갛게 보이는 노드는 키를 다시 선택.
    - **③ 재수집**, **④ 점수** 노드에서 부를 하위 워크플로를 목록에서 선택.
    - 워크플로 Settings → Error workflow를 `WF-E 오류 알림`으로.
 4. WF-C를 Publish(n8n 2.x, 1.x는 Active)하고, settings 탭 `webhook_base_url`에 `https://<n8n 주소>/webhook/earlybud`를 넣습니다.
-5. Slack 봇을 알림 채널에 초대합니다.
+5. settings 탭에 `mail_to`, `mail_from`을 넣습니다. 이 저장소는 공개라 주소는 시트와 n8n에만 적습니다.
 
 ## 각자 만든 코드를 붙이는 방법
 
@@ -73,7 +73,7 @@ node n8n/dev/test.js && node collect/test_collect.js
 - **links의 description**: SPEC [4]에는 없지만 ⑤ 판정 입력에 "설명 앞부분"이 들어가서 추가를 제안합니다. 비어 있어도 동작합니다.
 - **verdicts의 reasons_json**: `[{"text": "...", "link_ids": ["L012"], "links": [{"link_id", "url", "title", "source", "date"}]}]`. URL은 LLM이 아니라 코드가 links 탭에서 붙입니다.
 - **verdicts의 status**: `ok` 정상 · `incomplete` 근거가 확인된 이유가 3개 미만 · `llm_failed` 판정 없이 숫자만 · `brand_mismatch` LLM이 다른 브랜드를 씀.
-- **verdicts의 risks**: 광고 비중 높음 · 근거 부족 · 검색 약함 · 반짝 의심(④의 `flash_suspect`). Slack 줄 끝과 카드에 ⚠️로 표시됩니다. 반짝 의심은 판정을 바꾸지 않습니다.
+- **verdicts의 risks**: 광고 비중 높음 · 근거 부족 · 검색 약함 · 반짝 의심(④의 `flash_suspect`). 메일 줄 끝과 카드에 ⚠️로 표시됩니다. 반짝 의심은 판정을 바꾸지 않습니다.
 
 ### settings 탭 (`key` | `value`)
 
@@ -82,7 +82,7 @@ node n8n/dev/test.js && node collect/test_collect.js
 | key | 뜻 |
 | --- | --- |
 | run_date | 기준 날짜 (비우면 오늘). 이 날짜 직전의 월~일이 "지난주" |
-| category_name | 카드·Slack에 쓰는 카테고리 이름 (마스크팩) |
+| category_name | 카드·메일에 쓰는 카테고리 이름 (마스크팩) |
 | category_queries | ① 카테고리 검색어 (마스크팩, 시트마스크, 겔마스크, 워시오프팩) |
 | exclude_brands | 이미 뜬 브랜드 제외 목록. ②와 ④에서 빠짐 |
 | brand_aliases | 표기 통일 사전. `MENOKIN=메노킨; BIODANCE=바이오던스` |
@@ -94,7 +94,8 @@ node n8n/dev/test.js && node collect/test_collect.js
 | flash_spike_s | 반짝 의심 ① 급등: 최근 8주 안 4주 평균 검색 ≥ 앞 8주 평균 × 이 값 (5) |
 | flash_peak_ratio | 반짝 의심 ② 정점 지남: 지난주 검색 < 16주 최고치 × 이 값 (0.5, `0`이면 끔) |
 | force_watch_on_thin_evidence | "근거 부족"이면 판정을 "지켜볼 것"으로 고정 (true) |
-| slack_channel | 알림 채널 ID (필수) |
+| mail_to | 월요일 메일 받는 사람, 쉼표로 구분 (필수) |
+| mail_from | 보내는 Gmail 주소. `gmail` credential의 계정과 같아야 함 (필수) |
 | webhook_base_url | `https://<n8n 주소>/webhook/earlybud` (필수, 끝에 / 없이). 카드는 `/card`, 승인은 `/approve`가 뒤에 붙음 |
 | past_pattern_line | 카드의 과거 패턴 한 줄 (백테스트 결과로 채움) |
 | backtest_brands | WF-D에서 돌릴 브랜드 (비우면 4개 전부) |
@@ -161,10 +162,10 @@ MD 버튼은 `approve_url`로 `brand, run_date, decision(관심|보류|제외), 
 
 ## 테스트하는 법
 
-1. settings 탭에 `samples/settings.csv`를 붙여 넣고 `slack_channel`, `webhook_base_url`을 채웁니다.
+1. settings 탭에 `samples/settings.csv`를 붙여 넣고 `mail_to`, `mail_from`, `webhook_base_url`을 채웁니다.
 2. settings 탭 `run_date`를 고정하고, WF-D를 `backtest_brands = 메노킨`으로 수동 실행 → SUB-3 수집(weekly 탭)과 N주 먼저 결과 확인. YouTube 할당량이 하루 10,000이라 백테스트는 하루에 브랜드 1~2개씩.
 3. WF-A를 수동 실행 → posts 탭(①), candidates 탭(②), weekly·links 탭(③) 확인.
-4. WF-B를 수동 실행 → scores·verdicts 탭, Slack, 카드 링크 확인. 반짝 의심이 붙은 브랜드는 ⚠️로 보입니다.
+4. WF-B를 수동 실행 → scores·verdicts 탭, 메일, 카드 링크 확인. 반짝 의심이 붙은 브랜드는 ⚠️로 보입니다.
 
 Code 노드 로직은 `dev/`에서 n8n 없이 테스트할 수 있습니다: `node n8n/dev/test.js`
 

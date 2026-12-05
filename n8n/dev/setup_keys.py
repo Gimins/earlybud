@@ -10,6 +10,8 @@
 """
 import json
 import os
+import smtplib
+import ssl
 import sys
 import urllib.error
 import urllib.parse
@@ -104,16 +106,19 @@ def check_naver(env):
     return True, "OK (블로그 검색 · 검색어 트렌드)"
 
 
-def check_slack(env):
-    t = env.get("SLACK_BOT_TOKEN")
-    if not t:
+def check_gmail(env):
+    u, p = env.get("GMAIL_USER"), env.get("GMAIL_APP_PASSWORD", "").replace(" ", "")
+    if not u or not p:
         return None, "비어 있음"
-    if not t.startswith("xoxb-"):
-        return False, "봇 토큰은 xoxb- 로 시작해야 합니다 (Bot User OAuth Token)"
-    st, b = http("POST", "https://slack.com/api/auth.test", {"Authorization": f"Bearer {t}"})
-    if st == 200 and b.get("ok"):
-        return True, f"OK (워크스페이스 {b.get('team')}, 봇 {b.get('user')})"
-    return False, f"{short(b)}"
+    # 로그인만 해 보고 메일은 보내지 않는다
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context(), timeout=30) as s:
+            s.login(u, p)
+        return True, f"OK ({u} 로그인)"
+    except smtplib.SMTPAuthenticationError:
+        return False, "로그인 실패: 앱 비밀번호(16자리)가 맞는지, 2단계 인증이 켜져 있는지 확인"
+    except (OSError, smtplib.SMTPException) as e:
+        return False, f"연결 실패: {e}"
 
 
 def check_openai(env):
@@ -132,8 +137,9 @@ SLOTS = {
                       lambda e: {"json": json.dumps({"headers": {
                           "X-NCP-APIGW-API-KEY-ID": e["NAVER_CLIENT_ID"],
                           "X-NCP-APIGW-API-KEY": e["NAVER_CLIENT_SECRET"]}})}),
-    "slack_bot": ("slackApi", check_slack,
-                  lambda e: {"accessToken": e["SLACK_BOT_TOKEN"]}),
+    "gmail": ("smtp", check_gmail,
+              lambda e: {"user": e["GMAIL_USER"], "password": e["GMAIL_APP_PASSWORD"].replace(" ", ""),
+                         "host": "smtp.gmail.com", "port": 465, "secure": True}),
     "llm": ("openAiApi", check_openai,
             lambda e: {"apiKey": e["OPENAI_API_KEY"]}),
 }

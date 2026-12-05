@@ -25,7 +25,8 @@ const DEF = {
   extract_batch_size: 50,
   max_evidence_in_prompt: 12,
   force_watch_on_thin_evidence: 'true',
-  slack_channel: '',
+  mail_to: '',
+  mail_from: '',
   webhook_base_url: '',
   past_pattern_line: '',
   backtest_brands: '',
@@ -49,7 +50,8 @@ const settings = {
   extract_batch_size: Math.max(5, num(v('extract_batch_size'), 50)),
   max_evidence_in_prompt: Math.max(3, num(v('max_evidence_in_prompt'), 12)),
   force_watch_on_thin_evidence: truthy(v('force_watch_on_thin_evidence')),
-  slack_channel: String(v('slack_channel')),
+  mail_to: list(v('mail_to')).join(', '), // 받는 사람 (쉼표로 구분). 저장소는 공개라 주소는 시트에만
+  mail_from: String(v('mail_from')), // 보내는 Gmail (앱 비밀번호를 만든 계정)
   webhook_base_url: String(v('webhook_base_url')).replace(/\/+$/, ''),
   past_pattern_line: String(v('past_pattern_line')),
   backtest_brands: list(v('backtest_brands')),

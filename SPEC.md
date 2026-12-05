@@ -398,17 +398,17 @@ Top5 브랜드마다 LLM이 아래 형식으로 답합니다. 이 형식이 곧 
 - **카드:** WF-C의 GET 웹훅(`/webhook/earlybud/card?brand=&run_date=`)이 시트를 읽어 HTML로 응답합니다. 별도 앱은 만들지 않습니다. 카드 화면에 필요한 데이터는 페이지 안 `window.CARD` 하나에 담기고, 형식은 [`n8n/README.md`](n8n/README.md)의 "카드 데이터"에 있습니다.
 - **버튼:** 관심 / 보류 / 제외 + 이름 + 메모를 POST 웹훅(`/webhook/earlybud/approve`)으로 보내고, approvals 탭에 기록한 뒤 "기록했습니다" 화면을 보여 줍니다.
 - **주소 설정:** settings 탭 `webhook_base_url`에 `https://<n8n 주소>/webhook/earlybud`를 넣습니다. 메일의 리포트 링크, 리포트의 카드 링크, 카드의 버튼 주소가 이 값으로 만들어집니다.
-- **메일:** Gmail 노드로 settings 탭 `mail_to`(쉼표로 구분한 주소)에 보냅니다. 버튼은 카드 화면에만 둡니다. 처음에는 Slack이었지만 팀원마다 Slack 워크스페이스가 달라 채널 하나로 모으기 어려워 메일로 바꿨습니다.
+- **메일:** Send Email 노드(SMTP, Gmail 앱 비밀번호)로 settings 탭 `mail_to`(쉼표로 구분한 주소)에 보냅니다. 보내는 주소는 settings `mail_from`(앱 비밀번호를 만든 Gmail)입니다. 본문은 HTML과 텍스트를 같이 보냅니다. 버튼은 카드 화면에만 둡니다. 처음에는 Slack이었지만 팀원마다 Slack 워크스페이스가 달라 채널 하나로 모으기 어려워 메일로 바꿨습니다.
 
 ### 실패 처리
 
 - HTTP Request 노드는 Retry On Fail을 켜고 3회, 5초 간격으로 설정합니다.
 - 브랜드 하나가 실패하면 그 브랜드만 빼고 계속합니다(Continue On Fail).
-- 워크플로 전체가 실패하면 Error Workflow가 같은 받는 사람(`mail_to`)에게 제목 `[얼리버드 오류] 워크플로 이름`, 본문 `노드 · 메시지`로 메일을 보냅니다.
+- 워크플로 전체가 실패하면 Error Workflow가 제목 `[얼리버드 오류] 워크플로 이름`, 본문 `노드 · 메시지`로 메일을 보냅니다. 시트가 고장 났을 때도 보내야 해서 WF-E는 settings 탭을 읽지 않고, 받는 사람·보내는 사람을 WF-E의 상수 노드에 직접 넣습니다(같은 4명).
 
 ### 키(credential) 이름
 
-`youtube_api`, `naver_openapi`(NAVER API HUB 키 하나로 검색과 검색어 트렌드를 같이 사용. 개발자센터 신규 발급은 2026-07-31 종료), `llm`, `gmail`(메일을 보낼 Google 계정 하나, Gmail OAuth2), `google_sheets`. `slack_bot`은 더 쓰지 않습니다. 키는 n8n credential에만 저장하고 시트나 코드, 이 저장소에 적지 않습니다.
+`youtube_api`, `naver_openapi`(NAVER API HUB 키 하나로 검색과 검색어 트렌드를 같이 사용. 개발자센터 신규 발급은 2026-07-31 종료), `llm`, `gmail`(메일을 보낼 Gmail 계정의 앱 비밀번호, SMTP `smtp.gmail.com:465`. OAuth는 테스트 모드에서 7일마다 끊길 수 있고, Resend는 내 도메인이 있어야 남에게 보낼 수 있어서 앱 비밀번호로 정함), `google_sheets`. `slack_bot`은 더 쓰지 않습니다. 키는 n8n credential에만 저장하고 시트나 코드, 이 저장소에 적지 않습니다.
 
 ## 10. 역할과 마감, 조정할 값
 
@@ -433,8 +433,8 @@ Top5 브랜드마다 LLM이 아래 형식으로 답합니다. 이 형식이 곧 
 
 | 할 일 | 담당 | 마감 |
 | --- | --- | --- |
-| 메일 보낼 Google 계정을 n8n credential `gmail`로 연결 | 승재 (n8n 전체 구조를 맡고 있어서) | 12/7 주 |
-| settings 탭 `mail_to`에 팀원 4명 주소 입력 | 승재 | 12/7 주 |
+| 메일 보낼 Gmail의 앱 비밀번호를 n8n credential `gmail`로 연결 (`n8n/dev/setup_keys.py`) | 승재 (n8n 전체 구조를 맡고 있어서) | 12/7 주 |
+| settings 탭 `mail_to`·`mail_from`과 WF-E 상수 노드에 주소 입력 | 승재 | 12/7 주 |
 | brand_history 요약 탭(시트 수식) | 지민 (확인 필요) | 12/7 주 |
 | 리포트·카드 화면 | 지민 | 12/7 주 |
 | n8n: 메일 발송(WF-B·WF-E), 리포트 웹훅, 상품 링크, 지난 3주 미리 실행 | 승재 | 12/7 주 |
@@ -470,3 +470,4 @@ Top5 브랜드마다 LLM이 아래 형식으로 답합니다. 이 형식이 곧 
 | 2026-12-03 | 여은 | 은지님 요청 반영. 3장: 브랜드 일치를 글자 포함 → 단어 단위로('포들'이 '포들러스'에 걸리던 문제). 9장: YouTube 검색어를 `|`로 묶지 않고 하나씩 검색 후 영상 ID로 중복 제거, 라이브는 하루 무료 한도 안에서 예산(7,000유닛)만큼 검색어를 고르게 채움. 7장: 바이오던스 검색어에 BIODANCE·바이오던스 마스크·바이오던스 콜라겐 추가. 백테스트 weekly 4개 브랜드 다시 수집(YouTube 언급 합: 바이오던스 1→32, 메노킨 184→219, 리터니티 46→68, 샤르드 36→51) |
 | 2026-12-05 | 승재 | **v4.** 12/4 미팅 반영. 6장: 알림을 Slack에서 메일로(받는 사람 팀원 4명, 주소는 settings `mail_to`에만, 저장소는 공개라 적지 않음), 매주 리포트 화면(이번 주 Top5 + 최근 5주 들어온 브랜드), 카드에 상품 링크(네이버쇼핑 메인 · 올리브영 보조)와 지난 결정 칸. 버튼은 관심/보류/제외 유지. 8장: brand_history 탭(시트 수식), 지난 3주 미리 실행. 9장: WF-C 리포트 웹훅, WF-E도 메일, credential `gmail` 추가·`slack_bot` 제외. 10장: 시트 구성 담당을 실제대로 승재로 고치고 미팅 할 일 추가 |
 | 2026-12-05 | 승재 | 10장: 메일 계정 연결(`gmail` credential) 담당을 여은 → 승재로. n8n 전체 구조를 승재가 관리해서. 다른 API 키는 그대로 여은 |
+| 2026-12-05 | 승재 | 9장 메일 방식 확정: Gmail 앱 비밀번호 + Send Email 노드(SMTP). OAuth는 테스트 모드에서 7일마다 끊길 수 있고, Resend는 내 도메인이 있어야 남에게 보낼 수 있어서. settings 탭에 `mail_from` 추가. WF-E는 시트가 고장 나도 보내도록 주소를 상수 노드에 둠. 코드: `n8n/dev/src/b_mail.js`·`e_error.js`, `setup_keys.py`에 `gmail` 추가·`slack_bot` 제거 |

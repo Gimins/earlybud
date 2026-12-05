@@ -14,7 +14,8 @@ backtest_g,2
 flash_spike_s,5
 flash_peak_ratio,0.5
 force_watch_on_thin_evidence,true
-slack_channel,
+mail_to,
+mail_from,
 webhook_base_url,
 past_pattern_line,
 backtest_brands,메노킨

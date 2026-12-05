@@ -17,9 +17,15 @@
         "assignments": {
           "assignments": [
             {
-              "id": "455fa13c-7d8c-56ea-8951-6cb8325e1b11",
-              "name": "slack_channel",
-              "value": "여기에_채널_ID",
+              "id": "8ba3cf54-2f11-5b62-9597-dcff0d4873c7",
+              "name": "mail_to",
+              "value": "여기에_받는_주소(쉼표로)",
+              "type": "string"
+            },
+            {
+              "id": "6f5a9a3b-f0c8-515b-a979-e8e41e43e02f",
+              "name": "mail_from",
+              "value": "여기에_보내는_Gmail",
               "type": "string"
             }
           ]
@@ -38,7 +44,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// 오류 알림 (SPEC 9장): [오류] 워크플로 이름 · 노드 · 메시지\nconst e = $input.first().json;\nconst wf = e.workflow?.name || '(이름 없음)';\nconst node = e.execution?.lastNodeExecuted || e.trigger?.error?.node?.name || '-';\nconst msg = String(e.execution?.error?.message || e.trigger?.error?.message || '알 수 없는 오류').slice(0, 300);\nconst url = e.execution?.url ? `\\n<${e.execution.url}|실행 기록 보기>` : '';\nreturn [{ json: { channel: $('상수').first().json.slack_channel, text: `[오류] ${wf} · ${node} · ${msg}${url}` } }];\n"
+        "jsCode": "// 오류 알림 메일 (SPEC 9장): 제목 [얼리버드 오류] 워크플로 이름, 본문 노드 · 메시지.\n// 시트가 고장 나도 보내야 해서 주소는 settings 탭이 아니라 이 워크플로의 상수 노드에 둔다.\nconst c = $('상수').first().json;\nconst to = String(c.mail_to || '').trim(), from = String(c.mail_from || '').trim();\nif (!to || to.includes('여기에') || !from || from.includes('여기에')) throw new Error('WF-E 상수 노드에 mail_to·mail_from을 넣어 주세요');\nconst e = $input.first().json;\nconst wf = e.workflow?.name || '(이름 없음)';\nconst node = e.execution?.lastNodeExecuted || e.trigger?.error?.node?.name || '-';\nconst msg = String(e.execution?.error?.message || e.trigger?.error?.message || '알 수 없는 오류').slice(0, 300);\nconst url = e.execution?.url ? `\\n\\n실행 기록: ${e.execution.url}` : '';\nreturn [{ json: { from: `얼리버드 Early Bud <${from}>`, to, subject: `[얼리버드 오류] ${wf}`, text: `${node} · ${msg}${url}` } }];\n"
       },
       "id": "cc78f0d6-4a6a-53a4-9016-a30e76fddddf",
       "name": "오류 메시지",
@@ -51,30 +57,27 @@
     },
     {
       "parameters": {
-        "authentication": "accessToken",
-        "select": "channel",
-        "channelId": {
-          "__rl": true,
-          "value": "={{ $json.channel }}",
-          "mode": "id"
-        },
+        "fromEmail": "={{ $json.from }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
         "text": "={{ $json.text }}",
-        "otherOptions": {
-          "includeLinkToWorkflow": false
+        "options": {
+          "appendAttribution": false
         }
       },
-      "id": "5d9daf1d-0239-54cc-99c5-13343fd0ebc8",
-      "name": "Slack 보내기",
-      "type": "n8n-nodes-base.slack",
-      "typeVersion": 2.3,
+      "id": "a98f79c5-a0c7-53d4-a5c8-046851a51253",
+      "name": "메일 보내기",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
       "position": [
         660,
         0
       ],
       "credentials": {
-        "slackApi": {
+        "smtp": {
           "id": "",
-          "name": "slack_bot"
+          "name": "gmail"
         }
       },
       "retryOnFail": true,
@@ -83,7 +86,7 @@
     },
     {
       "parameters": {
-        "content": "## WF-E 오류 알림\nWF-A~D 설정의 Error workflow로 지정. 실패하면 [오류] 워크플로 · 노드 · 메시지를 Slack으로.",
+        "content": "## WF-E 오류 알림\nWF-A~D 설정의 Error workflow로 지정. 실패하면 [얼리버드 오류] 워크플로 메일(노드 · 메시지).\n시트가 고장 나도 보내야 해서 주소는 **상수** 노드에 직접 넣음 (mail_to, mail_from).",
         "height": 160,
         "width": 420
       },
@@ -124,7 +127,7 @@
       "main": [
         [
           {
-            "node": "Slack 보내기",
+            "node": "메일 보내기",
             "type": "main",
             "index": 0
           }

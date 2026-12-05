@@ -20,7 +20,7 @@ const ok = m => console.log('  ✓', m);
 console.log('설정 정리');
 const settingsRows = [
   { key: 'run_date', value: '2026-12-07' }, { key: 'exclude_brands', value: '메디힐, 아비브' },
-  { key: 'brand_aliases', value: 'BIODANCE=바이오던스' }, { key: 'slack_channel', value: 'C123' },
+  { key: 'brand_aliases', value: 'BIODANCE=바이오던스' }, { key: 'mail_to', value: 'a@x.com, b@x.com' }, { key: 'mail_from', value: 'bot@gmail.com' },
   { key: 'webhook_base_url', value: 'https://n8n.example.com/webhook/earlybud/' }, { key: 'min_mentions_4w', value: '3' },
 ];
 const ctx = run('settings.js', { '상수': [{ sheet_id: 'SHEET1' }] }, settingsRows)[0];
@@ -193,22 +193,31 @@ assert.equal(failed[0].verdict, '');
 assert.equal(failed[0].G, 4.5);
 ok('LLM 실패 → 숫자만 남김');
 
-// 6. Slack
-console.log('Slack 알림');
-const slack = run('b_slack.js', { '설정 정리': [ctx], '판정 검사': checked }, [])[0];
-assert(slack.text.includes('이번 주 마스크팩 뜨는 브랜드 2'));
-assert(slack.text.includes('<https://n8n.example.com/webhook/earlybud/card?brand=%EB%A9%94%EB%85%B8%ED%82%A8&run_date=2026-12-07|카드 열기>'));
-assert(slack.text.includes('⚠️ 광고 비중 높음'));
-const slack0 = run('b_slack.js', { '설정 정리': [ctx] }, [])[0];
-assert(slack0.text.includes('없어요'));
-ok('제목·카드 링크·리스크 표시, 후보 0개 메시지');
+// 6. 메일
+console.log('월요일 메일');
+const mailOut = run('b_mail.js', { '설정 정리': [ctx], '판정 검사': checked }, [])[0];
+assert.equal(mailOut.to, 'a@x.com, b@x.com');
+assert.equal(mailOut.from, '얼리버드 Early Bud <bot@gmail.com>');
+assert.equal(mailOut.subject, '[얼리버드] 이번 주 마스크팩 뜨는 브랜드 2 (2026-12-07)');
+const CARD_URL = 'https://n8n.example.com/webhook/earlybud/card?brand=%EB%A9%94%EB%85%B8%ED%82%A8&run_date=2026-12-07';
+assert(mailOut.text.includes('카드: ' + CARD_URL));
+assert(mailOut.html.includes(`href="${CARD_URL.replace(/&/g, '&amp;')}"`));
+assert(mailOut.text.includes('⚠️ 광고 비중 높음') && mailOut.html.includes('⚠️ 광고 비중 높음'));
+assert(!/<script/i.test(mailOut.html));
+const mail0 = run('b_mail.js', { '설정 정리': [ctx] }, [])[0];
+assert(mail0.text.includes('없어요') && mail0.html.includes('없어요'));
+const noTo = JSON.parse(JSON.stringify(ctx)); noTo.settings.mail_to = '';
+assert.throws(() => run('b_mail.js', { '설정 정리': [noTo] }, []), /mail_to/);
+const evil = checked.map(r => ({ ...r, one_line: '<img src=x onerror=alert(1)>' }));
+assert(!run('b_mail.js', { '설정 정리': [ctx], '판정 검사': evil }, [])[0].html.includes('<img'));
+ok('받는 사람·제목·카드 링크·리스크, 후보 0개, 주소 없으면 멈춤, HTML 이스케이프');
 const checkedFlash = run('b_check.js', { '설정 정리': [ctx], '근거 고르기': evFlash }, llm2);
 assert.equal(checkedFlash[0].verdict, '주목', '반짝 의심은 판정을 바꾸지 않음');
 assert(checkedFlash[0].risks.includes('반짝 의심'));
-const slackFlash = run('b_slack.js', { '설정 정리': [ctx], '판정 검사': checkedFlash }, [])[0];
-assert(/⚠️ [^\n]*반짝 의심/.test(slackFlash.text));
-ok('반짝 의심: verdicts risks와 Slack ⚠️에 표시, 판정은 그대로');
-console.log(slack.text.split('\n').map(l => '      | ' + l).join('\n'));
+const mailFlash = run('b_mail.js', { '설정 정리': [ctx], '판정 검사': checkedFlash }, [])[0];
+assert(/⚠️ [^\n]*반짝 의심/.test(mailFlash.text));
+ok('반짝 의심: verdicts risks와 메일 ⚠️에 표시, 판정은 그대로');
+console.log(mailOut.text.split('\n').map(l => '      | ' + l).join('\n'));
 
 // 7. 카드·승인
 console.log('카드');
@@ -301,7 +310,9 @@ assert.equal(btScores.find(r => r.capture_week === '2025-03-24').flash_suspect, 
 ok('검색 폭등 후 꺾이는 반짝형은 반짝 의심으로 표시되고 포착으로 세지 않음');
 
 // 9. 오류 알림
-const er = run('e_error.js', { '상수': [{ slack_channel: 'C1' }] }, [{ workflow: { name: 'WF-B' }, execution: { lastNodeExecuted: '판정 쓰기', error: { message: 'boom' }, url: 'https://x/1' } }])[0];
-assert(er.text.startsWith('[오류] WF-B · 판정 쓰기 · boom'));
+const er = run('e_error.js', { '상수': [{ mail_to: 'a@x.com', mail_from: 'bot@gmail.com' }] }, [{ workflow: { name: 'WF-B' }, execution: { lastNodeExecuted: '판정 쓰기', error: { message: 'boom' }, url: 'https://x/1' } }])[0];
+assert.equal(er.subject, '[얼리버드 오류] WF-B');
+assert(er.text.startsWith('판정 쓰기 · boom') && er.text.includes('https://x/1'));
+assert.throws(() => run('e_error.js', { '상수': [{ mail_to: '여기에_받는_주소(쉼표로)', mail_from: 'b@gmail.com' }] }, [{}]));
 ok('오류 알림 형식');
 console.log('\n모든 테스트 통과');

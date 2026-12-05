@@ -17,7 +17,7 @@ def js(name, helpers=True):
 CRED = {
     'sheets': {'googleSheetsOAuth2Api': {'id': '', 'name': 'google_sheets'}},
     'llm': {'openAiApi': {'id': '', 'name': 'llm'}},
-    'slack': {'slackApi': {'id': '', 'name': 'slack_bot'}},
+    'mail': {'smtp': {'id': '', 'name': 'gmail'}},  # Gmail 앱 비밀번호 (SMTP)
 }
 RETRY = {'retryOnFail': True, 'maxTries': 3, 'waitBetweenTries': 5000}
 
@@ -111,12 +111,13 @@ def exec_wf(w, name, target, pos, mode='once', **extra):
         'mode': mode, 'options': {'waitForSubWorkflow': True}}, pos, **extra)
 
 
-def slack(w, name, pos):
-    return w.add(name, 'n8n-nodes-base.slack', 2.3, {
-        'authentication': 'accessToken', 'select': 'channel',
-        'channelId': {'__rl': True, 'value': '={{ $json.channel }}', 'mode': 'id'},
-        'text': '={{ $json.text }}', 'otherOptions': {'includeLinkToWorkflow': False}},
-        pos, credentials=CRED['slack'], **RETRY)
+def mail(w, name, pos, fmt='both'):
+    """Send Email(SMTP). 앞 Code 노드가 from·to·subject·text(·html)를 만든다."""
+    params = {'fromEmail': '={{ $json.from }}', 'toEmail': '={{ $json.to }}', 'subject': '={{ $json.subject }}',
+              'emailFormat': fmt, 'text': '={{ $json.text }}', 'options': {'appendAttribution': False}}
+    if fmt in ('html', 'both'):
+        params['html'] = '={{ $json.html }}'
+    return w.add(name, 'n8n-nodes-base.emailSend', 2.1, params, pos, credentials=CRED['mail'], **RETRY)
 
 
 def llm_chain(w, name, prompt, schema, pos, model_name):
@@ -304,21 +305,21 @@ if_node(w, '브랜드 있나', '={{ $json.brand }}', 'notEmpty', (1760, 80))
 llm_chain(w, '판정 쓰기', PROMPT_VERDICT, SCHEMA_VERDICT, (1980, 0), 'OpenAI 모델')
 code(w, '판정 검사', js('b_check.js'), (2280, 0))
 sheets_write(w, 'verdicts 쓰기', 'verdicts', SHEET, (2500, 0), match='key')
-code(w, 'Slack 알림 만들기', js('b_slack.js'), (2720, 80), executeOnce=True)
-slack(w, 'Slack 보내기', (2940, 80))
+code(w, '메일 만들기', js('b_mail.js'), (2720, 80), executeOnce=True)
+mail(w, '메일 보내기', (2940, 80))
 w.chain('설정 정리', '④에 넘길 것', '④ 점수', 'links 읽기', '근거 고르기', '브랜드 있나')
 w.link('브랜드 있나', '판정 쓰기', out=0)
-w.link('브랜드 있나', 'Slack 알림 만들기', out=1)
-w.chain('판정 쓰기', '판정 검사', 'verdicts 쓰기', 'Slack 알림 만들기', 'Slack 보내기')
+w.link('브랜드 있나', '메일 만들기', out=1)
+w.chain('판정 쓰기', '판정 검사', 'verdicts 쓰기', '메일 만들기', '메일 보내기')
 note(w, '안내', """## WF-B 선별·전달 · 월 09:00
-④ 점수(은지) → **⑤ 판정(승재)** → Slack
+④ 점수(은지) → **⑤ 판정(승재)** → 메일
 
 가져온 뒤 할 일
 1. **상수** 노드에 시트 ID
-2. 키 선택 (google_sheets, llm, slack_bot)
+2. 키 선택 (google_sheets, llm, gmail)
 3. **④ 점수** 노드에서 SUB-4 선택
 4. 워크플로 설정 → Error workflow: WF-E
-settings 탭: slack_channel, webhook_base_url 필수""", (200, -320), width=420, height=260)
+settings 탭: mail_to, mail_from, webhook_base_url 필수""", (200, -320), width=420, height=260)
 note(w, '⑤ 판정', """### ⑤ 판정 (승재)
 - 리스크 플래그는 **코드 규칙** (광고 비중·근거 부족·검색 약함·반짝 의심)
 - LLM은 link_id만 고르고 URL은 코드가 붙임. 없는 번호는 버림
@@ -393,10 +394,10 @@ w.save('WF-D_backtest.json')
 # ═════════════ WF-E 오류 알림 ═════════════
 w = WF('WF-E 오류 알림')
 w.add('오류 발생', 'n8n-nodes-base.errorTrigger', 1, {}, (0, 0))
-const(w, '상수', {'slack_channel': '여기에_채널_ID'}, (220, 0))
+const(w, '상수', {'mail_to': '여기에_받는_주소(쉼표로)', 'mail_from': '여기에_보내는_Gmail'}, (220, 0))
 code(w, '오류 메시지', js('e_error.js', helpers=False), (440, 0))
-slack(w, 'Slack 보내기', (660, 0))
-w.chain('오류 발생', '상수', '오류 메시지', 'Slack 보내기')
+mail(w, '메일 보내기', (660, 0), fmt='text')
+w.chain('오류 발생', '상수', '오류 메시지', '메일 보내기')
 note(w, '안내', """## WF-E 오류 알림
-WF-A~D 설정의 Error workflow로 지정. 실패하면 [오류] 워크플로 · 노드 · 메시지를 Slack으로.""", (-20, -220), width=420, height=160)
+WF-A~D 설정의 Error workflow로 지정. 실패하면 [얼리버드 오류] 워크플로 메일(노드 · 메시지).\n시트가 고장 나도 보내야 해서 주소는 **상수** 노드에 직접 넣음 (mail_to, mail_from).""", (-20, -220), width=420, height=160)
 w.save('WF-E_error_alert.json')

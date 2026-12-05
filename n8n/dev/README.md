@@ -22,14 +22,15 @@ python3 n8n/dev/setup_keys.py           # 실제로 credential 만들기/고치�
 YOUTUBE_API_KEY=
 NAVER_CLIENT_ID=          # NAVER API HUB 키 (검색 + 검색어 트렌드)
 NAVER_CLIENT_SECRET=
-SLACK_BOT_TOKEN=          # xoxb- 로 시작
+GMAIL_USER=               # 메일을 보낼 Gmail 주소
+GMAIL_APP_PASSWORD=       # 그 계정의 앱 비밀번호 16자리 (Google 계정 → 보안 → 2단계 인증 → 앱 비밀번호)
 OPENAI_API_KEY=           # 비우면 n8n의 기존 llm credential을 그대로 씀
 N8N_URL=https://<n8n 주소>
 N8N_API_KEY=              # n8n → Settings → n8n API → Create an API key
 N8N_WORKFLOW_IDS=         # 선택. 같은 이름 워크플로가 여러 개라 멈추면 내 워크플로 ID 7개를 쉼표로
 ```
 
-- 키를 넣기 전에 YouTube·네이버·Slack·OpenAI에 직접 요청해 맞는지 봅니다. 하나라도 틀리면 n8n은 건드리지 않고 멈춥니다. 키 주인(여은)은 `--check`만 돌려 받은 키를 확인할 수 있습니다.
+- 키를 넣기 전에 YouTube·네이버·OpenAI에 직접 요청하고 Gmail에는 로그인만 해 봐서(메일은 안 보냄) 맞는지 봅니다. 하나라도 틀리면 n8n은 건드리지 않고 멈춥니다. 키 주인(여은)은 `--check`만 돌려 받은 키를 확인할 수 있습니다.
 - `google_sheets`는 OAuth라 이 스크립트가 다루지 않습니다. n8n 화면에서 연결합니다.
 - 만든 credential ID는 `.env.n8n_state.json`에 적어 두고 다음 실행 때 같은 credential을 고칩니다 (역시 git에 안 올라감).
 - 다른 팀원 프로젝트에 같은 이름의 credential이 있어도 건드리지 않고, 내 워크플로에 붙은 것만 고칩니다.
