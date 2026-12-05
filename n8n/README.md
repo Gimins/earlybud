@@ -18,7 +18,7 @@ SPEC 9장 구성 그대로 만든 n8n 워크플로입니다. 각자 만든 코�
 
 ## 가져와서 켜는 순서
 
-1. 키 5개가 n8n credential에 SPEC 9장 이름 그대로 있는지 확인합니다: `google_sheets`, `llm`, `slack_bot`, `youtube_api`, `naver_openapi`. 키 만들기는 여은님 담당입니다(SPEC 10장). 이 폴더의 JSON에는 키 값이 들어 있지 않습니다.
+1. 키 5개가 n8n credential에 SPEC 9장 이름 그대로 있는지 확인합니다: `google_sheets`, `llm`, `slack_bot`, `youtube_api`, `naver_openapi`. 키 만들기는 여은님 담당입니다(SPEC 10장). 이 폴더의 JSON에는 키 값이 들어 있지 않습니다. `google_sheets`를 뺀 4개는 Import 뒤 `python3 n8n/dev/setup_keys.py`로 한 번에 만들고 노드에 연결할 수 있습니다 ([`dev/README.md`](dev/README.md) "키 연결").
 2. **SUB-3 → SUB-4 → WF-E → WF-A → WF-B → WF-C → WF-D** 순서로 Import from File.
    - **SUB-3과 WF-A는 `collect/n8n/`에서** 가져옵니다. 이 폴더(`n8n/`)의 두 파일은 수집 자리가 비어 있는 뼈대입니다. 나머지 5개는 이 폴더에서 가져옵니다.
    - 다시 Import할 때는 기존 워크플로를 지우거나 이름을 바꾼 뒤 가져오고, 하위 워크플로 선택(3번)을 다시 확인합니다.
