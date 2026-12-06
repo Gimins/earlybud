@@ -13,6 +13,11 @@ const COLLECT = {
   desc_chars: 300,           // links·posts의 description 앞부분 길이
   // 브랜드명이 다른 뜻으로도 쓰여서, 같이 나와야 하는 단어 (SPEC 7장: 샤르드는 '멜라필'이나 '마스크'가 같이 있는 영상만)
   context_words: { '샤르드': ['멜라필', '마스크'] },
+  // ① 카페 글 거르기 (12/5 팀 합의, SPEC 3장): 화제성과 무관한 카페는 빼고, 한 카페가 몰아 올린 글은 검색어당 cafe_cap개까지만.
+  // 홍보 카페는 계속 새로 생겨서 목록보다 상한이 주된 장치. settings 탭에 cafe_exclude·cafe_cap이 있으면 그 값을 씀
+  cafe_cap: 5,
+  cafe_exclude_ids: ['joonggonara', 'baramkor', 'purple4jqa5', 'trtransaction'], // 중고나라, 디아블로2·테일즈런너 거래 카페 (cafe.naver.com/아이디)
+  cafe_exclude_words: ['중고', '거래'],  // 카페 이름에 이 말이 들어가면 제외 (중고 거래·게임 아이템 거래 카페)
   // 올영 랭킹 모니터링: 뷰틱스랩(beauticslab.com)이 공개하는 올리브영 주간 랭킹 TOP 100. 2026-03-09 주부터 있음.
   // 과제용(비상업). 한 주에 한 페이지만 받고, 출처를 발표에 표기한다.
   oy_base: 'https://beauticslab.com/marketing/weekly-rankings',
@@ -30,6 +35,17 @@ function isoWeek(d) {
   return [y, 1 + Math.round((thu.getTime() - 3 * 864e5 - w1Mon) / (7 * 864e5))];
 }
 const oyUrl = weekStart => { const [y, w] = isoWeek(weekStart); return `${COLLECT.oy_base}/${y}/${w}/${COLLECT.oy_category}`; };
+
+// 카페 아이디: https://cafe.naver.com/{아이디}/{글번호} → 아이디 (② 후보 순위에서 "서로 다른 카페 수"를 셀 때도 이 방식)
+const cafeIdOf = url => (String(url || '').match(/cafe\.naver\.com\/([^/?#]+)/i) || [])[1]?.toLowerCase() || '';
+// 카페 거르기 기준: settings(있으면) > COLLECT 기본값
+function cafeRules(settings) {
+  const st = settings || {};
+  const ids = st.cafe_exclude != null ? [].concat(st.cafe_exclude).flatMap(x => String(x).split(',')) : COLLECT.cafe_exclude_ids;
+  const cap = Number(st.cafe_cap);
+  return { ids: new Set(ids.map(x => String(x).trim().toLowerCase()).filter(Boolean)),
+           words: COLLECT.cafe_exclude_words, cap: Number.isFinite(cap) && cap > 0 ? cap : COLLECT.cafe_cap };
+}
 
 // YYYY-MM-DD가 속한 주의 월요일
 const mondayOf = d => addDays(d, -((_d(d).getUTCDay() + 6) % 7));

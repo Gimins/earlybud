@@ -243,6 +243,30 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   const batches = E.runTeam('a_pick_posts.js', { '설정 정리': [ctx] }, C.posts);
   assert.equal(batches[0].posts.length, C.posts.length);
   ok('승재님 a_pick_posts.js가 posts 행을 그대로 읽음');
+  // 카페 거르기: 한 카페 7개 → 최신 5개, 중고나라(아이디)·'거래' 카페(이름) 제외, 상한은 검색어마다 따로
+  const cafeItem = (cid, name, i) => ({ title: `${name} 글 ${i}`, link: `https://cafe.naver.com/${cid}/${100 - i}`, description: '',
+    cafename: name, cafeurl: `https://cafe.naver.com/${cid}` });
+  const cn2 = {
+    'naver_cafe|마스크팩': [
+      ...Array.from({ length: 7 }, (_, i) => cafeItem('gsbdirb', '웨딩로그', i)),
+      cafeItem('joonggonara', '중고나라', 0), cafeItem('trtransaction', '테일즈런너 거래 카페', 0),
+      cafeItem('cosmania', '카페 파우더룸', 0), cafeItem('cosmania', '카페 파우더룸', 1)],
+    'naver_cafe|시트마스크': Array.from({ length: 3 }, (_, i) => cafeItem('gsbdirb', '웨딩로그', 10 + i)),
+  };
+  const CF = await E.collectCategory(ctx, fakeHttp({ naver: cn2 }));
+  const cafes = CF.posts.filter(p => p.source === 'naver_cafe');
+  assert.equal(cafes.filter(p => p.query === '마스크팩' && p.url.includes('gsbdirb')).length, 5);
+  assert.deepEqual(cafes.filter(p => p.query === '마스크팩' && p.url.includes('gsbdirb')).map(p => p.title), [0, 1, 2, 3, 4].map(i => `웨딩로그 글 ${i}`));
+  assert(!cafes.some(p => /joonggonara|trtransaction/.test(p.url)));
+  assert.equal(cafes.filter(p => p.url.includes('cosmania')).length, 2);
+  assert.equal(cafes.filter(p => p.query === '시트마스크').length, 3);
+  assert.equal(CF.summary.cafe_filter, '14 → 10');
+  ok('카페: 같은 카페는 검색어당 최신 5개까지, 중고나라·거래 카페 제외, 요약에 "받은 수 → 남은 수"');
+  const CF2 = await E.collectCategory({ ...ctx, settings: { ...ctx.settings, cafe_cap: '2', cafe_exclude: 'cosmania' } }, fakeHttp({ naver: cn2 }));
+  const c2 = CF2.posts.filter(p => p.source === 'naver_cafe');
+  assert.equal(c2.filter(p => p.query === '마스크팩' && p.url.includes('gsbdirb')).length, 2);
+  assert(!c2.some(p => p.url.includes('cosmania')));
+  ok('settings에 cafe_cap·cafe_exclude가 있으면 그 값을 씀');
   const ytReq = C.nodes['① YouTube 요청'][0].json;
   assert.equal(ytReq.publishedAfter, `${addDays(ctx.period.posts_from, -1)}T15:00:00Z`);
   ok(`YouTube 기간 = 한국 시간 ${ctx.period.posts_from} 0시 ~ ${ctx.period.posts_to} 24시`);
