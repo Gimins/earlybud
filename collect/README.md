@@ -26,6 +26,15 @@ settings `category_queries` 검색어마다 YouTube(최신순 4페이지 × 50) 
 
 실패 처리: 소스가 실패하면 그 소스 행은 안 씀 + `status: failed`. YouTube가 10페이지를 받고도 남았으면(500개 초과, 잘림) 실패로 봄 → `src/_collect.js`의 `yt_window_weeks`를 줄이고 `python3 collect/build.py`. 모든 브랜드 YouTube 실패(할당량 소진 등)는 멈춤 → WF-E 알림.
 
+### 올영 랭킹 (은지님 "올영 모니터링" 제안, 12/6 추가)
+뷰틱스랩(beauticslab.com)이 공개하는 **올리브영 페이셜팩 주간 TOP 100**을 받습니다 (`collect/src/oy_requests.js` → `oy_rows.js`).
+- 주소: `/marketing/weekly-rankings/{연}/{ISO 주차}/facial-pack`. 아카이브는 **2026-03-09 주부터** (그 전 주는 404. 월간은 2025-12부터)
+- 실행일(월요일) 기준 **지난주·그 전 주** 2페이지를 받음. 랭킹은 주가 끝난 뒤 올라와서 월요일 아침엔 지난주가 아직 없을 수 있음 → 없으면 건너뛰고 다음 주에 채워짐
+- 칸 (`oy_ranking`, 덮어쓰기 기준 `key` = `week_start|rank`): `week_start` · `rank` · `rank_change`(▲ +, ▼ −, `-` 0) · `brand` · `product` · `product_id`(올리브영 상품번호) · `price` · `rating` · `reviews` · `reviews_added` · `url` · `collected_at`
+- `rank_change`는 사이트 표시 그대로라 "새로 진입"을 따로 표시하지 않음. 첫 진입은 지난 주 행들과 비교해서 판단
+- **출처·이용:** robots.txt는 `/marketing` 허용. 이용약관은 "개인적 용도, 허가 없는 상업적 복제·배포 금지" → 과제(비상업)에만 쓰고, 한 주에 2페이지만 받고(요청 사이 2.5초), 발표·리포트에 출처(뷰틱스랩, 원자료 올리브영)를 적음
+- n8n 연결(시트 `oy_ranking` 탭, HTTP Request 응답 형식 Text, 리포트 하단 칸)은 승재님 담당. 노드 코드는 위 두 파일 그대로
+
 ## n8n에 넣기
 
 1. **키(credential) 2개 추가** — 이름을 SPEC 9장 그대로
@@ -67,6 +76,8 @@ node score/backtest_local.js --weekly collect/out/weekly_backtest.csv --brands �
 - 라이브 형식으로 몇 브랜드만: `node collect/run_local.js brands --brands "메노킨=MENOKIN|메노킨 버블팩" --run-date 2026-12-07` → `collect/out/weekly_live.csv`, `links.csv`
 - ①만: `node collect/run_local.js category --run-date 2026-12-07` → `collect/out/posts.csv`
 - 같은 key는 덮어써서 여러 번 돌려도 행이 늘지 않음. `collect/out/`은 git에 안 올라감 → 결과 CSV는 시트 weekly 탭에 붙여 넣어 공유.
+
+- 올영 랭킹: `node collect/run_local.js oy --run-date 2026-12-07` (지난주·그 전 주), 지난 주들은 `oy --from 2026-03-09 --to 2026-11-23` → `collect/out/oy_ranking.csv`. 받은 페이지는 `collect/out/oy_cache/`에 저장해 다시 안 받음
 
 ## 테스트
 

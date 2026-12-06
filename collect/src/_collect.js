@@ -13,7 +13,23 @@ const COLLECT = {
   desc_chars: 300,           // links·posts의 description 앞부분 길이
   // 브랜드명이 다른 뜻으로도 쓰여서, 같이 나와야 하는 단어 (SPEC 7장: 샤르드는 '멜라필'이나 '마스크'가 같이 있는 영상만)
   context_words: { '샤르드': ['멜라필', '마스크'] },
+  // 올영 랭킹 모니터링: 뷰틱스랩(beauticslab.com)이 공개하는 올리브영 주간 랭킹 TOP 100. 2026-03-09 주부터 있음.
+  // 과제용(비상업). 한 주에 한 페이지만 받고, 출처를 발표에 표기한다.
+  oy_base: 'https://beauticslab.com/marketing/weekly-rankings',
+  oy_category: 'facial-pack',
+  oy_weeks_back: 2,          // 실행일 기준 지난주·그 전 주를 받는다 (랭킹은 주가 끝난 뒤 올라와서 지난주가 아직 없을 수 있음)
 };
+
+// 월요일 날짜 → ISO 주차 [연, 주] (뷰틱스랩 주소가 ISO 주차를 씀: 2026-06-08 → 2026/24)
+function isoWeek(d) {
+  const t = _d(d); const day = (t.getUTCDay() + 6) % 7;
+  const thu = new Date(t.getTime() + (3 - day) * 864e5);
+  const y = thu.getUTCFullYear();
+  const jan4 = new Date(Date.UTC(y, 0, 4));
+  const w1Mon = jan4.getTime() - ((jan4.getUTCDay() + 6) % 7) * 864e5;
+  return [y, 1 + Math.round((thu.getTime() - 3 * 864e5 - w1Mon) / (7 * 864e5))];
+}
+const oyUrl = weekStart => { const [y, w] = isoWeek(weekStart); return `${COLLECT.oy_base}/${y}/${w}/${COLLECT.oy_category}`; };
 
 // YYYY-MM-DD가 속한 주의 월요일
 const mondayOf = d => addDays(d, -((_d(d).getUTCDay() + 6) % 7));

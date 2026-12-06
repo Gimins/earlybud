@@ -4,6 +4,8 @@
 //   node collect/run_local.js backtest --brands 메노킨          # SPEC 7장 백테스트 weekly → collect/out/weekly_backtest.csv
 //   node collect/run_local.js brands --brands "메노킨,리터니티" --run-date 2026-12-07   # 라이브 16주 weekly·links
 //   node collect/run_local.js category --run-date 2026-12-07   # ① 카테고리 4주 posts
+//   node collect/run_local.js oy --run-date 2026-12-07          # 올영 페이셜팩 주간 랭킹 (지난주·그 전 주) → collect/out/oy_ranking.csv
+//   node collect/run_local.js oy --from 2026-03-09 --to 2026-11-23   # 지난 주들 한꺼번에 (받은 주는 out/oy_cache에 저장해 다시 안 받음)
 //   --dry : API를 부르지 않고 요청 수·YouTube 할당량 추정만
 //   --sources youtube | naver : 그 소스만 부름 (네이버 키가 없을 때 YouTube 먼저, 나중에 naver만 → 같은 CSV에 합쳐짐)
 //
@@ -20,8 +22,8 @@ const flag = k => args.includes(k);
 const SOURCES = (opt('--sources') || 'youtube,naver').split(',').map(x => x.trim()).filter(Boolean);
 const OUT = path.resolve(opt('--out') || path.join(__dirname, 'out'));
 
-if (!['backtest', 'brands', 'category'].includes(cmd)) {
-  console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 12).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
+if (!['backtest', 'brands', 'category', 'oy'].includes(cmd)) {
+  console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 14).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
   process.exit(1);
 }
 
@@ -90,6 +92,21 @@ function report(results, http) {
     report(results, http);
     console.log(`  → collect/out/weekly_live.csv (${E.upsertCSV(path.join(OUT, 'weekly_live.csv'), weekly, E.WEEKLY_COLS, 'key')}행)`);
     console.log(`  → collect/out/links.csv (${E.upsertCSV(path.join(OUT, 'links.csv'), links, E.LINK_COLS, 'url')}행)`);
+  }
+
+  if (cmd === 'oy') {
+    const weeks = [];
+    if (opt('--from')) for (let d = opt('--from'); d <= (opt('--to') || opt('--from')); d = new Date(Date.parse(d + 'T00:00:00Z') + 7 * 864e5).toISOString().slice(0, 10)) weeks.push(d);
+    const c = { ...ctx, oy_weeks: weeks };
+    console.log(`올영 랭킹 (${weeks.length ? `${weeks[0]}~${weeks[weeks.length - 1]}, ${weeks.length}주` : `run_date ${ctx.run_date}의 지난 ${COLLECT.oy_weeks_back}주`})`);
+    if (flag('--dry')) return;
+    const http = E.realHttp([]);
+    const { rows, missing } = await E.collectOy(c, http, { cacheDir: path.join(OUT, 'oy_cache') });
+    const n = E.upsertCSV(path.join(OUT, 'oy_ranking.csv'), rows, E.OY_COLS, 'key');
+    const got = [...new Set(rows.map(r => r.week_start))];
+    console.log(`  받은 주 ${got.length}개 (${got.length ? got[0] + '~' + got[got.length - 1] : '-'}), 행 ${rows.length}개 · 새로 요청한 페이지 ${http.usage.oy_pages || 0}개`);
+    if (missing.length) console.log(`  아직 없거나 못 받은 주: ${missing.join(', ')}`);
+    console.log(`  → collect/out/oy_ranking.csv (${n}행)`);
   }
 
   if (cmd === 'category') {

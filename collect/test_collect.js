@@ -256,5 +256,34 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   }), /① 카테고리 수집 실패/);
   ok('전부 실패해 글이 0개면 멈춤 → WF-E 알림');
 
+  console.log('올영 랭킹 (뷰틱스랩 페이지 파싱)');
+  // 실제 페이지와 같은 표 구조 (td: 순위·변동 / 이미지 / 상품명 / 브랜드 / 가격 / 평점 / 리뷰수 + 증가)
+  const row = (r, mark, prod, brand, price, rating, rev, add, id) => `<tr class="hover:bg-gray-50"><td><div><span>${r}</span>${mark}</div></td>`
+    + `<td><img src="https://image.oliveyoung.co.kr/x/${id}47ko.jpg" alt="${prod}"/></td><td><span>${prod}</span></td><td>${brand}</td>`
+    + `<td><div><div>₩<!-- -->${price}</div></div></td><td><span>⭐</span> <!-- -->${rating}</td><td>${rev}<span> + ${add}</span></td></tr>`;
+  const page = (title, rows) => `<html><head><title>${title}</title></head><body><table><tbody class="divide-y">${rows.join('')}</tbody></table></body></html>`;
+  const pages = {
+    '2026-11-23': page('페이셜팩 2026.11.23 ~ 29 TOP 100 | 뷰틱스랩', [
+      row(1, '<span>▲ <!-- -->4</span>', '[1위 원조 버블팩] 메노킨 30초 퀵 버블 마스크 &amp; 증정', '메노킨', '25,300', '4.8', '27,932', '183', 'A000000234422'),
+      row(2, '<span>▼ <!-- -->2</span>', '토르홉 솔트마스크', '토르홉', '23,500', '4.7', '7,902', '146', 'A000000267258'),
+      row(3, '<span>-</span>', '넘버즈인 프렙 버블팩', '넘버즈인', '18,900', '4.8', '4,958', '0', 'A000000257072')]),
+  };
+  const oyHttp = { async page(r) { if (!pages[r.week_start]) throw new Error('404 Not Found'); return { data: pages[r.week_start] }; } };
+  const oy = await E.collectOy({ run_date: '2026-12-07' }, oyHttp);
+  assert.deepEqual(oy.nodes['올영 랭킹 요청'].map(x => x.json.url), [
+    'https://beauticslab.com/marketing/weekly-rankings/2026/49/facial-pack', 'https://beauticslab.com/marketing/weekly-rankings/2026/48/facial-pack']);
+  ok('실행일(월) 기준 지난주·그 전 주를 ISO 주차 주소로 요청 (2026-11-30 → 2026/49)');
+  assert.deepEqual(oy.missing, ['2026-11-30']);
+  assert.equal(oy.rows.length, 3);
+  assert.deepEqual(oy.rows.map(r => [r.key, r.rank, r.rank_change, r.brand]), [
+    ['2026-11-23|1', 1, 4, '메노킨'], ['2026-11-23|2', 2, -2, '토르홉'], ['2026-11-23|3', 3, 0, '넘버즈인']]);
+  const r1 = oy.rows[0];
+  assert.equal(r1.product, '[1위 원조 버블팩] 메노킨 30초 퀵 버블 마스크 & 증정');
+  assert.deepEqual([r1.product_id, r1.price, r1.rating, r1.reviews, r1.reviews_added], ['A000000234422', 25300, 4.8, 27932, 183]);
+  ok('순위·변동(▲+/▼−/-0)·브랜드·상품명·상품번호·가격·평점·리뷰 수, 아직 안 올라온 주(404)는 건너뜀');
+  const back = await E.collectOy({ run_date: '2026-12-07', oy_weeks: ['2026-11-16', '2026-11-23'] }, oyHttp);
+  assert.deepEqual(back.missing, ['2026-11-16']); assert.equal(back.rows.length, 3);
+  ok('지난 주들을 한꺼번에 받을 때(oy_weeks)도 같은 코드');
+
   console.log('\n모두 통과');
 })().catch(e => { console.error('✗', e); process.exit(1); });

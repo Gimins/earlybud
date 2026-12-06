@@ -101,6 +101,18 @@ function realHttp(sources = ['youtube', 'naver']) {
       await sleep(120);
       return get(`${HUB}/search/v1/${r.endpoint}?` + qs({ query: r.q, display, start, sort: 'date', format: 'json' }), naverHeaders);
     },
+    // 올영 랭킹 페이지 (뷰틱스랩). 키 필요 없음. 사이트 부담을 줄이려고 요청 사이 2.5초, 받은 주는 cacheDir에 저장해 다시 안 받음
+    async page(r, { cacheDir } = {}) {
+      const f = cacheDir && path.join(cacheDir, `${r.week_start}.html`);
+      if (f && fs.existsSync(f)) return { data: fs.readFileSync(f, 'utf8'), cached: true };
+      usage.oy_pages = (usage.oy_pages || 0) + 1;
+      await sleep(2500);
+      const res = await fetch(r.url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; earlybud-class-project)' } });
+      if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+      const data = await res.text();
+      if (f) { fs.mkdirSync(cacheDir, { recursive: true }); fs.writeFileSync(f, data); }
+      return { data };
+    },
     async datalab(r) {
       skip('naver');
       usage.datalab += 1;
@@ -151,6 +163,18 @@ async function collectCategory(ctx, http) {
   return { posts, summary, nodes };
 }
 
+// ── 올영 랭킹 (뷰틱스랩 주간 TOP 100) ── ctx = 설정 정리 결과 (+ oy_weeks: 과거 주를 한꺼번에 받을 때)
+const OY_COLS = ['key', 'week_start', 'rank', 'rank_change', 'brand', 'product', 'product_id', 'price', 'rating',
+  'reviews', 'reviews_added', 'url', 'collected_at'];
+async function collectOy(ctx, http, opts = {}) {
+  const nodes = { '설정 정리': [{ json: ctx }] };
+  nodes['올영 랭킹 요청'] = runCode('oy_requests.js', nodes);
+  nodes['올영 랭킹 페이지'] = await httpNode(nodes['올영 랭킹 요청'], r => http.page(r, opts));
+  const rows = J(runCode('oy_rows.js', nodes, nodes['올영 랭킹 페이지']));
+  const missing = J(nodes['올영 랭킹 요청']).filter(r => !rows.some(x => x.week_start === r.week_start)).map(r => r.week_start);
+  return { rows, missing, nodes };
+}
+
 // ── 팀 코드 실행 (settings.js, d_targets.js, s4_score.js 등) ──
 const runTeam = (file, nodes, input = []) => J(runCode(file, Object.fromEntries(
   Object.entries(nodes).map(([k, v]) => [k, asItems(v)])), asItems(input), { collect: false }));
@@ -189,5 +213,5 @@ function upsertCSV(file, rows, cols, keyCol) {
   return m.size;
 }
 
-module.exports = { ROOT, COLLECT: COLLECT_SETTINGS, runCode, runTeam, httpNode, realHttp, collectBrands, collectCategory,
-  parseCSV, toCSV, upsertCSV, WEEKLY_COLS, LINK_COLS, POST_COLS };
+module.exports = { ROOT, COLLECT: COLLECT_SETTINGS, runCode, runTeam, httpNode, realHttp, collectBrands, collectCategory, collectOy,
+  parseCSV, toCSV, upsertCSV, WEEKLY_COLS, LINK_COLS, POST_COLS, OY_COLS };
