@@ -62,7 +62,7 @@ node n8n/dev/test.js && node collect/test_collect.js
 | --- | --- | --- |
 | settings | `key`, `value` (아래 표) | 사람 |
 | posts | source, query, url, title, description, published_at | ① 여은 |
-| candidates | key, run_date, brand, aliases, product, search_terms, post_count, sources, sample_urls, first_seen, is_new, short_name, selected, rank, note | ② 승재 |
+| candidates | key, run_date, brand, aliases, product, search_terms, post_count, cafe_count, slot_count, growth, slot_reason, sources, sample_urls, first_seen, is_new, short_name, selected, rank, note | ② 승재 |
 | weekly | brand, week_start, source, metric, value, query, collected_at, **key** (맨 뒤) | ③ 여은 |
 | links | link_id, brand, source, url, title, **description**, published_at, views, comments, has_utm | ③ 여은 |
 | scores | key, run_date, mode, brand, G, S, mentions_4w, yt_4w_avg, yt_12w_avg, dl_4w_avg, dl_12w_avg, pass_min, pass_g, pass_s, excluded, search_spike, search_vs_peak, flash_spike, flash_past_peak, flash_suspect, capture, capture_week, rank, is_top | ④ 은지 |
@@ -88,6 +88,10 @@ node n8n/dev/test.js && node collect/test_collect.js
 | brand_aliases | 표기 통일 사전. `MENOKIN=메노킨; BIODANCE=바이오던스` |
 | min_mentions_4w | 최근 4주 언급 최소 건수 (5) |
 | candidate_cap | ③으로 넘길 후보 상한 (30) |
+| slot_growth_count | 후보 자리 중 언급 증가율로 고를 자리 수 (20, 0이면 언급 수로만) |
+| slot_min_count | 후보로 볼 최소 언급 = 블로그·YouTube 글 수 + 카페 수 (2) |
+| slot_history_runs | 증가율 비교에 쓸 지난 실행 수 (4) |
+| cafe_cap · cafe_exclude | ① 카페 거르기(여은): 같은 카페 글 검색어당 상한(5), 뺄 카페 아이디 목록. 비우면 수집 코드 기본값 |
 | top_n | 추천 개수 (5) |
 | ad_flag_ratio · min_evidence · weak_search_s | 리스크 플래그 기준 (0.5 · 3 · 1.2) |
 | backtest_g | 백테스트 포착 기준 G (2) |

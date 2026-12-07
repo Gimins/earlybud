@@ -103,6 +103,38 @@ const noAlias = run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 �
 assert.equal(noAlias.length, 1);
 assert.equal(noAlias[0].brand, '메노킨');
 ok('별칭 설정 없이도 as_written으로 같은 브랜드 묶음');
+// 후보 자리 (가중치 A): 카페는 서로 다른 카페 수로, 일부 자리는 증가율로
+{
+  const mk = (id, source, url) => ({ post_id: id, source, url, title: id });
+  const P = [];
+  for (let i = 0; i < 12; i++) P.push(mk(`b${i}`, 'naver_blog', `https://blog/${i}`));                  // 대형: 블로그 12
+  for (let i = 0; i < 9; i++) P.push(mk(`c${i}`, 'naver_cafe', `https://cafe.naver.com/promo${i % 2}/${i}`)); // 몰아 올림: 카페 9글 / 2곳
+  for (let i = 0; i < 3; i++) P.push(mk(`n${i}`, 'youtube', `https://youtu.be/n${i}`));                    // 신생: 3
+  P.push(mk('s0', 'youtube', 'https://youtu.be/s0'));                                                        // 1건짜리
+  const B = [{ posts: P }];
+  const L = [{ output: { items: P.map(p => ({ post_id: p.post_id, brands: [{ brand: p.post_id.startsWith('b') ? '대형' : p.post_id.startsWith('c') ? '몰아올림' : p.post_id.startsWith('n') ? '신생' : '한건', as_written: '', product: '' }] })) } }];
+  const c2 = JSON.parse(JSON.stringify(ctx)); c2.settings.candidate_cap = 2; c2.settings.slot_growth_count = 1; c2.settings.slot_min_count = 2; c2.settings.slot_history_runs = 4;
+  const hist = ['2026-11-16', '2026-11-23', '2026-11-30'].flatMap(d => [{ run_date: d, brand: '대형', slot_count: 12 }, { run_date: d, brand: '몰아올림', post_count: 2 }])
+    .concat([{ run_date: '2026-12-14', brand: '신생', slot_count: 99 }]);   // 미래 기록은 안 씀
+  const R = Object.fromEntries(run('a_merge_brands.js', { '설정 정리': [c2], '게시물 고르기': B, '브랜드 추출': L }, hist).map(r => [r.brand, r]));
+  assert.equal(R['몰아올림'].post_count, 9); assert.equal(R['몰아올림'].cafe_count, 2); assert.equal(R['몰아올림'].slot_count, 2, '카페 9글이 2곳이면 2로 셈');
+  assert.equal(R['대형'].growth, 1); assert.equal(R['신생'].growth, 3, '처음 보이면 지난 평균을 1로 → 증가율 = 언급 수');
+  assert.equal(R['신생'].slot_reason, '증가율'); assert.equal(R['대형'].slot_reason, '언급 수');
+  assert(!R['몰아올림'].selected, '카페 수로 세면 신생·대형에 밀림'); assert(!R['한건'].selected, '최소 언급 미만');
+  assert.deepEqual([R['신생'].rank, R['대형'].rank], [1, 2]);
+  const R0 = Object.fromEntries(run('a_merge_brands.js', { '설정 정리': [c2], '게시물 고르기': B, '브랜드 추출': L }, []).map(r => [r.brand, r]));
+  assert.equal(R0['신생'].growth, null); assert(!Object.values(R0).some(r => r.slot_reason === '증가율'), '지난 기록이 없으면 언급 수로만'); assert.deepEqual([R0['대형'].rank, R0['신생'].rank], [1, 2]);
+  const c3 = JSON.parse(JSON.stringify(c2)); c3.settings.slot_growth_count = 0;
+  assert(!run('a_merge_brands.js', { '설정 정리': [c3], '게시물 고르기': B, '브랜드 추출': L }, hist).some(r => r.slot_reason === '증가율'), 'slot_growth_count = 0이면 예전 방식');
+  ok('후보 자리: 카페는 카페 수로, 일부 자리는 증가율(지난 실행 대비, 미래 기록 제외), 기록 없거나 0이면 언급 수로만');
+}
+{
+  const s1 = run('settings.js', { '상수': [{ sheet_id: 'S' }] }, [{ key: 'cafe_cap', value: '10' }, { key: 'cafe_exclude', value: 'a, b' }])[0].settings;
+  assert.equal(s1.cafe_cap, '10'); assert.deepEqual(s1.cafe_exclude, ['a', 'b']);
+  const s0 = run('settings.js', { '상수': [{ sheet_id: 'S' }] }, [])[0].settings;
+  assert.equal(s0.cafe_exclude, null, '비우면 수집 코드 기본 제외 목록'); assert.equal(s0.slot_growth_count, 20);
+  ok('settings: cafe_cap·cafe_exclude를 수집 코드로 넘김 (비우면 기본값)');
+}
 const rowsOnly = run('a_rows_only.js', {}, merged);
 assert(!Object.keys(rowsOnly[0]).some(k => k.startsWith('_')));
 const sub3 = run('a_to_sub3.js', { '설정 정리': [ctx], '브랜드 합치기': merged }, rowsOnly)[0];
