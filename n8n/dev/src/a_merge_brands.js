@@ -1,6 +1,4 @@
-// ② 정제 3/3 — 브랜드 합치기: 묶음별 LLM 결과를 합쳐 표기를 통일하고, 언급으로 줄 세워 candidates 행을 만든다.
-// 언급 = 블로그·YouTube 글 수 + 서로 다른 카페 수 (12/5 팀 합의: 몇몇 카페가 몰아 올린 브랜드가 자리를 차지하지 않게)
-// 후보 자리 = 일부는 언급 증가율(지난 실행 대비), 나머지는 언급 수 (가중치 A: 큰 브랜드가 언급 수로 30자리를 독점하던 문제)
+// ② 정제 3/3 — 브랜드 합치기: 묶음별 LLM 결과를 합쳐 표기를 통일하고, 글 수로 줄 세워 candidates 행을 만든다.
 // 표기 통일 3단계: ① 규칙(대소문자·공백·기호 무시) → ② 같은 글에서 LLM이 묶은 표기(as_written) + settings의 brand_aliases → ③ 같은 키끼리 합침
 const ctx = $('설정 정리').first().json;
 const S = ctx.settings;
@@ -69,8 +67,6 @@ for (const m of mentions) {
 }
 
 const hasHangul = s => /[가-힣]/.test(s);
-// 카페 아이디: cafe.naver.com/{아이디}/글번호 (여은 12/6). 주소 꼴이 다르면 주소 전체를 한 카페로
-const cafeId = url => { const m = String(url || '').match(/cafe\.naver\.com\/([^/?#]+)/i); return m ? m[1].toLowerCase() : String(url || ''); };
 // 이전 실행의 candidates (first_seen 계산용)
 const firstSeen = new Map();
 for (const it of $input.all()) {
@@ -100,8 +96,6 @@ for (const g of groups.values()) {
   const sources = [...new Set(postIds.map(p => postMeta.get(p)?.source).filter(Boolean))];
   const sample_urls = postIds.map(p => postMeta.get(p)?.url).filter(Boolean).slice(0, 3);
   const knownFirst = [...g.keys].map(k => firstSeen.get(k)).filter(Boolean).sort()[0];
-  const cafes = new Set(postIds.map(p => postMeta.get(p)).filter(m => m && m.source === 'naver_cafe').map(m => cafeId(m.url)));
-  const nonCafe = postIds.filter(p => postMeta.get(p)?.source !== 'naver_cafe').length;
   const first_seen = knownFirst && knownFirst < run_date ? knownFirst : run_date;
   rows.push({
     key: `${run_date}|${brand}`,
@@ -110,10 +104,6 @@ for (const g of groups.values()) {
     product,
     search_terms: search_terms.join(', '),
     post_count: postIds.length,
-    cafe_count: cafes.size,
-    slot_count: nonCafe + cafes.size,
-    growth: null,
-    slot_reason: '',
     sources: sources.join(', '),
     sample_urls: sample_urls.join(' '),
     first_seen,
@@ -125,39 +115,12 @@ for (const g of groups.values()) {
     _search_terms: search_terms,
   });
 }
-// 증가율: 이번 언급 ÷ 지난 실행(최근 slot_history_runs번) 평균 언급. 그 실행에 없던 브랜드는 0, 평균이 1보다 작으면 1로.
-// 지난 실행 기록이 없으면(첫 실행) 증가율 없이 언급 수로만 고른다. 미래 날짜 기록은 쓰지 않음(과거 날짜로 다시 돌릴 때).
-const hist = new Map(); // run_date → Map(brandKey → 언급)
-for (const it of $input.all()) {
-  const r = it.json, d = toDate(r.run_date);
-  if (!r.brand || !d || d >= run_date) continue;
-  if (!hist.has(d)) hist.set(d, new Map());
-  const c = num(r.slot_count) ?? num(r.post_count) ?? 0; // 예전 행은 slot_count가 없어 post_count로
-  hist.get(d).set(keyOf(r.brand), c);
-}
-const pastRuns = [...hist.keys()].sort().slice(-S.slot_history_runs);
-for (const r of rows) {
-  if (!pastRuns.length) break;
-  const ks = new Set([keyOf(r.brand), ...String(r.aliases).split(',').map(keyOf).filter(Boolean)]);
-  const prev = pastRuns.map(d => { const m = hist.get(d); let v = 0; for (const k of ks) v = Math.max(v, m.get(k) || 0); return v; });
-  r.growth = round2(r.slot_count / Math.max(1, prev.reduce((s, x) => s + x, 0) / prev.length));
-}
-
-const byCount = (a, b) => b.slot_count - a.slot_count || b.post_count - a.post_count || a.brand.localeCompare(b.brand, 'ko');
-const eligible = rows.filter(r => r.slot_count >= S.slot_min_count);
-const picked = [];
-const take = (list, n, reason) => { for (const r of list) { if (picked.length >= S.candidate_cap || n <= 0) break; if (r.slot_reason) continue; r.slot_reason = reason; picked.push(r); n--; } };
-if (pastRuns.length) take([...eligible].sort((a, b) => b.growth - a.growth || byCount(a, b)), S.slot_growth_count, '증가율');
-take([...eligible].sort(byCount), S.candidate_cap, '언급 수');
-const rest = rows.filter(r => !r.slot_reason).sort(byCount);
-take(rest, S.candidate_cap, '언급 수'); // 문턱을 넘는 브랜드가 모자랄 때만
-[...picked, ...rows.filter(r => !r.slot_reason).sort(byCount)].forEach((r, i) => {
+rows.sort((a, b) => b.post_count - a.post_count || a.brand.localeCompare(b.brand, 'ko'));
+rows.forEach((r, i) => {
   r.rank = i + 1;
-  r.selected = !!r.slot_reason;
+  r.selected = i < S.candidate_cap;
   if (r.short_name) r.note = '이름이 짧아 일반 단어와 겹칠 수 있음: 제품명 붙은 검색어 권장';
 });
-rows.sort((a, b) => a.rank - b.rank);
 
-const stats = { batches_ok: okBatches, batches_failed: failedBatches, brands: rows.length, excluded: excludedCount, selected: rows.filter(r => r.selected).length,
-  by_growth: rows.filter(r => r.slot_reason === '증가율').length, history_runs: pastRuns.length };
+const stats = { batches_ok: okBatches, batches_failed: failedBatches, brands: rows.length, excluded: excludedCount, selected: rows.filter(r => r.selected).length };
 return rows.map(r => ({ json: { ...r, _stats: stats } }));

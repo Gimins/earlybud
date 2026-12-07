@@ -15,10 +15,6 @@ const DEF = {
   brand_aliases: '',
   min_mentions_4w: 5,
   candidate_cap: 30,
-  slot_growth_count: 20,
-  slot_min_count: 2,
-  slot_history_runs: 4,
-  cafe_cap: '',
   top_n: 5,
   ad_flag_ratio: 0.5,
   min_evidence: 3,
@@ -43,13 +39,6 @@ const settings = {
   brand_aliases: String(v('brand_aliases')),
   min_mentions_4w: num(v('min_mentions_4w'), 5),
   candidate_cap: num(v('candidate_cap'), 30),
-  // ② 후보 자리 (SPEC 9장, 가중치 A): 일부는 언급 증가율로, 나머지는 언급 수로. 0이면 예전처럼 언급 수로만
-  slot_growth_count: Math.max(0, num(v('slot_growth_count'), 20)),
-  slot_min_count: Math.max(1, num(v('slot_min_count'), 2)),         // 후보로 볼 최소 언급 (카페는 카페 수로 셈)
-  slot_history_runs: Math.max(1, num(v('slot_history_runs'), 4)),   // 증가율 비교에 쓸 지난 실행 수
-  // ① 카페 거르기 (여은, collect/src/_collect.js): 비우면 수집 코드 기본값
-  cafe_cap: String(v('cafe_cap')),
-  cafe_exclude: raw.cafe_exclude ? list(raw.cafe_exclude) : null,
   top_n: num(v('top_n'), 5),
   ad_flag_ratio: num(v('ad_flag_ratio'), 0.5),
   min_evidence: num(v('min_evidence'), 3),
