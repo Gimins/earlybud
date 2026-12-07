@@ -17,7 +17,7 @@ def js(name, helpers=True):
 CRED = {
     'sheets': {'googleSheetsOAuth2Api': {'id': '', 'name': 'google_sheets'}},
     'llm': {'openAiApi': {'id': '', 'name': 'llm'}},
-    'mail': {'smtp': {'id': '', 'name': 'gmail'}},  # Gmail 앱 비밀번호 (SMTP)
+    'relay': {'httpQueryAuth': {'id': '', 'name': 'mail_relay'}},  # 메일 중계 비밀값 (Query Auth, 이름 secret)
 }
 RETRY = {'retryOnFail': True, 'maxTries': 3, 'waitBetweenTries': 5000}
 
@@ -111,13 +111,21 @@ def exec_wf(w, name, target, pos, mode='once', **extra):
         'mode': mode, 'options': {'waitForSubWorkflow': True}}, pos, **extra)
 
 
-def mail(w, name, pos, fmt='both'):
-    """Send Email(SMTP). 앞 Code 노드가 from·to·subject·text(·html)를 만든다."""
-    params = {'fromEmail': '={{ $json.from }}', 'toEmail': '={{ $json.to }}', 'subject': '={{ $json.subject }}',
-              'emailFormat': fmt, 'text': '={{ $json.text }}', 'options': {'appendAttribution': False}}
-    if fmt in ('html', 'both'):
-        params['html'] = '={{ $json.html }}'
-    return w.add(name, 'n8n-nodes-base.emailSend', 2.1, params, pos, credentials=CRED['mail'], **RETRY)
+def mail(w, name, pos):
+    """메일 중계(Apps Script 웹 앱, n8n/dev/mail_relay.gs)에 HTTPS로 부탁한다. Railway Hobby는 SMTP 포트가 막혀 있어서.
+    앞 Code 노드가 relay_url·to·subject·text·html·name을 만든다. 뒤에 '메일 결과 확인'이 붙어 실패하면 멈춘다."""
+    w.add(name, 'n8n-nodes-base.httpRequest', 4.2, {
+        'method': 'POST', 'url': '={{ $json.relay_url }}',
+        'authentication': 'genericCredentialType', 'genericAuthType': 'httpQueryAuth',
+        'sendBody': True, 'contentType': 'json', 'specifyBody': 'json',
+        'jsonBody': '={{ JSON.stringify({ to: $json.to, subject: $json.subject, text: $json.text, html: $json.html || "", name: $json.name }) }}',
+        'options': {'timeout': 60000}}, pos, credentials=CRED['relay'], retryOnFail=True, maxTries=2, waitBetweenTries=5000)
+    check = name.replace('보내기', '결과 확인')
+    code(w, check, """const r = $input.first().json;
+if (!r || r.ok !== true) throw new Error('메일 중계 실패: ' + String((r && (r.error || r.message)) || JSON.stringify(r)).slice(0, 200));
+return $input.all();""", (pos[0] + 220, pos[1]))
+    w.link(name, check)
+    return name
 
 
 def llm_chain(w, name, prompt, schema, pos, model_name):
@@ -153,9 +161,9 @@ def manual(w, pos, name='수동 실행'):
     return w.add(name, 'n8n-nodes-base.manualTrigger', 1, {}, pos)
 
 
-def settings_block(w, x, y):
+def settings_block(w, x, y, extra=None):
     """상수 → settings 읽기 → 설정 정리"""
-    const(w, '상수', {'sheet_id': '여기에_시트_ID'}, (x, y))
+    const(w, '상수', {'sheet_id': '여기에_시트_ID', **(extra or {})}, (x, y))
     sheets_read(w, 'settings 읽기', 'settings', "$('상수').first().json.sheet_id", (x + 220, y), once=False)
     code(w, '설정 정리', js('settings.js'), (x + 440, y))
     w.chain('상수', 'settings 읽기', '설정 정리')
@@ -293,7 +301,7 @@ w.save('SUB-4_score.json')
 w = WF('WF-B 선별·전달 (④⑤⑥)')
 schedule(w, '월 09:00', 9, (0, 0))
 manual(w, (0, 180))
-settings_block(w, 220, 80)
+settings_block(w, 220, 80, {'mail_relay_url': '여기에_메일_중계_주소'})
 w.link('월 09:00', '상수')
 w.link('수동 실행', '상수')
 code(w, '④에 넘길 것', """const c = $('설정 정리').first().json;
@@ -316,10 +324,10 @@ note(w, '안내', """## WF-B 선별·전달 · 월 09:00
 
 가져온 뒤 할 일
 1. **상수** 노드에 시트 ID
-2. 키 선택 (google_sheets, llm, gmail)
+2. 키 선택 (google_sheets, llm, mail_relay) · 상수 노드에 mail_relay_url
 3. **④ 점수** 노드에서 SUB-4 선택
 4. 워크플로 설정 → Error workflow: WF-E
-settings 탭: mail_to, mail_from, webhook_base_url 필수""", (200, -320), width=420, height=260)
+settings 탭: mail_to, webhook_base_url 필수""", (200, -320), width=420, height=260)
 note(w, '⑤ 판정', """### ⑤ 판정 (승재)
 - 리스크 플래그는 **코드 규칙** (광고 비중·근거 부족·검색 약함·반짝 의심)
 - LLM은 link_id만 고르고 URL은 코드가 붙임. 없는 번호는 버림
@@ -408,10 +416,10 @@ w.save('WF-D_backtest.json')
 # ═════════════ WF-E 오류 알림 ═════════════
 w = WF('WF-E 오류 알림')
 w.add('오류 발생', 'n8n-nodes-base.errorTrigger', 1, {}, (0, 0))
-const(w, '상수', {'mail_to': '여기에_받는_주소(쉼표로)', 'mail_from': '여기에_보내는_Gmail'}, (220, 0))
+const(w, '상수', {'mail_to': '여기에_받는_주소(쉼표로)', 'mail_relay_url': '여기에_메일_중계_주소'}, (220, 0))
 code(w, '오류 메시지', js('e_error.js', helpers=False), (440, 0))
-mail(w, '메일 보내기', (660, 0), fmt='text')
+mail(w, '메일 보내기', (660, 0))
 w.chain('오류 발생', '상수', '오류 메시지', '메일 보내기')
 note(w, '안내', """## WF-E 오류 알림
-WF-A~D 설정의 Error workflow로 지정. 실패하면 [얼리버드 오류] 워크플로 메일(노드 · 메시지).\n시트가 고장 나도 보내야 해서 주소는 **상수** 노드에 직접 넣음 (mail_to, mail_from).""", (-20, -220), width=420, height=160)
+WF-A~D 설정의 Error workflow로 지정. 실패하면 [얼리버드 오류] 워크플로 메일(노드 · 메시지).\n시트가 고장 나도 보내야 해서 주소는 **상수** 노드에 직접 넣음 (mail_to, mail_relay_url).""", (-20, -220), width=420, height=160)
 w.save('WF-E_error_alert.json')

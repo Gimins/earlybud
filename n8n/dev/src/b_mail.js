@@ -1,11 +1,13 @@
 // ⑥ 월요일 메일 만들기 (SPEC 6장): 제목 + 브랜드마다 한 줄 + 리포트 링크 하나. 카드·버튼은 리포트에서 들어간다.
-// 받는 사람·보내는 사람은 settings 탭 mail_to·mail_from (저장소는 공개라 주소를 코드에 적지 않음).
+// 받는 사람은 settings 탭 mail_to (저장소는 공개라 주소를 코드에 적지 않음). 보내는 건 메일 중계(Apps Script, n8n/dev/mail_relay.gs)가
+// 배포한 사람의 Gmail로 한다. Railway Hobby는 SMTP 포트가 막혀 있어서. 중계 주소는 WF-B 상수 노드 mail_relay_url.
 const ctx = $('설정 정리').first().json;
 const S = ctx.settings;
 let rows = [];
 try { rows = $('판정 검사').all().map(i => i.json).filter(r => r.brand).sort((a, b) => a.rank - b.rank); } catch (e) { rows = []; } // 후보가 0개면 판정 단계를 건너뜀
 if (!S.mail_to) throw new Error('settings 탭에 mail_to(받는 사람, 쉼표로 구분)를 넣어 주세요');
-if (!S.mail_from) throw new Error('settings 탭에 mail_from(보내는 Gmail 주소)을 넣어 주세요');
+const relay_url = String($('상수').first().json.mail_relay_url || '').trim();
+if (!/^https:\/\//.test(relay_url)) throw new Error('WF-B 상수 노드에 mail_relay_url(메일 중계 웹 앱 주소)을 넣어 주세요');
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const x = v => (v == null || v === '') ? '-' : `×${Number(v).toFixed(1)}`;
@@ -44,4 +46,4 @@ const html = `<div style="font-family:-apple-system,'Apple SD Gothic Neo','Malgu
   <div style="margin-top:16px;color:#999;font-size:12px">얼리버드 Early Bud · 매주 월요일 자동 발송</div>
 </div>`;
 
-return [{ json: { from: `얼리버드 Early Bud <${S.mail_from}>`, to: S.mail_to, subject, text, html } }];
+return [{ json: { relay_url, name: '얼리버드 Early Bud', to: S.mail_to, subject, text, html } }];

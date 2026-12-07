@@ -20,7 +20,7 @@ const ok = m => console.log('  ✓', m);
 console.log('설정 정리');
 const settingsRows = [
   { key: 'run_date', value: '2026-12-07' }, { key: 'exclude_brands', value: '메디힐, 아비브' },
-  { key: 'brand_aliases', value: 'BIODANCE=바이오던스' }, { key: 'mail_to', value: 'a@x.com, b@x.com' }, { key: 'mail_from', value: 'bot@gmail.com' },
+  { key: 'brand_aliases', value: 'BIODANCE=바이오던스' }, { key: 'mail_to', value: 'a@x.com, b@x.com' },
   { key: 'webhook_base_url', value: 'https://n8n.example.com/webhook/earlybud/' }, { key: 'min_mentions_4w', value: '3' },
 ];
 const ctx = run('settings.js', { '상수': [{ sheet_id: 'SHEET1' }] }, settingsRows)[0];
@@ -227,9 +227,11 @@ ok('LLM 실패 → 숫자만 남김');
 
 // 6. 메일
 console.log('월요일 메일');
-const mailOut = run('b_mail.js', { '설정 정리': [ctx], '판정 검사': checked }, [])[0];
+const RELAY = { '상수': [{ mail_relay_url: 'https://script.google.com/macros/s/X/exec' }] };
+const mailOut = run('b_mail.js', { ...RELAY, '설정 정리': [ctx], '판정 검사': checked }, [])[0];
 assert.equal(mailOut.to, 'a@x.com, b@x.com');
-assert.equal(mailOut.from, '얼리버드 Early Bud <bot@gmail.com>');
+assert.equal(mailOut.relay_url, 'https://script.google.com/macros/s/X/exec'); assert.equal(mailOut.name, '얼리버드 Early Bud');
+assert.throws(() => run('b_mail.js', { '상수': [{ mail_relay_url: '여기에_메일_중계_주소' }], '설정 정리': [ctx] }, []), /mail_relay_url/);
 assert.equal(mailOut.subject, '[얼리버드] 이번 주 마스크팩 뜨는 브랜드 2 (2026-12-07)');
 const REPORT_URL = 'https://n8n.example.com/webhook/earlybud/report?run_date=2026-12-07';
 assert(mailOut.text.includes(REPORT_URL));
@@ -237,17 +239,17 @@ assert(mailOut.html.includes(`href="${REPORT_URL}"`));
 assert(!mailOut.html.includes('/card?'), '메일에는 리포트 링크 하나만');
 assert(mailOut.text.includes('⚠️ 광고 비중 높음') && mailOut.html.includes('⚠️ 광고 비중 높음'));
 assert(!/<script/i.test(mailOut.html));
-const mail0 = run('b_mail.js', { '설정 정리': [ctx] }, [])[0];
+const mail0 = run('b_mail.js', { ...RELAY, '설정 정리': [ctx] }, [])[0];
 assert(mail0.text.includes('없어요') && mail0.html.includes('없어요'));
 const noTo = JSON.parse(JSON.stringify(ctx)); noTo.settings.mail_to = '';
-assert.throws(() => run('b_mail.js', { '설정 정리': [noTo] }, []), /mail_to/);
+assert.throws(() => run('b_mail.js', { ...RELAY, '설정 정리': [noTo] }, []), /mail_to/);
 const evil = checked.map(r => ({ ...r, one_line: '<img src=x onerror=alert(1)>' }));
-assert(!run('b_mail.js', { '설정 정리': [ctx], '판정 검사': evil }, [])[0].html.includes('<img'));
+assert(!run('b_mail.js', { ...RELAY, '설정 정리': [ctx], '판정 검사': evil }, [])[0].html.includes('<img'));
 ok('받는 사람·제목·리포트 링크·리스크, 후보 0개, 주소 없으면 멈춤, HTML 이스케이프');
 const checkedFlash = run('b_check.js', { '설정 정리': [ctx], '근거 고르기': evFlash }, llm2);
 assert.equal(checkedFlash[0].verdict, '주목', '반짝 의심은 판정을 바꾸지 않음');
 assert(checkedFlash[0].risks.includes('반짝 의심'));
-const mailFlash = run('b_mail.js', { '설정 정리': [ctx], '판정 검사': checkedFlash }, [])[0];
+const mailFlash = run('b_mail.js', { ...RELAY, '설정 정리': [ctx], '판정 검사': checkedFlash }, [])[0];
 assert(/⚠️ [^\n]*반짝 의심/.test(mailFlash.text));
 ok('반짝 의심: verdicts risks와 메일 ⚠️에 표시, 판정은 그대로');
 console.log(mailOut.text.split('\n').map(l => '      | ' + l).join('\n'));
@@ -404,9 +406,10 @@ assert.equal(btScores.find(r => r.capture_week === '2025-03-24').flash_suspect, 
 ok('검색 폭등 후 꺾이는 반짝형은 반짝 의심으로 표시되고 포착으로 세지 않음');
 
 // 9. 오류 알림
-const er = run('e_error.js', { '상수': [{ mail_to: 'a@x.com', mail_from: 'bot@gmail.com' }] }, [{ workflow: { name: 'WF-B' }, execution: { lastNodeExecuted: '판정 쓰기', error: { message: 'boom' }, url: 'https://x/1' } }])[0];
+const er = run('e_error.js', { '상수': [{ mail_to: 'a@x.com', mail_relay_url: 'https://script.google.com/macros/s/X/exec' }] }, [{ workflow: { name: 'WF-B' }, execution: { lastNodeExecuted: '판정 쓰기', error: { message: 'boom' }, url: 'https://x/1' } }])[0];
 assert.equal(er.subject, '[얼리버드 오류] WF-B');
 assert(er.text.startsWith('판정 쓰기 · boom') && er.text.includes('https://x/1'));
-assert.throws(() => run('e_error.js', { '상수': [{ mail_to: '여기에_받는_주소(쉼표로)', mail_from: 'b@gmail.com' }] }, [{}]));
+assert.throws(() => run('e_error.js', { '상수': [{ mail_to: '여기에_받는_주소(쉼표로)', mail_relay_url: 'https://x' }] }, [{}]));
+assert.throws(() => run('e_error.js', { '상수': [{ mail_to: 'a@x.com', mail_relay_url: '여기에_메일_중계_주소' }] }, [{}]));
 ok('오류 알림 형식');
 console.log('\n모든 테스트 통과');

@@ -401,7 +401,7 @@ Top5 브랜드마다 LLM이 아래 형식으로 답합니다. 이 형식이 곧 
 - **카드:** WF-C의 GET 웹훅(`/webhook/earlybud/card?brand=&run_date=`)이 시트를 읽어 HTML로 응답합니다. 별도 앱은 만들지 않습니다. 카드 화면에 필요한 데이터는 페이지 안 `window.CARD` 하나에 담기고, 형식은 [`n8n/README.md`](n8n/README.md)의 "카드 데이터"에 있습니다.
 - **버튼:** 관심 / 보류 / 제외 + 이름 + 메모를 POST 웹훅(`/webhook/earlybud/approve`)으로 보내고, approvals 탭에 기록한 뒤 "기록했습니다" 화면을 보여 줍니다.
 - **주소 설정:** settings 탭 `webhook_base_url`에 `https://<n8n 주소>/webhook/earlybud`를 넣습니다. 메일의 리포트 링크, 리포트의 카드 링크, 카드의 버튼 주소가 이 값으로 만들어집니다.
-- **메일:** Send Email 노드(SMTP, Gmail 앱 비밀번호)로 settings 탭 `mail_to`(쉼표로 구분한 주소)에 보냅니다. 보내는 주소는 settings `mail_from`(앱 비밀번호를 만든 Gmail)입니다. 본문은 HTML과 텍스트를 같이 보냅니다. 버튼은 카드 화면에만 둡니다. 처음에는 Slack이었지만 팀원마다 Slack 워크스페이스가 달라 채널 하나로 모으기 어려워 메일로 바꿨습니다.
+- **메일:** n8n은 메일 중계(Google Apps Script 웹 앱, `n8n/dev/mail_relay.gs`)에 HTTPS로 부탁하고, 웹 앱이 배포한 사람(승재)의 Gmail로 settings 탭 `mail_to`(쉼표로 구분한 주소)에 보냅니다. n8n 서버(Railway Hobby)는 메일 발송 포트(SMTP)가 막혀 있어서입니다(12/7 첫 정기 실행에서 메일이 실패해 확인). 중계 주소는 WF-B·WF-E 상수 노드 `mail_relay_url`, 비밀값은 n8n credential `mail_relay`와 웹 앱 스크립트 속성 `RELAY_SECRET`에만 둡니다. 웹 앱은 스크립트 속성 `ALLOWED_TO`의 주소로만 보냅니다. 본문은 HTML과 텍스트를 같이 보냅니다. 처음에는 Slack이었지만 팀원마다 Slack 워크스페이스가 달라 채널 하나로 모으기 어려워 메일로 바꿨습니다.
 
 ### 실패 처리
 
@@ -411,7 +411,7 @@ Top5 브랜드마다 LLM이 아래 형식으로 답합니다. 이 형식이 곧 
 
 ### 키(credential) 이름
 
-`youtube_api`, `naver_openapi`(NAVER API HUB 키 하나로 검색과 검색어 트렌드를 같이 사용. 개발자센터 신규 발급은 2026-07-31 종료), `llm`, `gmail`(메일을 보낼 Gmail 계정의 앱 비밀번호, SMTP `smtp.gmail.com:465`. OAuth는 테스트 모드에서 7일마다 끊길 수 있고, Resend는 내 도메인이 있어야 남에게 보낼 수 있어서 앱 비밀번호로 정함), `google_sheets`. `slack_bot`은 더 쓰지 않습니다. 키는 n8n credential에만 저장하고 시트나 코드, 이 저장소에 적지 않습니다.
+`youtube_api`, `naver_openapi`(NAVER API HUB 키 하나로 검색과 검색어 트렌드를 같이 사용. 개발자센터 신규 발급은 2026-07-31 종료), `llm`, `mail_relay`(메일 중계 비밀값, Query Auth 이름 `secret`), `google_sheets`. `slack_bot`은 더 쓰지 않습니다. 키는 n8n credential에만 저장하고 시트나 코드, 이 저장소에 적지 않습니다.
 
 ## 10. 역할과 마감, 조정할 값
 
@@ -436,8 +436,8 @@ Top5 브랜드마다 LLM이 아래 형식으로 답합니다. 이 형식이 곧 
 
 | 할 일 | 담당 | 마감 |
 | --- | --- | --- |
-| 메일 보낼 Gmail의 앱 비밀번호를 n8n credential `gmail`로 연결 (`n8n/dev/setup_keys.py`) | 승재 (n8n 전체 구조를 맡고 있어서) | 12/7 주 |
-| settings 탭 `mail_to`·`mail_from`과 WF-E 상수 노드에 주소 입력 | 승재 | 12/7 주 |
+| 메일 중계 웹 앱 배포(`n8n/dev/mail_relay.gs`)와 n8n credential `mail_relay` 연결 (`n8n/dev/setup_keys.py`) | 승재 (n8n 전체 구조를 맡고 있어서) | 12/7 |
+| settings 탭 `mail_to`, WF-B·WF-E 상수 노드 `mail_relay_url`, WF-E 상수 `mail_to` 입력 | 승재 | 12/7 |
 | 리포트·카드 화면 디자인 (임시 화면을 `window.REPORT`·`window.CARD`로 다시 그림) | 지민 | 12/7 주 |
 | n8n: 메일 발송(WF-B·WF-E) ✓, 리포트 웹훅·임시 화면 ✓, 상품 링크 ✓, 지난 3주 미리 실행 | 승재 | 12/7 주 |
 
@@ -497,3 +497,4 @@ Top5 브랜드마다 LLM이 아래 형식으로 답합니다. 이 형식이 곧 
 | 2026-12-06 | 여은 | 올영 모니터링(은지님 제안)용 **올리브영 페이셜팩 주간 랭킹 TOP 100** 수집 추가: 출처 뷰틱스랩 공개 랭킹, 아카이브 2026-03-09 주부터(월간 2025-12부터), 매주 지난주·그 전 주 2페이지. 칸·사용법은 `collect/README.md` "올영 랭킹". 이용약관상 개인·비상업 용도라 과제에만 쓰고 출처 표기. 2026-03-09~11-23 38주 × 100위 받음 |
 | 2026-12-06 | 여은 | 3장·9장: ① 카페 글에서 거래 카페(중고나라 등 ID 4개, 이름에 '중고'·'거래') 제외 + 카페 한 곳은 검색어별 최신 5개까지(은지님 정리 "제외 목록 + 카페당 5개"). 블로그는 검색어당 최신 300개라 4주 중 최근 1~5일 표본임을 명시. 12/7 설정 실측: 카페 글 1,200 → 734개, 모우랩 언급 76 → 20개(카페 4곳 그대로), 리터니티 8 → 1개(중고나라 3개 제외, 더홈 공식 카페 4개가 상한에 걸림). 상한을 10·20으로 하면 734 → 813·903개 |
 | 2026-12-07 | 승재 | 3장·9장·10장 가중치 A 반영: 후보 30자리 중 20자리는 언급 증가율(지난 실행 4번 평균 대비), 10자리는 언급 수. 카페는 글 수 대신 서로 다른 카페 수로 셈(12/5 은지·여은 제안). candidates 칼럼 cafe_count·slot_count·growth·slot_reason 추가. settings에 slot_growth_count·slot_min_count·slot_history_runs, 여은 요청 cafe_cap·cafe_exclude 허용 |
+| 2026-12-07 | 승재 | 9장 메일을 SMTP에서 Apps Script 메일 중계(HTTPS)로: 12/7 첫 정기 실행에서 WF-B 메일과 WF-E 오류 메일이 모두 실패. 원인은 Railway Hobby의 SMTP 포트 차단(Pro부터 열림). `mail_from`·`gmail` credential 제거, `mail_relay` credential과 상수 `mail_relay_url` 추가. 웹 앱은 받는 사람 허용 목록(ALLOWED_TO)으로만 보냄 |

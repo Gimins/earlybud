@@ -10,8 +10,6 @@
 """
 import json
 import os
-import smtplib
-import ssl
 import sys
 import urllib.error
 import urllib.parse
@@ -106,19 +104,18 @@ def check_naver(env):
     return True, "OK (블로그 검색 · 검색어 트렌드)"
 
 
-def check_gmail(env):
-    u, p = env.get("GMAIL_USER"), env.get("GMAIL_APP_PASSWORD", "").replace(" ", "")
-    if not u or not p:
+def check_mail_relay(env):
+    """메일 중계(Apps Script 웹 앱, n8n/dev/mail_relay.gs)에 ping만 보낸다. 메일은 안 보냄.
+    Railway Hobby는 SMTP 포트가 막혀 있어서 n8n은 이 웹 앱에 HTTPS로 메일을 부탁한다."""
+    u, s = env.get("MAIL_RELAY_URL"), env.get("MAIL_RELAY_SECRET")
+    if not u or not s:
         return None, "비어 있음"
-    # 로그인만 해 보고 메일은 보내지 않는다
-    try:
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context(), timeout=30) as s:
-            s.login(u, p)
-        return True, f"OK ({u} 로그인)"
-    except smtplib.SMTPAuthenticationError:
-        return False, "로그인 실패: 앱 비밀번호(16자리)가 맞는지, 2단계 인증이 켜져 있는지 확인"
-    except (OSError, smtplib.SMTPException) as e:
-        return False, f"연결 실패: {e}"
+    st, b = http("POST", u + ("&" if "?" in u else "?") + urllib.parse.urlencode({"secret": s}), body={"ping": True})
+    if st == 200 and isinstance(b, dict) and b.get("ok") and b.get("pong"):
+        return True, f"OK (오늘 남은 발송 {b.get('remaining')}명)"
+    if isinstance(b, dict) and b.get("error") == "unauthorized":
+        return False, "비밀값이 다름: 스크립트 속성 RELAY_SECRET과 .env MAIL_RELAY_SECRET을 같게"
+    return False, f"HTTP {st}: {short(b)} (웹 앱 배포·액세스 권한 '모든 사용자' 확인)"
 
 
 def check_openai(env):
@@ -137,9 +134,8 @@ SLOTS = {
                       lambda e: {"json": json.dumps({"headers": {
                           "X-NCP-APIGW-API-KEY-ID": e["NAVER_CLIENT_ID"],
                           "X-NCP-APIGW-API-KEY": e["NAVER_CLIENT_SECRET"]}})}),
-    "gmail": ("smtp", check_gmail,
-              lambda e: {"user": e["GMAIL_USER"], "password": e["GMAIL_APP_PASSWORD"].replace(" ", ""),
-                         "host": "smtp.gmail.com", "port": 465, "secure": True}),
+    "mail_relay": ("httpQueryAuth", check_mail_relay,
+                   lambda e: {"name": "secret", "value": e["MAIL_RELAY_SECRET"]}),
     "llm": ("openAiApi", check_openai,
             lambda e: {"apiKey": e["OPENAI_API_KEY"]}),
 }

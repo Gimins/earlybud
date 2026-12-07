@@ -18,18 +18,18 @@ SPEC 9장 구성 그대로 만든 n8n 워크플로입니다. 각자 만든 코�
 
 ## 가져와서 켜는 순서
 
-1. 키 5개가 n8n credential에 SPEC 9장 이름 그대로 있는지 확인합니다: `google_sheets`, `llm`, `gmail`, `youtube_api`, `naver_openapi`. 키 만들기는 여은님, `gmail`(Gmail 앱 비밀번호, SMTP)은 승재 담당입니다(SPEC 10장). 이 폴더의 JSON에는 키 값이 들어 있지 않습니다. `google_sheets`를 뺀 4개는 Import 뒤 `python3 n8n/dev/setup_keys.py`로 한 번에 만들고 노드에 연결할 수 있습니다 ([`dev/README.md`](dev/README.md) "키 연결").
+1. 키 5개가 n8n credential에 SPEC 9장 이름 그대로 있는지 확인합니다: `google_sheets`, `llm`, `mail_relay`, `youtube_api`, `naver_openapi`. 키 만들기는 여은님, `mail_relay`(메일 중계 비밀값)는 승재 담당입니다(SPEC 10장). 이 폴더의 JSON에는 키 값이 들어 있지 않습니다. `google_sheets`를 뺀 4개는 Import 뒤 `python3 n8n/dev/setup_keys.py`로 한 번에 만들고 노드에 연결할 수 있습니다 ([`dev/README.md`](dev/README.md) "키 연결").
 2. **SUB-3 → SUB-4 → WF-E → WF-A → WF-B → WF-C → WF-D** 순서로 Import from File.
    - **SUB-3과 WF-A는 `collect/n8n/`에서** 가져옵니다. 이 폴더(`n8n/`)의 두 파일은 수집 자리가 비어 있는 뼈대입니다. 나머지 5개는 이 폴더에서 가져옵니다.
    - 다시 Import할 때는 기존 워크플로를 지우거나 이름을 바꾼 뒤 가져오고, 하위 워크플로 선택(3번)을 다시 확인합니다.
    - 수집 노드에는 키 `youtube_api`(Query Auth), `naver_openapi`(Custom Auth, NAVER API HUB 헤더)를 고릅니다. 형식은 [`collect/README.md`](../collect/README.md) "n8n에 넣기".
 3. 각 워크플로에서
-   - **상수** 노드에 시트 ID (시트 주소 `/d/` 와 `/edit` 사이 문자열). WF-E는 `mail_to`(받는 사람, 쉼표로)·`mail_from`(보내는 Gmail). 시트가 고장 나도 오류 메일이 가야 해서 WF-E만 주소를 상수 노드에 둡니다.
+   - **상수** 노드에 시트 ID (시트 주소 `/d/` 와 `/edit` 사이 문자열). WF-B·WF-E는 `mail_relay_url`(메일 중계 웹 앱 주소), WF-E는 `mail_to`(받는 사람, 쉼표로)도. 시트가 고장 나도 오류 메일이 가야 해서 WF-E는 받는 사람도 상수 노드에 둡니다.
    - 키가 빨갛게 보이는 노드는 키를 다시 선택.
    - **③ 재수집**, **④ 점수** 노드에서 부를 하위 워크플로를 목록에서 선택.
    - 워크플로 Settings → Error workflow를 `WF-E 오류 알림`으로.
 4. WF-C를 Publish(n8n 2.x, 1.x는 Active)하고, settings 탭 `webhook_base_url`에 `https://<n8n 주소>/webhook/earlybud`를 넣습니다.
-5. settings 탭에 `mail_to`, `mail_from`을 넣습니다. 이 저장소는 공개라 주소는 시트와 n8n에만 적습니다.
+5. settings 탭에 `mail_to`를 넣습니다. 이 저장소는 공개라 주소는 시트와 n8n에만 적습니다. 메일은 Apps Script 메일 중계(`dev/mail_relay.gs`)로 나갑니다. Railway Hobby는 SMTP 포트가 막혀 있어서입니다. 배포 방법은 [`dev/README.md`](dev/README.md) "메일 중계".
 
 ## 각자 만든 코드를 붙이는 방법
 
@@ -99,7 +99,6 @@ node n8n/dev/test.js && node collect/test_collect.js
 | flash_peak_ratio | 반짝 의심 ② 정점 지남: 지난주 검색 < 16주 최고치 × 이 값 (0.5, `0`이면 끔) |
 | force_watch_on_thin_evidence | "근거 부족"이면 판정을 "지켜볼 것"으로 고정 (true) |
 | mail_to | 월요일 메일 받는 사람, 쉼표로 구분 (필수) |
-| mail_from | 보내는 Gmail 주소. `gmail` credential의 계정과 같아야 함 (필수) |
 | webhook_base_url | `https://<n8n 주소>/webhook/earlybud` (필수, 끝에 / 없이). 카드는 `/card`, 승인은 `/approve`가 뒤에 붙음 |
 | past_pattern_line | 카드의 과거 패턴 한 줄 (백테스트 결과로 채움) |
 | backtest_brands | WF-D에서 돌릴 브랜드 (비우면 4개 전부) |
@@ -194,7 +193,7 @@ MD 버튼은 `approve_url`로 `brand, run_date, decision(관심|보류|제외), 
 
 ## 테스트하는 법
 
-1. settings 탭에 `samples/settings.csv`를 붙여 넣고 `mail_to`, `mail_from`, `webhook_base_url`을 채웁니다.
+1. settings 탭에 `samples/settings.csv`를 붙여 넣고 `mail_to`, `webhook_base_url`을 채웁니다.
 2. settings 탭 `run_date`를 고정하고, WF-D를 `backtest_brands = 메노킨`으로 수동 실행 → SUB-3 수집(weekly 탭)과 N주 먼저 결과 확인. YouTube 할당량이 하루 10,000이라 백테스트는 하루에 브랜드 1~2개씩.
 3. WF-A를 수동 실행 → posts 탭(①), candidates 탭(②), weekly·links 탭(③) 확인.
 4. WF-B를 수동 실행 → scores·verdicts 탭, 메일, 리포트·카드 링크 확인. 반짝 의심이 붙은 브랜드는 ⚠️로 보입니다.
