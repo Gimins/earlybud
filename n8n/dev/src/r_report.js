@@ -107,15 +107,18 @@ const big = [...bigMap.values()].sort((a, b) => a.brand.localeCompare(b.brand, '
 const OY_NEW = 8;
 let oyRows = [];
 try { oyRows = $('oy_ranking 읽기').all().map(i => i.json); } catch (e) { oyRows = []; }
-const oyMap = new Map();
+const oyMap = new Map(), pmax = new Map();
 let oyLatest = '';
 for (const r of oyRows) {
   const w = toDate(r.week_start), k = keyOf(r.brand), rank = num(r.rank);
   if (!w || !k || rank == null || w > lastWeek) continue;
-  if (!oyMap.has(k)) oyMap.set(k, { name: String(r.brand).trim(), weeks: new Map() });
-  const m = oyMap.get(k).weeks; m.set(w, Math.min(m.get(w) ?? 999, rank));
+  if (!oyMap.has(k)) oyMap.set(k, { name: String(r.brand).trim(), weeks: new Map(), prod: new Map() });
+  const b = oyMap.get(k), pid = String(r.product_id || '').trim(), price = num(r.price);
+  if (!b.weeks.has(w) || rank < b.weeks.get(w)) { b.weeks.set(w, rank); b.prod.set(w, { pid, price }); }
+  if (pid && price != null) pmax.set(pid, Math.max(pmax.get(pid) ?? 0, price));
   if (w > oyLatest) oyLatest = w;
 }
+const onSale = x => !!(x && x.pid && x.price != null && pmax.get(x.pid) > 0 && x.price < 0.9 * pmax.get(x.pid));
 const oy_new = [];
 if (oyLatest) {
   const since = addDays(oyLatest, -7 * (OY_NEW - 1));
@@ -123,9 +126,10 @@ if (oyLatest) {
     if (bigMap.has(k)) continue;
     const ws = [...b.weeks.keys()].sort(), first = ws[0];
     if (first < since) continue;
-    const first_rank = b.weeks.get(first);
+    const first_rank = b.weeks.get(first), sale_entry = onSale(b.prod.get(first));
+    const full_price_stay = sale_entry ? ws.slice(1).some(w => { const x = b.prod.get(w); return x && x.price != null && !onSale(x); }) : null;
     oy_new.push({ brand: b.name, first_week: first, first_rank, best_rank: Math.min(...ws.map(w => b.weeks.get(w))),
-      latest_rank: b.weeks.get(oyLatest) ?? null, weeks_in: ws.length, top30: first_rank <= 30,
+      latest_rank: b.weeks.get(oyLatest) ?? null, weeks_in: ws.length, top30: first_rank <= 30, sale_entry, full_price_stay,
       naver_url: `https://search.naver.com/search.naver?where=nexearch&query=${encodeURIComponent(b.name)}` });
   }
   oy_new.sort((a, b) => b.first_week.localeCompare(a.first_week) || a.first_rank - b.first_rank);
@@ -172,10 +176,10 @@ ${big.length ? `<table style="width:100%;border-collapse:collapse">
 ${big.map(b => `<tr><td ${td}>⚠️ <a href="${esc(b.naver_url)}" target="_blank" rel="noopener" style="color:#2563eb">${esc(b.brand)}</a></td><td ${td}>${esc(b.reason)}</td><td ${td}>${b.G == null ? '-' : `언급 ${fx(b.G)}<br>검색 ${fx(b.S)}`}</td></tr>`).join('')}
 </table>` : '<p style="color:#888">이번 주에는 없어요.</p>'}
 <h2 style="margin:28px 0 4px">올영 신규 진입 (최근 ${OY_NEW}주)</h2>
-<p style="color:#555;margin-top:0">올영 페이셜팩 Top100에 처음 들어온 지 ${OY_NEW}주 안인 브랜드예요${oyLatest ? ` (${esc(oyLatest)} 주 랭킹 기준)` : ''}. 30위 안으로 바로 들어오면 '바로 상위권'으로 표시해요.</p>
+<p style="color:#555;margin-top:0">올영 페이셜팩 Top100에 처음 들어온 지 ${OY_NEW}주 안인 브랜드예요${oyLatest ? ` (${esc(oyLatest)} 주 랭킹 기준)` : ''}. 30위 안으로 바로 들어오면 '바로 상위권', 할인가로 처음 들어왔으면 '세일 주 진입'으로 표시해요. 세일 주 진입이면 그 뒤 정가인 주에도 Top100에 남았는지 같이 봐 주세요.</p>
 ${oy_new.length ? `<table style="width:100%;border-collapse:collapse">
 <tr><th ${th}>브랜드</th><th ${th}>처음 든 주</th><th ${th}>첫 순위</th><th ${th}>최고</th><th ${th}>지금</th></tr>
-${oy_new.map(o => `<tr><td ${td}><a href="${esc(o.naver_url)}" target="_blank" rel="noopener" style="color:#2563eb">${esc(o.brand)}</a>${o.top30 ? ' <span style="padding:1px 8px;border-radius:10px;background:#fff4e5;color:#b45309">바로 상위권</span>' : ''}</td><td ${td}>${esc(o.first_week)}</td><td ${td}>${o.first_rank}위</td><td ${td}>${o.best_rank}위</td><td ${td}>${o.latest_rank == null ? '빠짐' : `${o.latest_rank}위`}</td></tr>`).join('')}
+${oy_new.map(o => `<tr><td ${td}><a href="${esc(o.naver_url)}" target="_blank" rel="noopener" style="color:#2563eb">${esc(o.brand)}</a>${o.top30 ? ' <span style="padding:1px 8px;border-radius:10px;background:#fff4e5;color:#b45309">바로 상위권</span>' : ''}${o.sale_entry ? ` <span style="padding:1px 8px;border-radius:10px;background:#f1f3f4;color:#555">세일 주 진입</span> <small style="color:#888">${o.full_price_stay ? '정가에도 Top100 유지' : '정가 주 기록 없음'}</small>` : ''}</td><td ${td}>${esc(o.first_week)}</td><td ${td}>${o.first_rank}위</td><td ${td}>${o.best_rank}위</td><td ${td}>${o.latest_rank == null ? '빠짐' : `${o.latest_rank}위`}</td></tr>`).join('')}
 </table>` : `<p style="color:#888">${oyLatest ? '최근 8주에 새로 들어온 브랜드가 없어요.' : 'oy_ranking 탭이 비어 있어요.'}</p>`}
 ${REPORT.other_reports.length > 1 ? `<p style="margin-top:24px;color:#666">다른 주: ${REPORT.other_reports.map(o => o.run_date === run_date ? `<b>${esc(o.run_date)}</b>` : `<a href="${esc(o.url)}">${esc(o.run_date)}</a>`).join(' · ')}</p>` : ''}
 <script>window.REPORT = ${JSON.stringify(REPORT).replace(/</g, '\\u003c')};</script>`;
