@@ -366,6 +366,21 @@ assert.deepEqual(RB.big.map(b => b.brand), ['대형몰', '이니스프리'], '�
 assert(RB.big.find(b => b.brand === '대형몰').reason.includes('YouTube'));
 assert(rep({}).html.includes('이번 주에는 없어요'));
 ok('리포트 "이미 큰 브랜드(참고)": 그 주 scores의 이유 + YouTube 500개 초과, 없으면 안내 문구');
+// 올영 신규 진입 칸 (run_date 12/7 → 기준 11/30 주)
+const RO = JSON.parse(rep({}, {
+  'scores 읽기': [...repScores, { run_date: '2026-12-07', mode: 'live', brand: '이니스프리', big_reason: '올영 …' }],
+  'oy_ranking 읽기': [
+    { week_start: '2026-11-23', rank: 12, brand: '바로뜬팩' }, { week_start: '2026-11-30', rank: 8, brand: '바로뜬팩' },
+    { week_start: '2026-11-30', rank: 80, brand: '천천히팩' },
+    { week_start: '2026-08-03', rank: 40, brand: '옛날팩' }, { week_start: '2026-11-30', rank: 40, brand: '옛날팩' },
+    { week_start: '2026-11-30', rank: 15, brand: '이니스프리' },
+    { week_start: '2026-12-07', rank: 1, brand: '다음주팩' }],
+}).html.match(/window\.REPORT = (.*);<\/script>/)[1]);
+assert.deepEqual(RO.oy_new.map(o => o.brand), ['천천히팩', '바로뜬팩'], '8주 넘은 것·큰 브랜드·그 뒤 주는 빠짐');
+assert(RO.oy_new[1].top30 && RO.oy_new[1].best_rank === 8 && !RO.oy_new[0].top30);
+assert.equal(RO.oy_ref_week, '2026-11-30');
+assert(rep({}).html.includes('oy_ranking 탭이 비어'));
+ok('리포트 "올영 신규 진입 (최근 8주)": 첫 진입 8주 안, 바로 상위권 표시, 큰 브랜드 제외');
 fs.writeFileSync(path.join(require('os').tmpdir(), 'earlybud_report_preview.html'), R1.html);
 
 // 이미 큰 브랜드 판정 (b_big.js): 올영 8주 중 6주 + 첫 진입 8주 지남, YouTube over_cap
@@ -379,6 +394,8 @@ console.log('이미 큰 브랜드');
   for (let i = 0; i < 6; i++) oyRows.push({ week_start: wk(i), rank: 30, brand: '신상팩' });             // 처음 들어온 지 6주 → 모니터링 몫
   for (const i of [0, 2, 4, 9, 10, 11]) oyRows.push({ week_start: wk(i), rank: 50, brand: '들락날락' });  // 8주 중 3주 → 아님
   oyRows.push({ week_start: addDays(P.last_week_start, 7), rank: 1, brand: '미래브랜드' });              // 미래 주 → 안 씀
+  oyRows.push({ week_start: wk(1), rank: 72, brand: '조용신상' }, { week_start: wk(0), rank: 55, brand: '조용신상' }); // 2주 전 72위로 첫 진입
+  for (const i of [7, 8]) oyRows.push({ week_start: wk(i), rank: 20, brand: '9주전신상' });               // 첫 진입 8주 넘음 → 알림 끝
   const wkRows = [{ brand: '대형몰', week_start: P.last_week_start, source: 'youtube', metric: 'over_cap', value: 520 },
                   { brand: '메디큐브', week_start: P.last_week_start, source: 'youtube', metric: 'over_cap', value: 600 }];
   const bb = run('b_big.js', { '설정 정리': [ctx], 'oy_ranking 읽기': oyRows, 'weekly 읽기': wkRows }, [])[0];
@@ -387,6 +404,15 @@ console.log('이미 큰 브랜드');
   const mc = bb.big.find(b => b.brand === '메디큐브');
   assert(mc.reason.includes('8주 중 8주') && mc.reason.includes('YouTube')); assert.equal(mc.oy_best, 13);
   assert.equal(bb.oy_ref_week, P.last_week_start);
+  // 올영 신규 진입 (M1): 첫 진입 8주 안, 30위 안이면 바로 상위권, 큰 브랜드·미래 주 제외
+  assert.deepEqual(bb.oy_new.map(o => o.brand), ['조용신상', '신상팩']);
+  const jn = bb.oy_new[0], sp = bb.oy_new[1];
+  assert(!jn.top30 && jn.first_rank === 72 && jn.best_rank === 55 && jn.latest_rank === 55 && jn.weeks_in === 2);
+  assert(sp.top30 && sp.first_week === wk(5) && sp.weeks_in === 6);
+  ok('올영 신규 진입: 처음 들어온 지 8주 안만 알림, 30위 안 첫 진입은 바로 상위권, 8주 넘으면 끝');
+  // 메일에 한 줄, 리포트에 칸
+  const mailOy = run('b_mail.js', { '상수': [{ mail_relay_url: 'https://script.google.com/x' }], '설정 정리': [ctx], '이미 큰 브랜드': [bb] }, [])[0];
+  assert(mailOy.text.includes('올영 Top100 새로 들어온 브랜드') && mailOy.text.includes('신상팩 30위·바로 상위권'));
   const empty = run('b_big.js', { '설정 정리': [ctx], 'oy_ranking 읽기': [], 'weekly 읽기': [] }, [])[0];
   assert.deepEqual(empty.big, []); assert(empty.oy_note.includes('비어'));
   ok('올영 8주 중 6주 이상 + 처음 들어온 지 8주 지남만 큰 브랜드(막 들어온 신상·들락날락은 아님), YouTube 500개 초과 합침, 미래 주 안 씀');
