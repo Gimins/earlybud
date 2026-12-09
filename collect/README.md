@@ -20,14 +20,16 @@ settings `category_queries` 검색어마다 YouTube(최신순 4페이지 × 50) 
 
 **③ 브랜드별 재수집** (SUB-3, WF-A·WF-D가 같은 형식으로 부름)
 
-1. YouTube search.list: 검색어 변형을 **하나씩 따로**, 기간을 **16주씩** 나눠 검색 (최대 10페이지), 영상 ID로 중복 제거. 라이브는 하루 무료 한도 안에서 ③ 예산 7,000유닛(`_collect.js`의 `yt_live_budget_units`)까지 모든 브랜드의 첫 검색어 → 둘째 → … 순서로, 백테스트는 전부
+1. YouTube search.list: 검색어 변형을 **하나씩 따로**, 영상 ID로 중복 제거. 백테스트는 기간을 **16주씩** 나눠 전부(최대 10페이지).
+   라이브는 12/9 승인 방식(SPEC 9장): ① 첫 페이지만 모든 브랜드의 브랜드명 검색 → 둘째 검색어 → … 순서로 예산 안에서 ② `s3_more_pages.js`가 첫 페이지 날짜로 필요한 페이지 수를 추정해 남은 예산을 나눔(예산 `yt_live_budget_units` 7,000은 다음 페이지까지 셈). 다 못 받은 검색은 버림.
+   지난주에도 v2로 센 브랜드(weekly `count_method = v2`가 13주 다 있음)는 **최근 3주만** 검색하고 그 전 주는 기록을 씀(`yt_recent_weeks`). 16주 500개를 넘는 속도면 **큰 브랜드**(`over_cap` 행, `yt_big_per_16w`)
 2. videos.list: 설명란 전체·조회수·댓글 수 (검색 결과 설명은 잘려 있어서)
-3. 제목+설명란에 검색어 변형이 **단어로** 있는 영상만('포들'은 '포들러스'에 안 걸림, 조사는 붙어도 됨, '메노킨 버블팩'은 '#메노킨버블팩'에도 걸림), 업로드 날짜(한국)의 주 월요일로 셈. 영상 없는 주도 `0` 행. 샤르드는 `멜라필`·`마스크`가 같이 있어야 셈(SPEC 7장)
+3. 제목+설명란에 검색어 변형이 **단어로** 있고 **한글이 있는** 영상만(해외 광고·동명이인 제외, 12/9)('포들'은 '포들러스'에 안 걸림, 조사는 붙어도 됨, '메노킨 버블팩'은 '#메노킨버블팩'에도 걸림), 업로드 날짜(한국)의 주 월요일로 셈. 영상 없는 주도 `0` 행. 샤르드는 `멜라필`·`마스크`가 같이 있어야 셈(SPEC 7장)
 4. 데이터랩: 브랜드당 1번, 기간 전체. 응답에 없는 주는 `0`
 5. 라이브만: 근거 링크 = YouTube·블로그·카페 최신 10개씩
 6. weekly 탭(기준 `key`), links 탭(기준 `url`)에 덮어쓰기 → 브랜드마다 `{ brand, status, weekly_rows, link_rows, failed_sources, errors }` 반환
 
-실패 처리: 소스가 실패하면 그 소스 행은 안 씀 + `status: failed`. YouTube가 10페이지를 받고도 남았으면(500개 초과, 잘림) 실패로 봄 → `src/_collect.js`의 `yt_window_weeks`를 줄이고 `python3 collect/build.py`. 모든 브랜드 YouTube 실패(할당량 소진 등)는 멈춤 → WF-E 알림.
+실패 처리: 소스가 실패하면 그 소스 행은 안 씀 + `status: failed`. 라이브에서 브랜드명 검색을 예산 때문에 다 못 받으면 그 브랜드 YouTube 실패. 백테스트에서 YouTube가 10페이지를 받고도 남았으면(500개 초과, 잘림) 실패로 봄 → `src/_collect.js`의 `yt_window_weeks`를 줄이고 `python3 collect/build.py`. 모든 브랜드 YouTube 실패(할당량 소진 등)는 멈춤 → WF-E 알림.
 
 ### 올영 랭킹 (은지님 "올영 모니터링" 제안, 12/6 추가)
 뷰틱스랩(beauticslab.com)이 공개하는 **올리브영 페이셜팩 주간 TOP 100**을 받습니다 (`collect/src/oy_requests.js` → `oy_rows.js`).
@@ -36,7 +38,7 @@ settings `category_queries` 검색어마다 YouTube(최신순 4페이지 × 50) 
 - 칸 (`oy_ranking`, 덮어쓰기 기준 `key` = `week_start|rank`): `week_start` · `rank` · `rank_change`(▲ +, ▼ −, `-` 0) · `brand` · `product` · `product_id`(올리브영 상품번호) · `price` · `rating` · `reviews` · `reviews_added` · `url` · `collected_at`
 - `rank_change`는 사이트 표시 그대로라 "새로 진입"을 따로 표시하지 않음. 첫 진입은 지난 주 행들과 비교해서 판단
 - **출처·이용:** robots.txt는 `/marketing` 허용. 이용약관은 "개인적 용도, 허가 없는 상업적 복제·배포 금지" → 과제(비상업)에만 쓰고, 한 주에 2페이지만 받고(요청 사이 2.5초), 발표·리포트에 출처(뷰틱스랩, 원자료 올리브영)를 적음
-- n8n 연결(시트 `oy_ranking` 탭, HTTP Request 응답 형식 Text, 리포트 하단 칸)은 승재님 담당. 노드 코드는 위 두 파일 그대로
+- n8n 연결: WF-A의 '올영 랭킹 요청 → 올영 랭킹 페이지(Text) → 올영 랭킹 행 → oy_ranking 쓰기' (12/9, 노드 코드는 위 두 파일 그대로). WF-B '이미 큰 브랜드'가 이 탭으로 최근 8주 중 6주 이상 + 처음 들어온 지 8주 지난 브랜드를 Top에서 뺌(SPEC 4장). 과거 주는 `run_local.js oy --from`으로 받아 탭에 붙여 넣음
 
 ## n8n에 넣기
 

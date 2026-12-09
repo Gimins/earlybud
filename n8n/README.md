@@ -6,8 +6,8 @@ SPEC 9장 구성 그대로 만든 n8n 워크플로입니다. 각자 만든 코�
 
 | 파일 | 하는 일 | 실행 | 안에 들어갈 코드 |
 | --- | --- | --- | --- |
-| `WF-A_collect.json` | ① 수집 → ② 정제 → ③ 재수집 호출 | 월 07:00 | ① 여은(완성, **`collect/n8n/` 버전을 씀**) · ② 승재(완성) |
-| `WF-B_select_deliver.json` | ④ 점수 호출 → ⑤ 판정 → 메일 | 월 09:00 | ⑤ 승재(완성) |
+| `WF-A_collect.json` | ① 수집 → ② 정제 → ③ 재수집 호출, 올영 랭킹 → oy_ranking 탭 | 월 07:00 | ① 여은(완성, **`collect/n8n/` 버전을 씀**) · ② 승재(완성) |
+| `WF-B_select_deliver.json` | 이미 큰 브랜드 판정(올영·YouTube) → ④ 점수 호출 → ⑤ 판정 → 메일 | 월 09:00 | ⑤ 승재(완성) |
 | `WF-C_card.json` | 웹훅 `GET /webhook/earlybud/report`, `GET /webhook/earlybud/card`, `POST /webhook/earlybud/approve` | 호출될 때 | 화면 지민 |
 | `WF-D_backtest.json` | ③ + ④를 날짜만 바꿔 호출 → N주 먼저 | 수동 | – |
 | `SUB-3_recollect.json` | ③ 브랜드별 재수집 (하위 워크플로) | WF-A, WF-D가 부름 | **여은**(완성, **`collect/n8n/` 버전을 씀**) |
@@ -62,13 +62,16 @@ node n8n/dev/test.js && node collect/test_collect.js
 | --- | --- | --- |
 | settings | `key`, `value` (아래 표) | 사람 |
 | posts | source, query, url, title, description, published_at | ① 여은 |
-| candidates | key, run_date, brand, aliases, product, search_terms, post_count, sources, sample_urls, first_seen, is_new, short_name, selected, rank, note | ② 승재 |
-| weekly | brand, week_start, source, metric, value, query, collected_at, **key** (맨 뒤) | ③ 여은 |
+| candidates | key, run_date, brand, aliases, product, search_terms, post_count, cafe_count, slot_count, sources, sample_urls, first_seen, is_new, short_name, selected, rank, note | ② 승재 |
+| weekly | brand, week_start, source, metric, value, query, collected_at, **key** (맨 뒤), count_method | ③ 여은 |
 | links | link_id, brand, source, url, title, **description**, published_at, views, comments, has_utm | ③ 여은 |
-| scores | key, run_date, mode, brand, G, S, mentions_4w, yt_4w_avg, yt_12w_avg, dl_4w_avg, dl_12w_avg, pass_min, pass_g, pass_s, excluded, search_spike, search_vs_peak, flash_spike, flash_past_peak, flash_suspect, capture, capture_week, rank, is_top | ④ 은지 |
+| scores | key, run_date, mode, brand, G, S, mentions_4w, yt_4w_avg, yt_12w_avg, dl_4w_avg, dl_12w_avg, pass_min, pass_g, pass_s, excluded, search_spike, search_vs_peak, flash_spike, flash_past_peak, flash_suspect, capture, capture_week, rank, is_top, big_reason | ④ 은지 |
 | verdicts | key, run_date, rank, brand, verdict, one_line, reasons_json, risks, G, S, mentions_4w, evidence_count, status, dropped_reasons, verdict_forced, checked_at | ⑤ 승재 |
 | approvals | run_date, brand, decision, memo, who, decided_at | 카드 |
+| oy_ranking | key(= week_start\|rank), week_start, rank, rank_change, brand, product, product_id, price, rating, reviews, reviews_added, url, collected_at | WF-A 올영 랭킹 (여은 수집 코드) |
 
+- **weekly의 count_method·over_cap**: `count_method = v2`는 12/9 방식(검색어별, 한국어 영상만)으로 센 행이에요. 다음 주 ③은 이 행이 13주 다 있는 브랜드만 최근 3주만 다시 받아요. `metric = over_cap`은 '언급 매우 많음 = 큰 브랜드' 표시(지난주 행 하나)라 mentions 행이 없고 점수에서 빠져요.
+- **scores의 big_reason**: WF-B '이미 큰 브랜드'가 정한 이유(올영 Top100 최근 8주 중 n주 · 최고 n위 / YouTube 언급 매우 많음). 있으면 excluded = true.
 - **candidates**: SPEC에 칼럼이 정해져 있지 않아 새로 정했습니다. ③은 `selected = true`인 행의 `search_terms`(쉼표로 구분)를 검색어로 씁니다. `short_name = true`는 이름이 2글자 이하라 일반 단어와 겹칠 수 있다는 표시입니다.
 - **links의 description**: SPEC [4]에는 없지만 ⑤ 판정 입력에 "설명 앞부분"이 들어가서 추가를 제안합니다. 비어 있어도 동작합니다.
 - **verdicts의 reasons_json**: `[{"text": "...", "link_ids": ["L012"], "links": [{"link_id", "url", "title", "source", "date"}]}]`. URL은 LLM이 아니라 코드가 links 탭에서 붙입니다.
@@ -88,6 +91,7 @@ node n8n/dev/test.js && node collect/test_collect.js
 | brand_aliases | 표기 통일 사전. `MENOKIN=메노킨; BIODANCE=바이오던스` |
 | min_mentions_4w | 최근 4주 언급 최소 건수 (5) |
 | candidate_cap | ③으로 넘길 후보 상한 (30) |
+| cafe_cap · cafe_exclude | ① 카페 거르기(여은 수집 코드): 같은 카페 글 검색어당 상한(기본 5), 뺄 카페 아이디 목록(쉼표). 비우면 수집 코드 기본값 |
 | top_n | 추천 개수 (5) |
 | ad_flag_ratio · min_evidence · weak_search_s | 리스크 플래그 기준 (0.5 · 3 · 1.2) |
 | backtest_g | 백테스트 포착 기준 G (2) |
@@ -150,6 +154,7 @@ window.REPORT = {
           previous_decision: { decision: "보류", run_date: "2026-11-30", memo: "", who: "" },  // 없으면 null
           card_url: "https://.../card?brand=...&run_date=2026-12-07" }],
   tally: { 관심: 1, 보류: 1, 제외: 0, 미정: 3 },
+  big: [{ brand: "이니스프리", reason: "올영 페이셜팩 Top100 최근 8주 중 8주 (최고 20위)", G: 1.15, S: 1.23, naver_url: "..." }],  // 이미 큰 브랜드(참고)
   recent: [{ brand: "메노킨", first_in: "2026-11-16", times_in_top: 4, in_this_week: true,
              last_verdict: "주목", last_risks: [], trend: "up",          // up | down | flat | new
              series: [{ run_date: "2026-11-16", mentions_4w: 8, in_top: true }],
