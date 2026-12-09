@@ -12,7 +12,7 @@ if (!/^https:\/\//.test(relay_url)) throw new Error('WF-B 상수 노드에 mail_
 // 올영 신규 진입 (최근 8주, b_big.js oy_new): 메일엔 한 줄만, 자세한 건 리포트
 let oyNew = [];
 try { oyNew = $('이미 큰 브랜드').first().json.oy_new || []; } catch (e) { oyNew = []; }
-const oyLine = oyNew.length ? `올영 Top100 새로 들어온 브랜드 (최근 8주): ${oyNew.slice(0, 5).map(o => `${o.brand} ${o.first_rank}위${o.top30 ? '·바로 상위권' : ''}`).join(', ')}${oyNew.length > 5 ? ` 외 ${oyNew.length - 5}` : ''}` : '';
+const oyLine = oyNew.length ? `올영 Top100 새로 들어온 브랜드 (최근 8주): ${oyNew.slice(0, 5).map(o => `${o.brand} ${o.first_rank}위${o.top30 ? '·바로 상위권' : ''}${o.sale_entry ? '·세일 주 진입' : ''}`).join(', ')}${oyNew.length > 5 ? ` 외 ${oyNew.length - 5}` : ''}` : '';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const x = v => (v == null || v === '') ? '-' : `×${Number(v).toFixed(1)}`;
