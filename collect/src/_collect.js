@@ -9,6 +9,15 @@ const COLLECT = {
   // 순서로 예산이 닿을 때까지 검색한다. 후보 30개면 브랜드당 2~3개, 후보가 적으면 검색어 전부.
   // 백테스트는 검색어를 다 검색(브랜드별로 따로 돌림). 일치 판정은 언제나 검색어 전부로
   yt_live_budget_units: 7000,       // ③ YouTube 검색을 몇 주 단위로 나눠서 할지. 10페이지(500개)를 넘는 브랜드가 있으면 줄인다
+  // ③ YouTube 품질·한도 (12/9 승재 승인, 측정 근거는 SPEC 변경 이력)
+  //  - 예산(yt_live_budget_units)은 이제 첫 페이지 + 다음 페이지를 모두 센다 (Y5). 브랜드명 검색이 먼저
+  //  - 지난주에도 v2 방식으로 센 브랜드는 최근 yt_recent_weeks주만 다시 받고 그 전 주는 시트 기록을 쓴다 (Y7)
+  //  - 16주에 yt_big_per_16w개(검색 1번 최대 500개)를 넘는 속도면 '언급 매우 많음 = 큰 브랜드'로 표시하고 더 받지 않는다 (Y4)
+  //  - 제목·설명에 한글이 있는 영상만 센다 (Y2, SPEC 1장 지역: 한국)
+  yt_recent_weeks: 3,
+  yt_big_per_16w: 500,
+  yt_max_pages: 10,
+  yt_count_method: 'v2',     // weekly 행의 count_method. 이 값인 행만 다음 주에 다시 씀 (옛 방식으로 센 주와 섞지 않게)
   links_per_source: 10,      // ③ 근거 링크: 소스(youtube / naver_blog / naver_cafe)마다 최신 몇 개
   desc_chars: 300,           // links·posts의 description 앞부분 길이
   // 브랜드명이 다른 뜻으로도 쓰여서, 같이 나와야 하는 단어 (SPEC 7장: 샤르드는 '멜라필'이나 '마스크'가 같이 있는 영상만)
@@ -103,5 +112,7 @@ const ytUrl = id => `https://www.youtube.com/watch?v=${id}`;
 // 실행되지 않은 노드(IF로 건너뛴 쪽)를 읽으면 n8n이 오류를 내므로 빈 목록으로
 const safeAll = name => { try { return $(name).all(); } catch (e) { return []; } };
 // 브랜드 검색어 변형: 브랜드명 + search_terms, 중복·빈 값 제거
+// 한국어 콘텐츠: 제목·설명에 한글이 한 글자라도 있으면 (Y2)
+const hasKorean = s => /[\uac00-\ud7a3]/.test(String(s ?? ''));
 const brandTerms = b => [...new Set([b.brand, ...(b.search_terms || [])].map(s => String(s ?? '').trim()).filter(Boolean))];
 // ── 수집 공통 도구 끝 ──

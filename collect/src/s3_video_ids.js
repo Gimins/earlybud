@@ -1,6 +1,7 @@
-// ③ 브랜드별 재수집 2/7 — 검색 결과의 영상 ID를 50개씩 묶어 videos.list 요청으로 (설명란 전체·조회수·댓글 수)
-// 검색 결과 설명은 앞부분만 잘려 있어서 브랜드명·utm을 놓친다 (SPEC 3장 4)
-const ids = [...new Set($input.all().filter(i => !isErr(i.json))
+// ③ 브랜드별 재수집 3/8 — 검색 결과(첫 페이지 + 다음 페이지)의 영상 ID를 50개씩 묶어 videos.list 요청으로 (설명란 전체·조회수·댓글 수)
+// 검색 결과 설명은 앞부분만 잘려 있어서 브랜드명·utm·한글 여부를 놓친다 (SPEC 3장 4)
+const pages = [...$('③ YouTube 1쪽').all(), ...safeAll('③ YouTube 다음 쪽')];
+const ids = [...new Set(pages.filter(i => !isErr(i.json))
   .flatMap(i => (i.json.items || []).map(v => v.id && v.id.videoId).filter(Boolean)))];
 const out = [];
 for (let i = 0; i < ids.length; i += 50) out.push({ json: { ids: ids.slice(i, i + 50).join(',') } });

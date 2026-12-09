@@ -154,6 +154,26 @@ def sheets_write(w, name, tab, doc_expr, pos, match=None):
     return w.add(name, 'n8n-nodes-base.googleSheets', 4.7, params, pos, credentials=CRED['sheets'], **RETRY)
 
 
+def sheets_read(w, name, tab, doc_expr, pos):
+    return w.add(name, 'n8n-nodes-base.googleSheets', 4.7, {
+        'authentication': 'oAuth2', 'operation': 'read',
+        'documentId': doc(doc_expr), 'sheetName': sheet(tab), 'options': {}},
+        pos, credentials=CRED['sheets'], alwaysOutputData=True, executeOnce=True, **RETRY)
+
+
+def http_more(w, name, url, query, pos):
+    """③ 다음 페이지: 계획 item의 pageToken부터 시작해 그 item의 pages만큼 받는다 (Y5 한도 관리)"""
+    return w.add(name, 'n8n-nodes-base.httpRequest', 4.2, {
+        'method': 'GET', 'url': url,
+        'authentication': 'genericCredentialType', 'genericAuthType': 'httpQueryAuth',
+        'sendQuery': True, 'queryParameters': query, 'options': {'pagination': {'pagination': {
+            'parameters': {'parameters': [{'name': 'pageToken', 'value': '={{ $response.body.nextPageToken }}'}]},
+            'paginationCompleteWhen': 'other',
+            'completeExpression': '={{ !$response.body.nextPageToken || $pageCount + 1 >= $json.pages }}',
+            'limitPagesFetched': True, 'maxRequests': 9, 'requestInterval': 200}}}},
+        pos, credentials=CRED['youtube'], onError='continueRegularOutput', **RETRY)
+
+
 def sheets_clear(w, name, tab, doc_expr, pos):
     return w.add(name, 'n8n-nodes-base.googleSheets', 4.7, {
         'authentication': 'oAuth2', 'operation': 'clear', 'documentId': doc(doc_expr), 'sheetName': sheet(tab),
@@ -217,29 +237,36 @@ assert before == ['받기'], before
 w.d['nodes'] = [n for n in w.nodes if n['name'] != '안내']  # 자리 안내 메모는 새 메모로 바꿈
 SUB = "$('받기').first().json.sheet_id"
 X = 240
+YT_Q = dict(part='snippet', q='={{ $json.q }}', type='video', order='date',
+            publishedAfter='={{ $json.publishedAfter }}', publishedBefore='={{ $json.publishedBefore }}',
+            regionCode='KR', relevanceLanguage='ko', maxResults=50)
+sheets_read(w, 'weekly 읽기 (지난 수집)', 'weekly', SUB, (X - 220, 200))
 code(w, '③ 준비', 's3_prepare.js', (X, 0), executeOnce=True)
-http_get(w, '③ YouTube 검색', YT_SEARCH, qs(
-    part='snippet', q='={{ $json.q }}', type='video', order='date',
-    publishedAfter='={{ $json.publishedAfter }}', publishedBefore='={{ $json.publishedBefore }}',
-    regionCode='KR', relevanceLanguage='ko', maxResults=50), 'youtube', (X + 220, 0), pages=10)
-code(w, '③ 영상 ID 묶기', 's3_video_ids.js', (X + 440, 0))
+http_get(w, '③ YouTube 1쪽', YT_SEARCH, qs(**YT_Q), 'youtube', (X + 220, 0))
+code(w, '③ 다음 쪽 계획', 's3_more_pages.js', (X + 440, 0), executeOnce=True)
+if_not_empty(w, '다음 쪽 받나', '={{ $json.fetch ? "y" : "" }}', (X + 660, 0))
+http_more(w, '③ YouTube 다음 쪽', YT_SEARCH, qs(**YT_Q, pageToken='={{ $json.pageToken }}'), (X + 880, -160))
+code(w, '③ 영상 ID 묶기', 's3_video_ids.js', (X + 1100, 0), executeOnce=True)
 http_get(w, '③ 영상 정보', YT_VIDEOS, qs(part='snippet,statistics', id='={{ $json.ids }}', maxResults=50),
-         'youtube', (X + 660, 0))
-code(w, '③ 데이터랩 요청', 's3_datalab_requests.js', (X + 880, 0), executeOnce=True)
-http_datalab(w, '③ 데이터랩', (X + 1100, 0))
-code(w, '③ 근거 요청', 's3_naver_requests.js', (X + 1320, 0), executeOnce=True)
-if_not_empty(w, '근거 받나', '={{ $json.q }}', (X + 1540, 0))
+         'youtube', (X + 1320, 0))
+code(w, '③ 데이터랩 요청', 's3_datalab_requests.js', (X + 1540, 0), executeOnce=True)
+http_datalab(w, '③ 데이터랩', (X + 1760, 0))
+code(w, '③ 근거 요청', 's3_naver_requests.js', (X + 1980, 0), executeOnce=True)
+if_not_empty(w, '근거 받나', '={{ $json.q }}', (X + 2200, 0))
 http_get(w, '③ 네이버 근거', NAVER_SEARCH, qs(query='={{ $json.q }}', display=10, sort='date', format='json'),
-         'naver', (X + 1760, -140), batch=5)
-code(w, '③ 브랜드 행 만들기', 's3_brand_rows.js', (X + 1980, 0), executeOnce=True)
-code(w, '③ weekly 펼치기', 's3_weekly_rows.js', (X + 2200, 0))
-if_not_empty(w, 'weekly 있나', '={{ $json.key }}', (X + 2420, 0))
-sheets_write(w, 'weekly 쓰기', 'weekly', SUB, (X + 2640, -140), match='key')
-code(w, '③ links 펼치기', 's3_link_rows.js', (X + 2860, 0), executeOnce=True)
-if_not_empty(w, 'links 있나', '={{ $json.url }}', (X + 3080, 0))
-sheets_write(w, 'links 쓰기', 'links', SUB, (X + 3300, -140), match='url')
-code(w, '③ 결과', 's3_result.js', (X + 3520, 0), executeOnce=True)
-w.chain('받기', '③ 준비', '③ YouTube 검색', '③ 영상 ID 묶기', '③ 영상 정보', '③ 데이터랩 요청', '③ 데이터랩',
+         'naver', (X + 2420, -140), batch=5)
+code(w, '③ 브랜드 행 만들기', 's3_brand_rows.js', (X + 2640, 0), executeOnce=True)
+code(w, '③ weekly 펼치기', 's3_weekly_rows.js', (X + 2860, 0))
+if_not_empty(w, 'weekly 있나', '={{ $json.key }}', (X + 3080, 0))
+sheets_write(w, 'weekly 쓰기', 'weekly', SUB, (X + 3300, -140), match='key')
+code(w, '③ links 펼치기', 's3_link_rows.js', (X + 3520, 0), executeOnce=True)
+if_not_empty(w, 'links 있나', '={{ $json.url }}', (X + 3740, 0))
+sheets_write(w, 'links 쓰기', 'links', SUB, (X + 3960, -140), match='url')
+code(w, '③ 결과', 's3_result.js', (X + 4180, 0), executeOnce=True)
+w.chain('받기', 'weekly 읽기 (지난 수집)', '③ 준비', '③ YouTube 1쪽', '③ 다음 쪽 계획', '다음 쪽 받나')
+w.link('다음 쪽 받나', '③ YouTube 다음 쪽', out=0)
+w.link('다음 쪽 받나', '③ 영상 ID 묶기', out=1)
+w.chain('③ YouTube 다음 쪽', '③ 영상 ID 묶기', '③ 영상 정보', '③ 데이터랩 요청', '③ 데이터랩',
         '③ 근거 요청', '근거 받나')
 w.link('근거 받나', '③ 네이버 근거', out=0)
 w.link('근거 받나', '③ 브랜드 행 만들기', out=1)
@@ -252,7 +279,10 @@ w.link('links 있나', '③ 결과', out=1)
 w.chain('links 쓰기', '③ 결과')
 note(w, '안내', """## SUB-3 재수집 (여은)
 WF-A(라이브)와 WF-D(백테스트)가 **같은 형식**으로 부름 (n8n/README.md "③ 재수집").
-1. 브랜드 × 기간(16주씩) YouTube 검색 → videos.list로 설명란 전체 → 제목+설명에 검색어 변형이 있는 영상만 주별로 셈
+1. 브랜드 × 검색어마다 YouTube 첫 페이지 → 다음 쪽 계획(예산 안에서 브랜드명 검색 먼저) → videos.list로 설명란 전체
+   → 제목+설명에 검색어 변형이 있고 **한글이 있는** 영상만 주별로 셈 (12/9 승인 Y2·Y5)
+   라이브: 지난주에도 v2로 센 브랜드는 **최근 3주만** 검색, 그 전 주는 weekly 탭 기록 (Y7).
+   16주 500개를 넘는 속도면 '큰 브랜드' → mentions 대신 over_cap 행 하나 (Y4)
 2. 데이터랩: 브랜드당 1번, 기간 전체
 3. 라이브만: 근거 링크 (YouTube·블로그·카페 최신 10개씩)
 4. weekly 탭(기준 **key** = brand|week_start|source|metric), links 탭(기준 url)에 덮어쓰기

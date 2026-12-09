@@ -1,5 +1,8 @@
-// ③ 브랜드별 재수집 5/7 — 브랜드마다 weekly [3]·links [4] 행 만들기 (SPEC 3장·9장)
-// YouTube: 검색 결과 중 제목+설명란 전체에 검색어 변형이 있는 영상만, 업로드 날짜(한국)의 주 월요일로 센다.
+// ③ 브랜드별 재수집 6/8 — 브랜드마다 weekly [3]·links [4] 행 만들기 (SPEC 3장·9장)
+// YouTube: 검색 결과 중 제목+설명란 전체에 검색어 변형이 있고, 한글이 있는 영상만(Y2) 업로드 날짜(한국)의 주 월요일로 센다.
+//          라이브에서 최근 몇 주만 다시 받은 브랜드(Y7)는 그 전 주를 weekly 탭의 v2 기록으로 채운다.
+//          16주 500개(검색 1번 상한)를 넘는 속도면 '언급 매우 많음 = 큰 브랜드'(Y4): mentions 행 대신 over_cap 행 하나.
+//          다음 페이지를 다 못 받은 검색은 버린다(Y5). 브랜드명 검색을 못 받았으면 그 브랜드 YouTube는 실패.
 //          영상이 없는 주도 value 0 행을 쓴다 (수집했는데 없으면 0, 수집을 못 했으면 행 없음).
 // 데이터랩: 주 지수(ratio). 응답에 없는 주는 0.
 // 실패하면 그 소스는 행을 쓰지 않고 status = 'failed' (반만 받은 숫자로 점수를 내지 않게).
@@ -22,27 +25,45 @@ const brands = inp.brands.map((b, bi) => {
 });
 const byName = new Map(brands.map(b => [keyOf(b.name), b]));
 
-// ── YouTube 검색 결과 (요청마다 여러 페이지) ──
+// ── YouTube 검색 결과: 첫 페이지(③ YouTube 1쪽) + 다음 페이지(③ YouTube 다음 쪽) ──
 const ytReq = $('③ 준비').all().map(i => i.json);
 const pages = new Map();
 const unpaired = [];
-for (const it of $('③ YouTube 검색').all()) {
+$('③ YouTube 1쪽').all().forEach(it => {
   const ri = pairedIndex(it);
-  if (ri == null || !ytReq[ri]) { unpaired.push(it.json); continue; }
-  if (!pages.has(ri)) pages.set(ri, []);
-  pages.get(ri).push(it.json);
-}
+  if (ri == null || !ytReq[ri]) { unpaired.push(it.json); return; }
+  pages.set(ri, [it.json]);
+});
+const fetchPlan = $('③ 다음 쪽 계획').all().map(i => i.json).filter(p => p.fetch);
+safeAll('③ YouTube 다음 쪽').forEach(it => {
+  const pi = pairedIndex(it), pl = pi == null ? null : fetchPlan[pi];
+  if (!pl) { unpaired.push(it.json); return; }
+  if (!pages.has(pl.req_index)) pages.set(pl.req_index, []);
+  pages.get(pl.req_index).push(it.json);
+});
 ytReq.forEach((req, ri) => {
   const b = brands[req.brand_no];
+  if (req.term_rank === 0) b.rank0 = true;
+  if (req.incremental) b.incremental = true;
   const ps = pages.get(ri) || [];
   if (!ps.length && !unpaired.length) { b.errs.youtube.push(`${req.window}: 응답 없음`); return; }
-  for (const p of ps) {
-    if (isErr(p)) { b.errs.youtube.push(`${req.window}: ${errText(p)}`); continue; }
-    for (const v of p.items || []) if (v.id && v.id.videoId) b.found.set(v.id.videoId, v.snippet || {});
-  }
+  const bad = ps.find(p => isErr(p));
+  if (bad) { b.errs.youtube.push(`${req.window}: ${errText(bad)}`); return; }
   const last = ps[ps.length - 1];
-  if (ps.length >= 10 && last && last.nextPageToken) b.errs.youtube.push(`${req.window}: 500개를 넘어 잘림 (yt_window_weeks를 줄여 다시)`);
+  const items = ps.flatMap(p => p.items || []);
+  const capped = ps.length >= COLLECT.yt_max_pages && last && last.nextPageToken;
+  if (capped || (live && items.length > COLLECT.yt_big_per_16w * (req.win_weeks || weeks.length) / 16)) {
+    if (live) { b.big = Math.max(b.big || 0, items.length); return; } // Y4
+    b.errs.youtube.push(`${req.window}: 500개를 넘어 잘림 (yt_window_weeks를 줄여 다시)`); return;
+  }
+  if (last && last.nextPageToken) { // Y5: 예산 때문에 다음 페이지를 다 못 받음 → 이 검색은 버림
+    if (req.term_rank === 0) b.errs.youtube.push(`${req.window}: 예산이 모자라 브랜드명 검색을 끝까지 못 받음`);
+    else b.warns.push(`${req.window}: 예산이 모자라 이 검색어는 뺌`);
+    return;
+  }
+  for (const v of items) if (v.id && v.id.videoId) b.found.set(v.id.videoId, v.snippet || {});
 });
+brands.forEach(b => { if (!b.rank0) b.errs.youtube.push('예산이 모자라 브랜드명 검색을 못 함'); });
 // pairedItem이 없으면(드묾) 글자로 브랜드를 찾아 넣는다. 잘림 확인은 못 함
 for (const p of unpaired) {
   if (isErr(p)) { brands.forEach(b => b.errs.youtube.push(errText(p))); continue; }
@@ -51,6 +72,16 @@ for (const p of unpaired) {
     for (const b of brands) if (v.id && v.id.videoId && matchesBrand(`${s.title} ${s.description}`, b.keys, null)) b.found.set(v.id.videoId, s);
   }
 }
+// 지난 수집 기록(v2)으로 채울 주 (Y7)
+const prevVal = new Map();
+for (const it of safeAll('weekly 읽기 (지난 수집)')) {
+  const r = it.json;
+  if (r.source !== 'youtube' || r.metric !== 'mentions' || String(r.count_method || '') !== COLLECT.yt_count_method) continue;
+  const k = keyOf(r.brand);
+  if (!prevVal.has(k)) prevVal.set(k, new Map());
+  prevVal.get(k).set(toDate(r.week_start), num(r.value, 0));
+}
+const recentSet = new Set(weeks.slice(-COLLECT.yt_recent_weeks));
 
 // ── videos.list: 설명란 전체·조회수·댓글 수 ──
 const det = new Map();
@@ -109,15 +140,22 @@ return brands.map(b => {
     const date = toDate(s.publishedAt);
     if (!date || !weekSet.has(mondayOf(date))) continue;
     if (!matchesBrand(`${title} ${clean(rawDesc)}`, b.keys, b.ctx)) continue;
+    if (!hasKorean(`${title} ${rawDesc}`)) continue; // Y2: 한국 소비자 신호만 (SPEC 1장 지역: 한국)
     counts.set(mondayOf(date), (counts.get(mondayOf(date)) || 0) + 1);
     const st = (d && d.statistics) || {};
     matched.push({ link_id: linkId(ytUrl(id)), brand: b.name, source: 'youtube', url: ytUrl(id), title,
       description: clean(rawDesc).slice(0, COLLECT.desc_chars), published_at: date,
       views: st.viewCount ?? '', comments: st.commentCount ?? '', has_utm: hasUtm(rawDesc) });
   }
-  if (!b.errs.youtube.length) {
+  if (b.big && !b.errs.youtube.length) {
+    // Y4: 큰 브랜드 표시 하나만 (mentions 행이 없으니 ④ 점수에서 빠지고, WF-B가 '이미 큰 브랜드' 칸에 씀)
+    weekly.push({ brand: b.name, week_start: weeks[weeks.length - 1], source: 'youtube', metric: 'over_cap',
+      value: b.big, query, collected_at: now, count_method: COLLECT.yt_count_method });
+  } else if (!b.errs.youtube.length) {
+    const prev = prevVal.get(keyOf(b.name)) || new Map();
     for (const w of weeks) weekly.push({ brand: b.name, week_start: w, source: 'youtube', metric: 'mentions',
-      value: counts.get(w) || 0, query, collected_at: now });
+      value: (b.incremental && !recentSet.has(w)) ? (prev.get(w) ?? 0) : (counts.get(w) || 0),
+      query, collected_at: now, count_method: COLLECT.yt_count_method });
   }
   if (videoErr) b.warns.push(`videos.list 실패 일부: 검색 결과의 짧은 설명으로 판정 (${videoErr})`);
   // 데이터랩 지수
@@ -143,6 +181,8 @@ return brands.map(b => {
     link_rows: links.length,
     yt_found: b.found.size,
     yt_matched: matched.length,
+    yt_big: b.big || 0,
+    yt_mode: b.incremental ? 'recent' : 'full',
     errors: [...failed.flatMap(k => b.errs[k].map(e => `${k}: ${e}`)), ...b.warns].slice(0, 5),
     _weekly: weekly,
     _links: links,

@@ -26,9 +26,11 @@ const J = items => items.map(i => i.json);
 const asItems = arr => arr.map((json, i) => ({ json, pairedItem: { item: i } }));
 
 // HTTP Request 노드 흉내: 요청 item마다 call(json) → 응답 body. 실패는 { error } (onError: continueRegularOutput)
+// pages: 숫자 또는 (요청 json) => 숫자 — n8n 쪽은 completeExpression의 $json.pages
 async function httpNode(reqItems, call, { pages = 1 } = {}) {
   const out = [];
   for (let i = 0; i < reqItems.length; i++) {
+    const max = typeof pages === 'function' ? pages(reqItems[i].json) : pages;
     let token = null, n = 0;
     do {
       let body;
@@ -37,7 +39,7 @@ async function httpNode(reqItems, call, { pages = 1 } = {}) {
       out.push({ json: body, pairedItem: { item: i } });
       token = body && body.nextPageToken;
       n++;
-    } while (token && n < pages);
+    } while (token && n < max);
   }
   return out;
 }
@@ -129,9 +131,13 @@ function realHttp(sources = ['youtube', 'naver']) {
 // input: n8n/README.md "③ 재수집" 형식. 돌려줌: { results, weekly, links } (weekly·links는 시트에 쓸 행)
 async function collectBrands(input, http) {
   const nodes = { '받기': [{ json: input }] };
+  nodes['weekly 읽기 (지난 수집)'] = asItems(input._prev_weekly || []); // 시트 weekly 탭 (테스트·로컬은 넘겨준 행)
   nodes['③ 준비'] = runCode('s3_prepare.js', nodes);
-  nodes['③ YouTube 검색'] = await httpNode(nodes['③ 준비'], (r, tok) => http.ytSearch(r, tok), { pages: 10 });
-  nodes['③ 영상 ID 묶기'] = runCode('s3_video_ids.js', nodes, nodes['③ YouTube 검색']);
+  nodes['③ YouTube 1쪽'] = await httpNode(nodes['③ 준비'], r => http.ytSearch(r, null));
+  nodes['③ 다음 쪽 계획'] = runCode('s3_more_pages.js', nodes);
+  const more = nodes['③ 다음 쪽 계획'].filter(i => i.json.fetch);  // IF 다음 쪽 받나
+  if (more.length) nodes['③ YouTube 다음 쪽'] = await httpNode(more, (r, tok) => http.ytSearch(r, tok || r.pageToken), { pages: r => r.pages });
+  nodes['③ 영상 ID 묶기'] = runCode('s3_video_ids.js', nodes);
   nodes['③ 영상 정보'] = await httpNode(nodes['③ 영상 ID 묶기'], r => http.ytVideos(r));
   nodes['③ 데이터랩 요청'] = runCode('s3_datalab_requests.js', nodes);
   nodes['③ 데이터랩'] = await httpNode(nodes['③ 데이터랩 요청'], r => http.datalab(r));

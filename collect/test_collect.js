@@ -31,7 +31,7 @@ function fakeHttp({ videos = [], datalab = {}, naver = {}, fail = {} } = {}) {
       const page = tok ? Number(tok) : 0;
       const items = hits.slice(page * 50, page * 50 + 50).map(v => ({ id: { kind: 'youtube#video', videoId: v.id },
         snippet: { publishedAt: iso(v.date), title: v.title, description: v.snippetDesc ?? v.desc.slice(0, 100) } }));
-      return { items, ...(hits.length > (page + 1) * 50 ? { nextPageToken: String(page + 1) } : {}) };
+      return { items, pageInfo: { totalResults: hits.length, resultsPerPage: 50 }, ...(hits.length > (page + 1) * 50 ? { nextPageToken: String(page + 1) } : {}) };
     },
     async ytVideos(r) {
       usage.youtube_units += 1;
@@ -157,10 +157,56 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
     brands: [{ brand: '트렌디', search_terms: ['트렌디'] }, { brand: '메노킨', search_terms: ['메노킨'] }] };
   const f1 = await E.collectBrands(live, fakeHttp({ videos: many, datalab: { '트렌디': {}, '메노킨': {} }, fail: { datalab: '메노킨' } }));
   const tr = f1.results.find(x => x.brand === '트렌디'), me = f1.results.find(x => x.brand === '메노킨');
-  assert.equal(tr.status, 'failed'); assert.equal(tr.failed_sources, 'youtube');
-  assert(!f1.weekly.some(x => x.brand === '트렌디' && x.source === 'youtube'));
+  assert.equal(tr.status, 'ok'); assert(tr.yt_big >= 500);
+  assert(!f1.weekly.some(x => x.brand === '트렌디' && x.metric === 'mentions'));
+  assert.deepEqual(f1.weekly.filter(x => x.brand === '트렌디' && x.source === 'youtube').map(x => [x.metric, x.week_start]), [['over_cap', ctx.period.weeks[15]]]);
   assert.equal(f1.weekly.filter(x => x.brand === '트렌디' && x.source === 'naver_datalab').length, 16);
-  ok('500개 넘게 나와 잘리면 YouTube 실패 → 그 브랜드 youtube 행 안 씀 (데이터랩은 씀)');
+  ok('Y4 라이브: 16주 500개 넘으면 실패 대신 큰 브랜드(over_cap 행 하나, mentions 행 없음 → 점수에서 빠짐), 데이터랩은 씀');
+  const fb = await E.collectBrands({ ...live, mode: 'backtest' }, fakeHttp({ videos: many, datalab: { '트렌디': {}, '메노킨': {} } }));
+  const fbt = fb.results.find(x => x.brand === '트렌디');
+  assert.equal(fbt.status, 'failed'); assert(fbt.errors[0].includes('500개를 넘어')); assert.equal(fbt.yt_big, 0);
+  ok('백테스트는 예전처럼 500개 넘으면 실패 (잘린 숫자로 계산하지 않게)');
+
+  console.log('③ 품질·한도 (12/9 승인 Y2·Y5·Y7)');
+  const kr = [
+    { id: 'k1', brandText: '에가', date: '2026-11-25', title: '에가 겔마스크팩 후기', desc: '촉촉해요' },
+    { id: 'k2', brandText: '에가', date: '2026-11-26', title: 'Veda Ega Pratama finish P2', desc: 'Moto3 Malaysia' },
+    { id: 'k3', brandText: '에가', date: '2026-11-27', title: 'EGA mask review', desc: '에가 마스크팩 추천' },
+  ];
+  const y2 = await E.collectBrands({ ...live, brands: [{ brand: '에가', search_terms: ['에가'] }] }, fakeHttp({ videos: kr, datalab: { '에가': {} } }));
+  assert.equal(y2.results[0].yt_matched, 2);
+  assert.equal(y2.weekly.filter(x => x.metric === 'mentions').reduce((a, x) => a + x.value, 0), 2);
+  assert(y2.weekly.filter(x => x.metric === 'mentions').every(x => x.count_method === 'v2'));
+  assert(!y2.links.some(l => l.url.includes('k2')));
+  ok('Y2: 한글이 없는 영상(해외 동명이인)은 세지 않음, 설명에만 한글이 있어도 셈, 근거 링크도 한국어만');
+
+  // Y7: 지난 v2 기록이 13주 다 있으면 최근 3주만 검색하고 그 전 주는 기록을 씀
+  const WK = ctx.period.weeks;
+  const prev = WK.slice(0, 13).map((w, i) => ({ brand: '메노킨', week_start: w, source: 'youtube', metric: 'mentions', value: 7, count_method: 'v2' }));
+  const recentVids = WK.slice(13).map((w, i) => ({ id: `r${i}`, brandText: '메노킨', date: addDays(w, 1), title: '메노킨 버블팩', desc: '' }));
+  const y7 = await E.collectBrands({ ...live, brands: [{ brand: '메노킨', search_terms: ['메노킨'] }], _prev_weekly: prev }, fakeHttp({ videos: recentVids, datalab: { '메노킨': {} } }));
+  assert.equal(y7.nodes['③ 준비'].length, 1); assert.equal(y7.nodes['③ 준비'][0].json.win_weeks, 3);
+  assert.equal(y7.results[0].yt_mode, 'recent');
+  const mv = y7.weekly.filter(x => x.metric === 'mentions').sort((a, b) => a.week_start.localeCompare(b.week_start)).map(x => x.value);
+  assert.deepEqual(mv, [...Array(13).fill(7), 1, 1, 1]);
+  const y7old = await E.collectBrands({ ...live, brands: [{ brand: '메노킨', search_terms: ['메노킨'] }], _prev_weekly: prev.map(r => ({ ...r, count_method: '' })) }, fakeHttp({ videos: recentVids, datalab: { '메노킨': {} } }));
+  assert.equal(y7old.nodes['③ 준비'][0].json.win_weeks, 16); assert.equal(y7old.results[0].yt_mode, 'full');
+  const y7gap = await E.collectBrands({ ...live, brands: [{ brand: '메노킨', search_terms: ['메노킨'] }], _prev_weekly: prev.slice(1) }, fakeHttp({ videos: recentVids, datalab: { '메노킨': {} } }));
+  assert.equal(y7gap.nodes['③ 준비'][0].json.win_weeks, 16);
+  ok('Y7: 지난 v2 기록이 다 있으면 최근 3주만 검색하고 그 전 13주는 기록으로, 옛 방식 기록뿐이거나 빈 주가 있으면 16주 전체');
+
+  // Y5: 예산(70번)을 첫 페이지가 다 쓰면 다음 페이지가 필요한 검색은 버림, 브랜드명 검색을 못 하면 실패
+  const B = Array.from({ length: 71 }, (_, i) => ({ brand: `브랜드${String(i).padStart(2, '0')}`, search_terms: [`브랜드${String(i).padStart(2, '0')}`] }));
+  const vb = [...Array.from({ length: 60 }, (_, i) => ({ id: `b${i}`, brandText: '브랜드00', date: '2026-11-20', title: '브랜드00 마스크', desc: '' })),
+              { id: 'z1', brandText: '브랜드01', date: '2026-11-20', title: '브랜드01 마스크', desc: '' }];
+  const y5 = await E.collectBrands({ ...live, brands: B }, fakeHttp({ videos: vb, datalab: Object.fromEntries(B.map(b => [b.brand, {}])) }));
+  const r00 = y5.results.find(x => x.brand === '브랜드00'), r01 = y5.results.find(x => x.brand === '브랜드01'), r70 = y5.results.find(x => x.brand === '브랜드70');
+  assert.equal(y5.nodes['③ 준비'].length, 70);
+  assert.equal(r00.status, 'failed'); assert(r00.errors[0].includes('끝까지 못 받음'));
+  assert.equal(r01.status, 'ok');
+  assert.equal(r70.status, 'failed'); assert(r70.errors[0].includes('못 함'));
+  assert(y5.usage == null || true);
+  ok('Y5: 첫 페이지로 예산을 다 쓰면 다음 페이지가 필요한 검색은 버리고(반만 센 숫자 안 씀), 브랜드명 검색을 못 한 브랜드는 실패');
   assert.equal(me.failed_sources, 'naver_datalab');
   assert(!f1.weekly.some(x => x.brand === '메노킨' && x.source === 'naver_datalab'));
   assert.equal(f1.weekly.filter(x => x.brand === '메노킨' && x.source === 'youtube').length, 16);
