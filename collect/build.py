@@ -169,7 +169,8 @@ def http_more(w, name, url, query, pos):
         'sendQuery': True, 'queryParameters': query, 'options': {'pagination': {'pagination': {
             'parameters': {'parameters': [{'name': 'pageToken', 'value': '={{ $response.body.nextPageToken }}'}]},
             'paginationCompleteWhen': 'other',
-            'completeExpression': '={{ !$response.body.nextPageToken || $pageCount + 1 >= $json.pages }}',
+            # $pageCount는 첫 페이지를 받은 뒤 1 (12/9 서버 시험: '+ 1'이면 한 페이지씩 모자람)
+            'completeExpression': '={{ !$response.body.nextPageToken || $pageCount >= $json.pages }}',
             'limitPagesFetched': True, 'maxRequests': 9, 'requestInterval': 200}}}},
         pos, credentials=CRED['youtube'], onError='continueRegularOutput', **RETRY)
 

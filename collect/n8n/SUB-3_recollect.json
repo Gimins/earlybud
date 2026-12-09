@@ -244,7 +244,7 @@
                 ]
               },
               "paginationCompleteWhen": "other",
-              "completeExpression": "={{ !$response.body.nextPageToken || $pageCount + 1 >= $json.pages }}",
+              "completeExpression": "={{ !$response.body.nextPageToken || $pageCount >= $json.pages }}",
               "limitPagesFetched": true,
               "maxRequests": 9,
               "requestInterval": 200
