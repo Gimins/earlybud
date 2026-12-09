@@ -126,10 +126,48 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   ok('라이브도 후보가 적으면 검색어 전부 검색');
   const thirty = Array.from({ length: 30 }, (_, i) => ({ brand: `브랜드${i}`, search_terms: [`브랜드${i}`, `B${i}x`, `브랜드${i} 팩`, `브랜드${i} 마스크`, `브랜드${i} 크림`] }));
   const P = E.runCode('s3_prepare.js', { '받기': [{ json: { ...wIn, weeks: Array.from({ length: 16 }, (_, i) => addDays('2026-08-17', i * 7)), brands: thirty } }] });
-  assert(P.length * 100 <= E.COLLECT.yt_live_budget_units && P.length * 100 > E.COLLECT.yt_live_budget_units - 100 * 30, P.length);
-  assert(P.filter(x => x.json.brand === '브랜드29').length >= 2 && P.filter(x => x.json.brand === '브랜드0').length <= 3);
-  ok(`후보 30개 × 검색어 5개면 예산 ${E.COLLECT.yt_live_budget_units}유닛까지 ${P.length}번 검색 (브랜드마다 첫 검색어부터 고르게)`);
+  const budget = E.COLLECT.yt_live_budget_units / 100, reserve30 = 30 * E.COLLECT.yt_next_reserve_per_full;
+  assert.equal(P.length, budget - reserve30);
+  assert(thirty.every(b => P.some(x => x.json.brand === b.brand && x.json.term_rank === 0)));
+  assert(P.filter(x => x.json.brand === '브랜드0').length <= 2 && P.filter(x => x.json.brand === '브랜드29').length <= 2);
+  ok(`후보 30개 × 검색어 5개(모두 16주)면 첫 페이지 ${P.length}번: 브랜드명 30개 + 제품명은 다음 페이지 몫 ${reserve30}번을 남기고 고르게`);
   ok("'포들'은 '포들러스'(다른 브랜드) 영상에 걸리지 않음");
+
+  // ── ③ 다음 쪽 예산 (12/9 은지: 할당량이 남았는데 브랜드명 검색이 '예산 부족'으로 버려짐) ──
+  {
+    const wk = Array.from({ length: 16 }, (_, i) => addDays('2026-08-17', i * 7));
+    const t0 = Date.parse('2026-08-17T00:00:00+09:00'), span = 16 * 7 * 864e5;
+    // 브랜드마다 n개 영상. old: 옛날에 몰림(첫 페이지 날짜로 본 추정이 작게 나옴)
+    const pageHttp = (sizes, old) => {
+      const V = sizes.map((n, i) => Array.from({ length: n }, (_, k) => ({ id: { videoId: `p${i}_${k}` },
+        snippet: { title: `브랜드${i} 마스크팩`, description: '좋아요', publishedAt: new Date(t0 + span - Math.pow((k + 0.5) / n, old ? 0.4 : 1) * span).toISOString() } })));
+      const h = { calls: 0, partial: true,
+        async ytSearch(r, tok) { h.calls++; const i = +r.q.match(/\d+/)[0], a = Date.parse(r.publishedAfter), z = Date.parse(r.publishedBefore);
+          const all = V[i].filter(v => { const t = Date.parse(v.snippet.publishedAt); return t >= a && t < z; }); const s = tok ? +tok : 0;
+          return { items: all.slice(s, s + 50), nextPageToken: s + 50 < all.length ? String(s + 50) : undefined }; },
+        async ytVideos() { return { items: [] }; }, async datalab() { return { results: [] }; }, async naverSearch() { return { items: [] }; } };
+      return h;
+    };
+    const br = n => Array.from({ length: n }, (_, i) => ({ brand: `브랜드${i}`, search_terms: [`브랜드${i} 팩`, `브랜드${i} 마스크`] }));
+    const ytFail = res => res.results.filter(r => /youtube/.test(r.failed_sources)).length;
+    // 1) 새 후보 30개(모두 16주), 브랜드마다 영상 60개: 전에는 첫 페이지가 70번을 다 써서 30개 모두 실패
+    const h1 = pageHttp(Array(30).fill(60));
+    const R1 = await E.collectBrands({ mode: 'live', weeks: wk, brands: br(30) }, h1);
+    assert.equal(ytFail(R1), 0); assert(h1.calls * 100 <= E.COLLECT.yt_live_budget_units, h1.calls);
+    ok(`새 후보 30개(영상 60개씩)도 브랜드명 검색을 끝까지 받음 (검색 ${h1.calls}번, 예산 안)`);
+    // 2) 추정이 작게 나오는 브랜드(옛날에 몰린 180개): 추정 2페이지만 받고 버려지던 것 → 여유 페이지로 끝까지
+    const h2 = pageHttp([180], true);
+    const R2 = await E.collectBrands({ mode: 'live', weeks: wk, brands: br(1) }, h2);
+    assert.equal(ytFail(R2), 0);
+    assert(R2.nodes['③ 다음 쪽 계획'].some(i => i.json.term_rank === 0 && i.json.pages > Math.ceil(i.json.est / 50) - 1));
+    ok('첫 페이지 추정이 실제보다 작아도 여유·남는 예산 페이지로 끝까지 받음 (넘버즈인 경우)');
+    // 3) 최근 3주만 받는 브랜드는 지난 기록의 최근 3주 언급 수만큼 다음 페이지 몫을 남김
+    const prev = n => wk.map(w => ({ brand: '브랜드0', week_start: w, source: 'youtube', metric: 'mentions', value: n, count_method: E.COLLECT.yt_count_method }));
+    const P3 = v => E.runCode('s3_prepare.js', { '받기': [{ json: { mode: 'live', weeks: wk, brands: [{ brand: '브랜드0', search_terms: Array.from({ length: 80 }, (_, k) => `브랜드0 제품${k}`) }] } }],
+      'weekly 읽기 (지난 수집)': prev(v).map(json => ({ json })) }).length;
+    assert.equal(P3(5), budget); assert.equal(P3(40), budget - 2);
+    ok('최근 3주만 받는 브랜드: 언급이 적으면 몫 0, 3주 120개면 2페이지 남김');
+  }
 
   // 은지님 점수 코드에 그대로 넣기
   const ctx = E.runTeam('settings.js', { '상수': [{ sheet_id: 'S' }] }, [{ key: 'run_date', value: '2026-12-07' }])[0];
