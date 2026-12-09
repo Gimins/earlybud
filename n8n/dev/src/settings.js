@@ -21,6 +21,8 @@ const DEF = {
   min_evidence: 3,
   weak_search_s: 1.2,
   backtest_g: 2,
+  score_method: 'growth',
+  backtest_growth: 2,
   flash_spike_s: 5,
   flash_peak_ratio: 0.5,
   extract_batch_size: 50,
@@ -48,6 +50,8 @@ const settings = {
   min_evidence: num(v('min_evidence'), 3),
   weak_search_s: num(v('weak_search_s'), 1.2),
   backtest_g: num(v('backtest_g'), 2),
+  score_method: String(v('score_method')).trim().toLowerCase() === 'g' ? 'g' : 'growth', // growth = √(G×S) 순위·포착, g = 예전 방식(G만)
+  backtest_growth: num(v('backtest_growth'), 2),
   flash_spike_s: num(v('flash_spike_s'), 5),
   flash_peak_ratio: num(v('flash_peak_ratio'), 0.5),
   extract_batch_size: Math.max(5, num(v('extract_batch_size'), 50)),

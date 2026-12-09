@@ -174,7 +174,19 @@ assert.equal(sc['검색없음'].S, null);
 assert(!sc['옛날브랜드']);
 const top = run('s4_top.js', { '점수 계산': scores }, []);
 assert.deepEqual(top.map(r => r.brand), ['메노킨', '리터니티']);
-ok('G·S 계산, 분모 0 → 1, S ≤ 1·검색 없음·제외 목록·MD 제외 걸러냄, G 순 Top');
+assert.equal(sc['메노킨'].growth, 3.97); // √(4.5 × 3.5)
+ok('G·S 계산, 분모 0 → 1, S ≤ 1·검색 없음·제외 목록·MD 제외 걸러냄, 동반 성장률 순 Top');
+// 순위: 언급만 크게 는 브랜드(G 6, S 1.05)보다 언급·검색이 같이 는 브랜드(G 4, S 3)가 위. score_method 'g'면 반대
+const rankW = [];
+const addR = (b, y, d) => W.forEach((w, i) => {
+  rankW.push({ brand: b, week_start: w, source: 'youtube', metric: 'mentions', value: i < 12 ? 2 : y });
+  rankW.push({ brand: b, week_start: w, source: 'naver_datalab', metric: 'search_index', value: i < 12 ? 20 : d });
+});
+addR('언급만', 12, 21); addR('같이', 8, 60);
+const topBy = m => run('s4_top.js', { '점수 계산': run('s4_score.js', { '받기': [{ ...subIn, settings: { ...ctx.settings, score_method: m } }], 'weekly 읽기': rankW, 'approvals 읽기': [] }, []) }, []).map(r => r.brand);
+assert.deepEqual(topBy('growth'), ['같이', '언급만']);
+assert.deepEqual(topBy('g'), ['언급만', '같이']);
+ok('라이브 순위: √(G×S) 순(언급·검색 같이 는 브랜드가 위), score_method g면 예전처럼 G 순');
 
 // 5. ⑤ 판정
 console.log('⑤ 판정');
@@ -450,6 +462,21 @@ assert(flashScores.filter(r => r.mentions_4w >= 5 && r.G >= 2 && r.S > 1).every(
 assert(!flashScores.some(r => r.capture), '반짝 의심이면 백테스트 포착으로 세지 않음');
 assert.equal(btScores.find(r => r.capture_week === '2025-03-24').flash_suspect, false, '평소 대비 6배 급증이라도 첫 주는 반짝 의심 아님');
 ok('검색 폭등 후 꺾이는 반짝형은 반짝 의심으로 표시되고 포착으로 세지 않음');
+// 대형 브랜드형 (메디힐 실데이터 모양): 세일로 영상만 2배+ 몰리고 검색은 거의 그대로 → G ≥ 2지만 √(G×S) < 2
+const big = [];
+wk.forEach(w => {
+  const sale = w >= '2025-03-03' && w < '2025-03-31';
+  big.push({ brand: '메노킨', week_start: w, source: 'youtube', metric: 'mentions', value: sale ? 30 : 13 });
+  big.push({ brand: '메노킨', week_start: w, source: 'naver_datalab', metric: 'search_index', value: sale ? 52 : 50 });
+});
+const bigGrowth = run('s4_score.js', { '받기': [tg[0]], 'weekly 읽기': big, 'approvals 읽기': [] }, []);
+const tgG = [{ ...tg[0], settings: { ...tg[0].settings, score_method: 'g' } }];
+const bigG = run('s4_score.js', { '받기': tgG, 'weekly 읽기': big, 'approvals 읽기': [] }, []);
+assert(bigG.some(r => r.capture), '예전 방식(G만)은 대형 브랜드형을 포착');
+assert(!bigGrowth.some(r => r.capture), '동반 성장률로는 포착하지 않음');
+assert(bigGrowth.every(r => r.growth == null || r.growth < 2));
+assert.equal(lead.capture_week, '2025-03-24', '언급·검색이 같이 오른 브랜드는 그대로 포착');
+ok('언급만 늘고 검색은 그대로인 대형 브랜드형: G만 보면 포착, 동반 성장률 √(G×S)로는 걸러냄');
 
 // 9. 오류 알림
 const er = run('e_error.js', { '상수': [{ mail_to: 'a@x.com', mail_relay_url: 'https://script.google.com/macros/s/X/exec' }] }, [{ workflow: { name: 'WF-B' }, execution: { lastNodeExecuted: '판정 쓰기', error: { message: 'boom' }, url: 'https://x/1' } }])[0];

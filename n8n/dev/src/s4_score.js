@@ -1,7 +1,10 @@
 // ④ 점수 (SPEC 4장·7장). 은지 검토 반영 2026-12-02: 백테스트 포착에 최소 언급 조건 추가. 2026-12-03: 반짝 의심(급등·정점 지남) 추가.
+// 2026-12-05: 순위·포착을 '동반 성장률'(growth = √(G × S))로. G·S는 둘 다 브랜드 자기 직전 12주 대비 배수라
+//   규모와 상관없이 비교되는데, 언급(G)만 보면 세일·광고로 영상만 몰린 큰 브랜드(메디힐 G 2.2, S 1.03)가 걸린다.
+//   언급과 검색이 같이 늘어야 점수가 높다. settings score_method = 'g'면 예전처럼 G만 본다(전후 비교용).
 // 입력 { sheet_id, mode: 'live' | 'backtest', run_date, eval_dates?: [...], brands?: [...], settings }
 //   live: eval_dates = [run_date], 이번 주 수집된 브랜드만, 제외 목록 적용, Top N
-//   backtest: eval_dates = 여러 run_date, 절대 기준 capture = 최근 4주 언급 >= min_mentions_4w && G >= backtest_g && S > 1
+//   backtest: eval_dates = 여러 run_date, 절대 기준 capture = 최근 4주 언급 >= min_mentions_4w && growth >= backtest_growth && S > 1 (score_method 'g'면 G >= backtest_g)
 // 출력: (run_date × 브랜드) 행
 const inp = $('받기').first().json;
 const S = inp.settings;
@@ -39,6 +42,8 @@ for (const it of $('approvals 읽기').all()) {
 }
 
 const avg = a => a.reduce((s, x) => s + x, 0) / a.length;
+const byG = String(S.score_method || 'growth').trim().toLowerCase() === 'g';
+const captureMin = byG ? S.backtest_g : S.backtest_growth;
 const out = [];
 for (const rd of evalDates) {
   const P = periodFor(rd);
@@ -57,6 +62,9 @@ for (const rd of evalDates) {
     const G = y4 / (y12 === 0 ? 1 : y12);
     let Sv = null, d4 = null, d12 = null;
     if (dl) { d4 = avg(dl.slice(12)); d12 = avg(dl.slice(0, 12)); Sv = d4 / (d12 === 0 ? 1 : d12); }
+    // 동반 성장률: 언급 배수와 검색 배수의 기하평균. 둘 중 하나만 늘면 반만 오른다 (G 4·S 1 → 2, G 2·S 2 → 2)
+    const growth = Sv != null ? Math.sqrt(G * Sv) : null;
+    const score = byG ? G : growth; // 순위·포착에 쓰는 값
     // 반짝 의심 (SPEC 7장, 2026-12-03): 광고·연예인 캠페인처럼 검색이 한꺼번에 폭등했다가 꺾이는 모양을 잡는다.
     //  ① 급등: 최근 8주 안의 어느 4주 평균 검색이 앞 8주 평균(최소 1)의 flash_spike_s배 이상
     //  ② 정점 지남: 지난주 검색이 16주 최고치의 flash_peak_ratio 미만 (이미 꺾이는 중)
@@ -76,7 +84,7 @@ for (const rd of evalDates) {
     rows.push({
       key: `${rd}|${display.get(k)}`,
       run_date: rd, mode, brand: display.get(k),
-      G: round2(G), S: round2(Sv), mentions_4w,
+      G: round2(G), S: round2(Sv), growth: round2(growth), score_method: byG ? 'g' : 'growth', mentions_4w,
       yt_4w_avg: round2(y4), yt_12w_avg: round2(y12), dl_4w_avg: round2(d4), dl_12w_avg: round2(d12),
       pass_min: mentions_4w >= S.min_mentions_4w,
       pass_g: G > 1,
@@ -86,16 +94,17 @@ for (const rd of evalDates) {
       flash_spike, flash_past_peak, flash_suspect, // 라이브: 탈락시키지 않고 카드·Slack에 '반짝 의심' 경고로 표시
       // 백테스트 포착: 라이브 1단계(최소 언급)와 같은 문턱을 넘은 뒤에만 G·S를 본다 (노이즈로 'N주 먼저'가 부풀지 않게)
       // + 반짝 의심이면 "주목"으로 알리지 않은 것으로 본다 (경고가 붙은 알림은 포착으로 세지 않음)
-      capture: mentions_4w >= S.min_mentions_4w && G >= S.backtest_g && Sv != null && Sv > 1 && !flash_suspect,
+      capture: mentions_4w >= S.min_mentions_4w && score != null && score >= captureMin && Sv != null && Sv > 1 && !flash_suspect,
+      _score: score,
       capture_week: P.last_week_start,
       rank: 0, is_top: false,
     });
   }
   if (mode === 'live') {
     const elig = rows.filter(r => r.pass_min && r.pass_g && r.pass_s && !r.excluded)
-      .sort((a, b) => b.G - a.G || b.S - a.S);
+      .sort((a, b) => b._score - a._score || b.G - a.G || b.S - a.S);
     elig.forEach((r, i) => { r.rank = i + 1; r.is_top = i < S.top_n; });
   }
   out.push(...rows);
 }
-return out.map(r => ({ json: r }));
+return out.map(({ _score, ...r }) => ({ json: r }));

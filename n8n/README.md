@@ -65,7 +65,7 @@ node n8n/dev/test.js && node collect/test_collect.js
 | candidates | key, run_date, brand, aliases, product, search_terms, post_count, cafe_count, slot_count, sources, sample_urls, first_seen, is_new, short_name, selected, rank, note | ② 승재 |
 | weekly | brand, week_start, source, metric, value, query, collected_at, **key** (맨 뒤), count_method | ③ 여은 |
 | links | link_id, brand, source, url, title, **description**, published_at, views, comments, has_utm | ③ 여은 |
-| scores | key, run_date, mode, brand, G, S, mentions_4w, yt_4w_avg, yt_12w_avg, dl_4w_avg, dl_12w_avg, pass_min, pass_g, pass_s, excluded, search_spike, search_vs_peak, flash_spike, flash_past_peak, flash_suspect, capture, capture_week, rank, is_top, big_reason | ④ 은지 |
+| scores | key, run_date, mode, brand, G, S, growth, score_method, mentions_4w, yt_4w_avg, yt_12w_avg, dl_4w_avg, dl_12w_avg, pass_min, pass_g, pass_s, excluded, search_spike, search_vs_peak, flash_spike, flash_past_peak, flash_suspect, capture, capture_week, rank, is_top, big_reason | ④ 은지 |
 | verdicts | key, run_date, rank, brand, verdict, one_line, reasons_json, risks, G, S, mentions_4w, evidence_count, status, dropped_reasons, verdict_forced, checked_at | ⑤ 승재 |
 | approvals | run_date, brand, decision, memo, who, decided_at | 카드 |
 | oy_ranking | key(= week_start\|rank), week_start, rank, rank_change, brand, product, product_id, price, rating, reviews, reviews_added, url, collected_at | WF-A 올영 랭킹 (여은 수집 코드) |
@@ -94,7 +94,9 @@ node n8n/dev/test.js && node collect/test_collect.js
 | cafe_cap · cafe_exclude | ① 카페 거르기(여은 수집 코드): 같은 카페 글 검색어당 상한(기본 5), 뺄 카페 아이디 목록(쉼표). 비우면 수집 코드 기본값 |
 | top_n | 추천 개수 (5) |
 | ad_flag_ratio · min_evidence · weak_search_s | 리스크 플래그 기준 (0.5 · 3 · 1.2) |
-| backtest_g | 백테스트 포착 기준 G (2) |
+| score_method | 순위·포착에 쓰는 값: `growth` = 동반 성장률 √(G×S) (기본), `g` = 예전처럼 G만 |
+| backtest_growth | 백테스트 포착 기준 √(G×S) (2) |
+| backtest_g | `score_method = g`일 때 백테스트 포착 기준 G (2) |
 | flash_spike_s | 반짝 의심 ① 급등: 최근 8주 안 4주 평균 검색 ≥ 앞 8주 평균 × 이 값 (5) |
 | flash_peak_ratio | 반짝 의심 ② 정점 지남: 지난주 검색 < 16주 최고치 × 이 값 (0.5, `0`이면 끔) |
 | force_watch_on_thin_evidence | "근거 부족"이면 판정을 "지켜볼 것"으로 고정 (true) |
