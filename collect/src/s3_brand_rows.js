@@ -49,10 +49,11 @@ ytReq.forEach((req, ri) => {
   if (!ps.length && !unpaired.length) { b.errs.youtube.push(`${req.window}: 응답 없음`); return; }
   const bad = ps.find(p => isErr(p));
   if (bad) { b.errs.youtube.push(`${req.window}: ${errText(bad)}`); return; }
+  if (live && ytBigEarly(req, ps[0])) { b.big = Math.max(b.big || 0, ytEstimate(req, ps[0])); return; } // Y4: 첫 페이지로 이미 기준 2배
   const last = ps[ps.length - 1];
   const items = ps.flatMap(p => p.items || []);
   const capped = ps.length >= COLLECT.yt_max_pages && last && last.nextPageToken;
-  if (capped || (live && items.length > COLLECT.yt_big_per_16w * (req.win_weeks || weeks.length) / 16)) {
+  if (capped || (live && items.length > ytBigLimit(req))) {
     if (live) { b.big = Math.max(b.big || 0, items.length); return; } // Y4
     b.errs.youtube.push(`${req.window}: 500개를 넘어 잘림 (yt_window_weeks를 줄여 다시)`); return;
   }

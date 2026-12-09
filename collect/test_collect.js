@@ -151,7 +151,7 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   fs.rmSync(tmp, { recursive: true, force: true });
 
   console.log('③ 실패 처리');
-  const many = Array.from({ length: 520 }, (_, i) => ({ id: `t${i}`, brandText: '트렌디', date: '2026-11-10', title: '트렌디 팩', desc: '' }));
+  const many = Array.from({ length: 520 }, (_, i) => ({ id: `t${i}`, brandText: '트렌디', date: addDays('2026-08-17', Math.floor(i * 111 / 520)), title: '트렌디 팩', desc: '' }));
   const live = { sheet_id: 'S', mode: 'live', run_date: ctx.run_date, weeks: ctx.period.weeks,
     start_date: ctx.period.start_date, end_date: ctx.period.end_date,
     brands: [{ brand: '트렌디', search_terms: ['트렌디'] }, { brand: '메노킨', search_terms: ['메노킨'] }] };
@@ -166,6 +166,13 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   const fbt = fb.results.find(x => x.brand === '트렌디');
   assert.equal(fbt.status, 'failed'); assert(fbt.errors[0].includes('500개를 넘어')); assert.equal(fbt.yt_big, 0);
   ok('백테스트는 예전처럼 500개 넘으면 실패 (잘린 숫자로 계산하지 않게)');
+  const huge = Array.from({ length: 2000 }, (_, i) => ({ id: `h${i}`, brandText: '대형', date: addDays('2026-08-17', Math.floor(i * 111 / 2000)), title: '대형 팩', desc: '' }));
+  const hb = fakeHttp({ videos: huge, datalab: { '대형': {}, '메노킨': {} } });
+  const fh = await E.collectBrands({ ...live, brands: [{ brand: '대형', search_terms: ['대형', '대형 팩'] }, live.brands[1]] }, hb);
+  const hr = fh.results.find(x => x.brand === '대형');
+  assert(hr.yt_big > 1000); assert(!fh.nodes['③ 다음 쪽 계획'].some(i => i.json.fetch && i.json.brand === '대형'));
+  assert.equal(hb.usage.youtube_units, 300 + 1, '첫 페이지 3번(대형·대형 팩·메노킨) + videos.list 1번만, 다음 페이지 안 받음');
+  ok('Y4: 첫 페이지 날짜로 본 추정이 기준의 2배를 넘으면 더 받지 않고 바로 큰 브랜드 (한도 절약)');
 
   console.log('③ 품질·한도 (12/9 승인 Y2·Y5·Y7)');
   const kr = [

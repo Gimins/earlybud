@@ -112,6 +112,20 @@ const ytUrl = id => `https://www.youtube.com/watch?v=${id}`;
 // 실행되지 않은 노드(IF로 건너뛴 쪽)를 읽으면 n8n이 오류를 내므로 빈 목록으로
 const safeAll = name => { try { return $(name).all(); } catch (e) { return []; } };
 // 브랜드 검색어 변형: 브랜드명 + search_terms, 중복·빈 값 제거
+// ③ YouTube 검색 1번(req)의 기간 전체 결과 수 추정: 결과는 최신순이라 첫 페이지의 가장 오래된 날짜로 '50개가 며칠에 걸쳐 있나'를 본다.
+// pageInfo.totalResults는 쓰지 않음 ('마스크팩'이 1,000,000으로 나오는 등 크게 부풀려져 12/9 실제 시험에서 오판)
+function ytEstimate(req, page) {
+  const its = (page && page.items) || [];
+  if (!page || !page.nextPageToken) return its.length;
+  const t0 = Date.parse(req.publishedAfter), t1 = Date.parse(req.publishedBefore);
+  const ds = its.map(v => Date.parse(v.snippet && v.snippet.publishedAt)).filter(x => !isNaN(x));
+  const covered = Math.max(864e5, t1 - Math.max(ds.length ? Math.min(...ds) : t0, t0));
+  return Math.ceil(its.length * (t1 - t0) / covered);
+}
+// Y4 기준: 16주에 yt_big_per_16w개를 넘는 속도 (검색 기간 길이에 맞춰)
+const ytBigLimit = req => COLLECT.yt_big_per_16w * (req.win_weeks || 16) / 16;
+// 추정치가 기준의 2배를 넘으면 더 받지 않고 바로 큰 브랜드 (1~2배는 끝까지 받아 확인)
+const ytBigEarly = (req, page) => req.term_rank === 0 && ytEstimate(req, page) > 2 * ytBigLimit(req);
 // 한국어 콘텐츠: 제목·설명에 한글이 한 글자라도 있으면 (Y2)
 const hasKorean = s => /[\uac00-\ud7a3]/.test(String(s ?? ''));
 const brandTerms = b => [...new Set([b.brand, ...(b.search_terms || [])].map(s => String(s ?? '').trim()).filter(Boolean))];
