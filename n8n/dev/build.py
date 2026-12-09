@@ -360,6 +360,7 @@ sheets_read(w, 'approvals 읽기', 'approvals', SHEET, (1540, 0))
 if_node(w, '리포트 요청인가', "={{ $('리포트 요청').isExecuted }}", 'true', (1980, 0))
 code(w, '리포트 만들기', js('r_report.js'), (2200, -120))
 sheets_read(w, 'weekly 읽기', 'weekly', SHEET, (1760, 0))
+sheets_read(w, 'oy_ranking 읽기', 'oy_ranking', SHEET, (1870, -160))
 sheets_read(w, 'candidates 읽기', 'candidates', SHEET, (2200, 100))
 code(w, '카드 만들기', js('c_card.js'), (2420, 100))
 RESP_HDR = {'responseHeaders': {'entries': [{'name': 'Content-Type', 'value': 'text/html; charset=utf-8'}]}}
@@ -368,7 +369,7 @@ for name, pos in (('리포트 응답', (2420, -120)), ('카드 응답', (2640, 1
         'respondWith': 'text', 'responseBody': '={{ $json.html }}',
         'options': {'responseCode': '={{ $json.status || 200 }}', **RESP_HDR}}, pos)
 w.link('승인 요청인가', 'settings 읽기', out=1)
-w.chain('settings 읽기', '설정 정리', 'verdicts 읽기', 'scores 읽기', 'approvals 읽기', 'weekly 읽기', '리포트 요청인가')
+w.chain('settings 읽기', '설정 정리', 'verdicts 읽기', 'scores 읽기', 'approvals 읽기', 'weekly 읽기', 'oy_ranking 읽기', '리포트 요청인가')
 w.link('리포트 요청인가', '리포트 만들기', out=0)
 w.link('리포트 요청인가', 'candidates 읽기', out=1)
 w.chain('리포트 만들기', '리포트 응답')

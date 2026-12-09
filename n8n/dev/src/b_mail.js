@@ -9,6 +9,11 @@ if (!S.mail_to) throw new Error('settings 탭에 mail_to(받는 사람, 쉼표�
 const relay_url = String($('상수').first().json.mail_relay_url || '').trim();
 if (!/^https:\/\//.test(relay_url)) throw new Error('WF-B 상수 노드에 mail_relay_url(메일 중계 웹 앱 주소)을 넣어 주세요');
 
+// 올영 신규 진입 (최근 8주, b_big.js oy_new): 메일엔 한 줄만, 자세한 건 리포트
+let oyNew = [];
+try { oyNew = $('이미 큰 브랜드').first().json.oy_new || []; } catch (e) { oyNew = []; }
+const oyLine = oyNew.length ? `올영 Top100 새로 들어온 브랜드 (최근 8주): ${oyNew.slice(0, 5).map(o => `${o.brand} ${o.first_rank}위${o.top30 ? '·바로 상위권' : ''}`).join(', ')}${oyNew.length > 5 ? ` 외 ${oyNew.length - 5}` : ''}` : '';
+
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const x = v => (v == null || v === '') ? '-' : `×${Number(v).toFixed(1)}`;
 const base = S.webhook_base_url;
@@ -27,6 +32,7 @@ const items = rows.map((r, i) => ({
 // 텍스트 버전 (HTML을 못 여는 메일 앱용)
 const text = [`${title}  (${period} 기준)`, '']
   .concat(items.length ? items.map(t => [t.head, t.one, t.nums, t.risk].filter(Boolean).join('\n   ')) : ['이번 주에는 조건을 넘은 브랜드가 없어요.'])
+  .concat(oyLine ? [oyLine] : [])
   .concat(reportUrl ? [`리포트 보기 (최근 5주 · 카드 · 관심/보류/제외): ${reportUrl}`] : [])
   .join('\n\n');
 
@@ -42,6 +48,7 @@ const html = `<div style="font-family:-apple-system,'Apple SD Gothic Neo','Malgu
   <div style="color:#666;font-size:13px;margin-bottom:8px">${esc(period)} 기준</div>
   ${reportUrl ? `<p><a href="${esc(reportUrl)}" style="display:inline-block;padding:10px 16px;background:#2563eb;color:#fff;border-radius:6px;text-decoration:none">주간 리포트 열기</a></p>` : ''}
   <table style="width:100%;border-collapse:collapse">${items.length ? items.map(li).join('') : '<tr><td style="padding:14px 0">이번 주에는 조건을 넘은 브랜드가 없어요.</td></tr>'}</table>
+  ${oyLine ? `<div style="margin-top:12px;color:#333;font-size:14px">🆕 ${esc(oyLine)}</div>` : ''}
   <div style="margin-top:12px;color:#555;font-size:13px">리포트에서 최근 5주 흐름을 보고, 브랜드 카드에서 관심 / 보류 / 제외를 눌러 주세요.</div>
   <div style="margin-top:16px;color:#999;font-size:12px">얼리버드 Early Bud · 매주 월요일 자동 발송</div>
 </div>`;

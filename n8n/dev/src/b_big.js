@@ -2,7 +2,10 @@
 //  ① 올영 페이셜팩 Top100(oy_ranking 탭)에 최근 8주 중 6주 이상 + 처음 들어온 지 8주가 지남
 //     (처음 들어온 지 8주 안은 은지님 '올영 모니터링'이 '막 뜨는 신호'로 봄 → 겹치지 않게)
 //  ② ③ 재수집에서 YouTube 16주 500개를 넘는 속도 (weekly 탭 youtube·over_cap 행, 이번 실행의 지난주)
-// 돌려주는 것: item 1개 { big: [{ brand, reason, oy_weeks_8, oy_best, oy_first, over_cap }], oy_ref_week, oy_note }
+// 돌려주는 것: item 1개 { big: [{ brand, reason, oy_weeks_8, oy_best, oy_first, over_cap }], oy_new: [...], oy_ref_week, oy_note }
+// oy_new (12/9 은지, 올영 '놓치지 않기' M1): oy_ranking 전체 기록에서 처음 Top100에 들어온 지 8주 안인 브랜드.
+//   { brand, first_week, first_rank, best_rank, latest_rank, weeks_in, top30 } · top30 = 첫 진입이 30위 안 → '바로 상위권'
+//   8주가 지나면 알림이 끝나고 위 ① 큰 브랜드 규칙이 이어받음. 큰 브랜드(②)로 잡힌 건 뺌. 근거: score/results/oy_monitoring.md
 const ctx = $('설정 정리').first().json;
 const P = ctx.period;
 const OY_WIN = 8, OY_MIN = 6, OY_NEW = 8;
@@ -42,4 +45,18 @@ for (const it of $('weekly 읽기').all()) {
   if (big.has(k)) { big.get(k).over_cap = n; big.get(k).reason += ` · ${why}`; }
   else big.set(k, { brand: String(r.brand).trim(), reason: why, oy_weeks_8: 0, oy_best: null, oy_first: '', over_cap: n });
 }
-return [{ json: { big: [...big.values()], oy_ref_week: latest, oy_note: note } }];
+// 올영 신규 진입 (최근 8주 안 첫 진입)
+const oy_new = [];
+if (latest) {
+  const since = addDays(latest, -7 * (OY_NEW - 1)); // 기준 주 포함 8주
+  for (const [k, b] of oy) {
+    if (big.has(k)) continue;
+    const ws = [...b.weeks.keys()].sort(), first = ws[0];
+    if (first < since) continue;
+    const ranks = ws.map(w => b.weeks.get(w)), first_rank = b.weeks.get(first);
+    oy_new.push({ brand: b.name, first_week: first, first_rank, best_rank: Math.min(...ranks),
+                  latest_rank: b.weeks.get(latest) ?? null, weeks_in: ws.length, top30: first_rank <= 30 });
+  }
+  oy_new.sort((a, b) => b.first_week.localeCompare(a.first_week) || a.first_rank - b.first_rank);
+}
+return [{ json: { big: [...big.values()], oy_new, oy_ref_week: latest, oy_note: note } }];

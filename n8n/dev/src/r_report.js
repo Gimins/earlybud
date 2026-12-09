@@ -1,6 +1,7 @@
 // 리포트 만들기 (SPEC 6장): GET /report?run_date= → verdicts·scores·approvals 탭을 읽어 주간 리포트 HTML을 만든다.
 // 섹션 ① 이번 주 Top5 + MD 결정 집계 ② 최근 5주 동안 Top5에 든 브랜드 (코드로 계산, 요약 탭 없음)
 // ③ 이미 큰 브랜드(참고): 이번 주 후보 중 Top5에서 뺀 큰 브랜드 (결정 7 올영 상위권 · Y4 YouTube 언급 매우 많음)
+// ④ 올영 신규 진입 (최근 8주): oy_ranking 탭에서 처음 Top100에 든 지 8주 안인 브랜드, 30위 안 첫 진입은 '바로 상위권' (b_big.js와 같은 규칙)
 // 화면 디자인은 지민님 HTML로 바꿀 자리. 데이터는 window.REPORT 하나로 넘긴다 (형식은 n8n/README.md "리포트 데이터").
 const ctx = $('설정 정리').first().json;
 const S = ctx.settings;
@@ -102,10 +103,38 @@ for (const it of $('weekly 읽기').all()) {
 const big = [...bigMap.values()].sort((a, b) => a.brand.localeCompare(b.brand, 'ko'))
   .map(b => ({ ...b, naver_url: `https://search.naver.com/search.naver?where=nexearch&query=${encodeURIComponent(b.brand)}` }));
 
+// ④ 올영 신규 진입 (최근 8주) — b_big.js oy_new와 같은 규칙. 큰 브랜드(③)로 잡힌 건 뺌
+const OY_NEW = 8;
+let oyRows = [];
+try { oyRows = $('oy_ranking 읽기').all().map(i => i.json); } catch (e) { oyRows = []; }
+const oyMap = new Map();
+let oyLatest = '';
+for (const r of oyRows) {
+  const w = toDate(r.week_start), k = keyOf(r.brand), rank = num(r.rank);
+  if (!w || !k || rank == null || w > lastWeek) continue;
+  if (!oyMap.has(k)) oyMap.set(k, { name: String(r.brand).trim(), weeks: new Map() });
+  const m = oyMap.get(k).weeks; m.set(w, Math.min(m.get(w) ?? 999, rank));
+  if (w > oyLatest) oyLatest = w;
+}
+const oy_new = [];
+if (oyLatest) {
+  const since = addDays(oyLatest, -7 * (OY_NEW - 1));
+  for (const [k, b] of oyMap) {
+    if (bigMap.has(k)) continue;
+    const ws = [...b.weeks.keys()].sort(), first = ws[0];
+    if (first < since) continue;
+    const first_rank = b.weeks.get(first);
+    oy_new.push({ brand: b.name, first_week: first, first_rank, best_rank: Math.min(...ws.map(w => b.weeks.get(w))),
+      latest_rank: b.weeks.get(oyLatest) ?? null, weeks_in: ws.length, top30: first_rank <= 30,
+      naver_url: `https://search.naver.com/search.naver?where=nexearch&query=${encodeURIComponent(b.name)}` });
+  }
+  oy_new.sort((a, b) => b.first_week.localeCompare(a.first_week) || a.first_rank - b.first_rank);
+}
+
 const REPORT = {
   category: S.category_name, run_date, period: { from: periodFor(run_date).last_week_start, to: periodFor(run_date).last_week_end },
   window: { from, to: run_date, weeks: WINDOW_WEEKS, runs: windowRuns },
-  top, tally, recent, big,
+  top, tally, recent, big, oy_new, oy_ref_week: oyLatest,
   other_reports: runDates.slice(-8).map(rd => ({ run_date: rd, url: base ? `${base}/report?run_date=${rd}` : '' })),
 };
 
@@ -142,6 +171,12 @@ ${big.length ? `<table style="width:100%;border-collapse:collapse">
 <tr><th ${th}>브랜드</th><th ${th}>이유</th><th ${th}>숫자</th></tr>
 ${big.map(b => `<tr><td ${td}>⚠️ <a href="${esc(b.naver_url)}" target="_blank" rel="noopener" style="color:#2563eb">${esc(b.brand)}</a></td><td ${td}>${esc(b.reason)}</td><td ${td}>${b.G == null ? '-' : `언급 ${fx(b.G)}<br>검색 ${fx(b.S)}`}</td></tr>`).join('')}
 </table>` : '<p style="color:#888">이번 주에는 없어요.</p>'}
+<h2 style="margin:28px 0 4px">올영 신규 진입 (최근 ${OY_NEW}주)</h2>
+<p style="color:#555;margin-top:0">올영 페이셜팩 Top100에 처음 들어온 지 ${OY_NEW}주 안인 브랜드예요${oyLatest ? ` (${esc(oyLatest)} 주 랭킹 기준)` : ''}. 30위 안으로 바로 들어오면 '바로 상위권'으로 표시해요.</p>
+${oy_new.length ? `<table style="width:100%;border-collapse:collapse">
+<tr><th ${th}>브랜드</th><th ${th}>처음 든 주</th><th ${th}>첫 순위</th><th ${th}>최고</th><th ${th}>지금</th></tr>
+${oy_new.map(o => `<tr><td ${td}><a href="${esc(o.naver_url)}" target="_blank" rel="noopener" style="color:#2563eb">${esc(o.brand)}</a>${o.top30 ? ' <span style="padding:1px 8px;border-radius:10px;background:#fff4e5;color:#b45309">바로 상위권</span>' : ''}</td><td ${td}>${esc(o.first_week)}</td><td ${td}>${o.first_rank}위</td><td ${td}>${o.best_rank}위</td><td ${td}>${o.latest_rank == null ? '빠짐' : `${o.latest_rank}위`}</td></tr>`).join('')}
+</table>` : `<p style="color:#888">${oyLatest ? '최근 8주에 새로 들어온 브랜드가 없어요.' : 'oy_ranking 탭이 비어 있어요.'}</p>`}
 ${REPORT.other_reports.length > 1 ? `<p style="margin-top:24px;color:#666">다른 주: ${REPORT.other_reports.map(o => o.run_date === run_date ? `<b>${esc(o.run_date)}</b>` : `<a href="${esc(o.url)}">${esc(o.run_date)}</a>`).join(' · ')}</p>` : ''}
 <script>window.REPORT = ${JSON.stringify(REPORT).replace(/</g, '\\u003c')};</script>`;
 return page(`얼리버드 리포트 ${run_date}`, body);

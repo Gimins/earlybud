@@ -157,6 +157,8 @@ window.REPORT = {
           card_url: "https://.../card?brand=...&run_date=2026-12-07" }],
   tally: { 관심: 1, 보류: 1, 제외: 0, 미정: 3 },
   big: [{ brand: "이니스프리", reason: "올영 페이셜팩 Top100 최근 8주 중 8주 (최고 20위)", G: 1.15, S: 1.23, naver_url: "..." }],  // 이미 큰 브랜드(참고)
+  oy_new: [{ brand: "바로뜬팩", first_week: "2026-11-23", first_rank: 12, best_rank: 8, latest_rank: 8, weeks_in: 2, top30: true, naver_url: "..." }],  // 올영 신규 진입(최근 8주), top30 = '바로 상위권'
+  oy_ref_week: "2026-11-30",  // 올영 랭킹 기준 주 (비면 oy_ranking 탭이 빔)
   recent: [{ brand: "메노킨", first_in: "2026-11-16", times_in_top: 4, in_this_week: true,
              last_verdict: "주목", last_risks: [], trend: "up",          // up | down | flat | new
              series: [{ run_date: "2026-11-16", mentions_4w: 8, in_top: true }],
