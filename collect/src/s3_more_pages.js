@@ -18,7 +18,9 @@ reqs.forEach((r, ri) => {
   const est = ytEstimate(r, p);
   if (live && ytBigEarly(r, p)) { need.push({ ri, rank: r.term_rank, est, skip: true }); return; } // Y4: 바로 큰 브랜드
   // 한 페이지 여유. 검색 1번 최대 yt_max_pages페이지
-  const pages = Math.min(COLLECT.yt_max_pages - 1, Math.max(1, Math.ceil(est / 50)));
+  // 백테스트는 예산 제한이 없으니 추정과 상관없이 끝까지(최대 페이지) 받는다. 추정이 실제보다 작으면
+  // 다음 페이지가 남아 '예산 부족'으로 버려지기 때문 (12/9 은지: 에이프릴스킨 백테스트가 이렇게 실패)
+  const pages = live ? Math.min(COLLECT.yt_max_pages - 1, Math.max(1, Math.ceil(est / 50))) : COLLECT.yt_max_pages - 1;
   need.push({ ri, pages, rank: r.term_rank, est });
 });
 // Y4: 브랜드명 검색이 '언급 매우 많음' 속도(16주 yt_big_per_16w개)를 넘을 것 같은 브랜드는 큰 브랜드 확인용으로
