@@ -116,14 +116,100 @@
     },
     {
       "parameters": {
-        "jsCode": "const c = $('설정 정리').first().json;\nreturn [{ json: { sheet_id: c.sheet_id, mode: 'live', run_date: c.run_date, settings: c.settings } }];"
+        "authentication": "oAuth2",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('설정 정리').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "oy_ranking",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "718800e9-de0b-5a29-bc28-1e39876620c0",
+      "name": "oy_ranking 읽기",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        -120
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "google_sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('설정 정리').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "weekly",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "4a11d5b6-d7cf-5ab5-8c79-05cd9901001f",
+      "name": "weekly 읽기",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1100,
+        -120
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "google_sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── 공통 도구 (여러 Code 노드에 같은 내용이 들어 있음. 고치면 build로 한꺼번에 반영) ──\nconst _d = s => new Date(s + 'T00:00:00Z');\nconst _fmt = x => x.toISOString().slice(0, 10);\nconst addDays = (s, n) => _fmt(new Date(_d(s).getTime() + n * 864e5));\n// run_date 기준 기간. \"지난주\" = run_date 직전의 월~일, 16주 = 지난주를 포함해 거슬러 올라간 월요일 16개\nfunction periodFor(runDate) {\n  const dow = _d(runDate).getUTCDay();\n  const thisMonday = addDays(runDate, -((dow + 6) % 7));\n  const last_week_start = addDays(thisMonday, -7);\n  const last_week_end = addDays(thisMonday, -1);\n  const weeks = [];\n  for (let k = 15; k >= 0; k--) weeks.push(addDays(last_week_start, -7 * k));\n  return {\n    run_date: runDate, last_week_start, last_week_end, weeks,\n    recent4: weeks.slice(12), prior12: weeks.slice(0, 12),\n    start_date: weeks[0], end_date: last_week_end,\n    posts_from: weeks[12], posts_to: last_week_end,\n  };\n}\n// 브랜드 비교용 키: 대소문자·공백·기호 무시\nconst keyOf = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\\s\\-_.·・'’\"(){}\\[\\]!?,&+™®/]/g, '');\n// 날짜 정리: 20261120 / 2026-11-20 / ISO(UTC) → YYYY-MM-DD (한국 날짜)\nconst toDate = v => {\n  const s = String(v ?? '').trim();\n  if (!s) return '';\n  if (/^\\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return s;\n  const t = Date.parse(s);\n  return isNaN(t) ? '' : _fmt(new Date(t + 9 * 3600e3));\n};\n// 웹에서 온 글 정리: 태그·엔티티 제거, 꺾쇠·백틱 제거(구분자 탈출 방지), 공백 정리\nconst clean = s => String(s ?? '')\n  .replace(/<[^>]*>/g, ' ')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&apos;/g, \"'\").replace(/&lt;|&gt;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/[<>`]/g, ' ')\n  .replace(/\\s+/g, ' ').trim();\nconst truthy = v => v === true || /^(true|1|yes|y|o)$/i.test(String(v ?? '').trim());\nconst num = (v, d = null) => {\n  if (v === '' || v == null) return d;\n  const n = Number(String(v).replace(/,/g, ''));\n  return isNaN(n) ? d : n;\n};\nconst list = v => String(v ?? '').split(/[,\\n]/).map(s => s.trim()).filter(Boolean);\nconst kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z', '+09:00');\nconst round2 = x => (x == null || !isFinite(x)) ? null : Math.round(x * 100) / 100;\n// ── 공통 도구 끝 ──\n\n// 이미 큰 브랜드 판정 (결정 7·Y4, 12/9 승재 승인) — Top5에서 빼고 리포트 \"이미 큰 브랜드(참고)\" 칸에 보여 줄 브랜드\n//  ① 올영 페이셜팩 Top100(oy_ranking 탭)에 최근 8주 중 6주 이상 + 처음 들어온 지 8주가 지남\n//     (처음 들어온 지 8주 안은 은지님 '올영 모니터링'이 '막 뜨는 신호'로 봄 → 겹치지 않게)\n//  ② ③ 재수집에서 YouTube 16주 500개를 넘는 속도 (weekly 탭 youtube·over_cap 행, 이번 실행의 지난주)\n// 돌려주는 것: item 1개 { big: [{ brand, reason, oy_weeks_8, oy_best, oy_first, over_cap }], oy_ref_week, oy_note }\nconst ctx = $('설정 정리').first().json;\nconst P = ctx.period;\nconst OY_WIN = 8, OY_MIN = 6, OY_NEW = 8;\n\n// ① 올영: 기준 주 = 이번 실행의 지난주(또는 그 전에 올라온 가장 최근 주). 랭킹은 주가 끝난 뒤 올라와서 늦을 수 있음\nconst oy = new Map(); // brandKey → { name, weeks: Map(week → best rank) }\nlet latest = '';\nfor (const it of $('oy_ranking 읽기').all()) {\n  const r = it.json, w = toDate(r.week_start), k = keyOf(r.brand), rank = num(r.rank);\n  if (!w || !k || rank == null || w > P.last_week_start) continue; // 미래 주는 쓰지 않음 (과거 날짜로 다시 돌릴 때)\n  if (!oy.has(k)) oy.set(k, { name: String(r.brand).trim(), weeks: new Map() });\n  const m = oy.get(k).weeks;\n  m.set(w, Math.min(m.get(w) ?? 999, rank));\n  if (w > latest) latest = w;\n}\nconst big = new Map();\nconst note = !latest ? 'oy_ranking 탭이 비어 있어 올영 기준은 건너뜀' : (latest < P.last_week_start ? `올영 랭킹이 ${latest} 주까지만 있음` : '');\nif (latest) {\n  const win = Array.from({ length: OY_WIN }, (_, i) => addDays(latest, -7 * i));\n  const newLimit = addDays(latest, -7 * OY_NEW); // 이 주 이후에 처음 들어왔으면 '막 뜨는 중'\n  for (const [k, b] of oy) {\n    const inWin = win.filter(w => b.weeks.has(w));\n    const first = [...b.weeks.keys()].sort()[0];\n    if (inWin.length >= OY_MIN && first <= newLimit) {\n      const best = Math.min(...inWin.map(w => b.weeks.get(w)));\n      big.set(k, { brand: b.name, reason: `올영 페이셜팩 Top100 최근 ${OY_WIN}주 중 ${inWin.length}주 (최고 ${best}위)`,\n                   oy_weeks_8: inWin.length, oy_best: best, oy_first: first, over_cap: 0 });\n    }\n  }\n}\n// ② YouTube 언급 매우 많음\nfor (const it of $('weekly 읽기').all()) {\n  const r = it.json;\n  if (r.source !== 'youtube' || r.metric !== 'over_cap' || toDate(r.week_start) !== P.last_week_start) continue;\n  const k = keyOf(r.brand), n = num(r.value, 0);\n  const why = `YouTube 언급 매우 많음 (16주 500개를 넘는 속도, 최근 검색 ${n}개)`;\n  if (big.has(k)) { big.get(k).over_cap = n; big.get(k).reason += ` · ${why}`; }\n  else big.set(k, { brand: String(r.brand).trim(), reason: why, oy_weeks_8: 0, oy_best: null, oy_first: '', over_cap: n });\n}\nreturn [{ json: { big: [...big.values()], oy_ref_week: latest, oy_note: note } }];\n"
+      },
+      "id": "68565baf-e36d-5edf-88e3-5d28e304b77f",
+      "name": "이미 큰 브랜드",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -120
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $('설정 정리').first().json;\n// big_brands: Top N에서 뺄 이미 큰 브랜드 (결정 7·Y4)\nreturn [{ json: { sheet_id: c.sheet_id, mode: 'live', run_date: c.run_date, settings: c.settings, big_brands: $('이미 큰 브랜드').first().json.big } }];"
       },
       "id": "51e6144a-8ac0-5ad7-a802-cc3bc75ad801",
       "name": "④에 넘길 것",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        880,
+        1540,
         80
       ]
     },
@@ -153,7 +239,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
       "position": [
-        1100,
+        1760,
         80
       ],
       "alwaysOutputData": true
@@ -179,7 +265,7 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        1320,
+        1980,
         80
       ],
       "credentials": {
@@ -203,7 +289,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1540,
+        2200,
         80
       ],
       "alwaysOutputData": true
@@ -239,7 +325,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.3,
       "position": [
-        1760,
+        2420,
         80
       ]
     },
@@ -258,7 +344,7 @@
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.9,
       "position": [
-        1980,
+        2640,
         0
       ],
       "onError": "continueRegularOutput"
@@ -282,7 +368,7 @@
       "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
       "typeVersion": 1.3,
       "position": [
-        1920,
+        2580,
         220
       ],
       "credentials": {
@@ -303,7 +389,7 @@
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.3,
       "position": [
-        2120,
+        2780,
         220
       ]
     },
@@ -316,7 +402,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2280,
+        2940,
         0
       ]
     },
@@ -354,7 +440,7 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        2500,
+        3160,
         0
       ],
       "credentials": {
@@ -376,7 +462,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2720,
+        3380,
         80
       ],
       "executeOnce": true
@@ -400,7 +486,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2940,
+        3600,
         80
       ],
       "credentials": {
@@ -422,7 +508,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3160,
+        3820,
         80
       ]
     },
@@ -542,6 +628,39 @@
       ]
     },
     "설정 정리": {
+      "main": [
+        [
+          {
+            "node": "oy_ranking 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "oy_ranking 읽기": {
+      "main": [
+        [
+          {
+            "node": "weekly 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "weekly 읽기": {
+      "main": [
+        [
+          {
+            "node": "이미 큰 브랜드",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "이미 큰 브랜드": {
       "main": [
         [
           {

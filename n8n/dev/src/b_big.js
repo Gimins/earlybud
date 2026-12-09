@@ -1,0 +1,45 @@
+// 이미 큰 브랜드 판정 (결정 7·Y4, 12/9 승재 승인) — Top5에서 빼고 리포트 "이미 큰 브랜드(참고)" 칸에 보여 줄 브랜드
+//  ① 올영 페이셜팩 Top100(oy_ranking 탭)에 최근 8주 중 6주 이상 + 처음 들어온 지 8주가 지남
+//     (처음 들어온 지 8주 안은 은지님 '올영 모니터링'이 '막 뜨는 신호'로 봄 → 겹치지 않게)
+//  ② ③ 재수집에서 YouTube 16주 500개를 넘는 속도 (weekly 탭 youtube·over_cap 행, 이번 실행의 지난주)
+// 돌려주는 것: item 1개 { big: [{ brand, reason, oy_weeks_8, oy_best, oy_first, over_cap }], oy_ref_week, oy_note }
+const ctx = $('설정 정리').first().json;
+const P = ctx.period;
+const OY_WIN = 8, OY_MIN = 6, OY_NEW = 8;
+
+// ① 올영: 기준 주 = 이번 실행의 지난주(또는 그 전에 올라온 가장 최근 주). 랭킹은 주가 끝난 뒤 올라와서 늦을 수 있음
+const oy = new Map(); // brandKey → { name, weeks: Map(week → best rank) }
+let latest = '';
+for (const it of $('oy_ranking 읽기').all()) {
+  const r = it.json, w = toDate(r.week_start), k = keyOf(r.brand), rank = num(r.rank);
+  if (!w || !k || rank == null || w > P.last_week_start) continue; // 미래 주는 쓰지 않음 (과거 날짜로 다시 돌릴 때)
+  if (!oy.has(k)) oy.set(k, { name: String(r.brand).trim(), weeks: new Map() });
+  const m = oy.get(k).weeks;
+  m.set(w, Math.min(m.get(w) ?? 999, rank));
+  if (w > latest) latest = w;
+}
+const big = new Map();
+const note = !latest ? 'oy_ranking 탭이 비어 있어 올영 기준은 건너뜀' : (latest < P.last_week_start ? `올영 랭킹이 ${latest} 주까지만 있음` : '');
+if (latest) {
+  const win = Array.from({ length: OY_WIN }, (_, i) => addDays(latest, -7 * i));
+  const newLimit = addDays(latest, -7 * OY_NEW); // 이 주 이후에 처음 들어왔으면 '막 뜨는 중'
+  for (const [k, b] of oy) {
+    const inWin = win.filter(w => b.weeks.has(w));
+    const first = [...b.weeks.keys()].sort()[0];
+    if (inWin.length >= OY_MIN && first <= newLimit) {
+      const best = Math.min(...inWin.map(w => b.weeks.get(w)));
+      big.set(k, { brand: b.name, reason: `올영 페이셜팩 Top100 최근 ${OY_WIN}주 중 ${inWin.length}주 (최고 ${best}위)`,
+                   oy_weeks_8: inWin.length, oy_best: best, oy_first: first, over_cap: 0 });
+    }
+  }
+}
+// ② YouTube 언급 매우 많음
+for (const it of $('weekly 읽기').all()) {
+  const r = it.json;
+  if (r.source !== 'youtube' || r.metric !== 'over_cap' || toDate(r.week_start) !== P.last_week_start) continue;
+  const k = keyOf(r.brand), n = num(r.value, 0);
+  const why = `YouTube 언급 매우 많음 (16주 500개를 넘는 속도, 최근 검색 ${n}개)`;
+  if (big.has(k)) { big.get(k).over_cap = n; big.get(k).reason += ` · ${why}`; }
+  else big.set(k, { brand: String(r.brand).trim(), reason: why, oy_weeks_8: 0, oy_best: null, oy_first: '', over_cap: n });
+}
+return [{ json: { big: [...big.values()], oy_ref_week: latest, oy_note: note } }];

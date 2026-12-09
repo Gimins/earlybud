@@ -227,6 +227,21 @@ settings `category_queries` 검색어마다 최근 4주 글 → **posts 탭을 �
 - 4주 밖 글은 버림, 같은 URL은 하나만, 카페는 날짜 없음
 - 키: **youtube_api**, **naver_openapi**
 - 한 소스가 실패해도 나머지로 진행. 전부 실패하면 멈춤 → WF-E""", (x0 - 240, y + 180), width=520, height=220, color=6)
+# ── 올영 랭킹 (12/9 승재 승인 결정 7: '이미 큰 브랜드' 판단 + 은지님 올영 모니터링이 같은 탭을 씀) ──
+# 뷰틱스랩 공개 랭킹(키 없음). 지난주·그 전 주 2페이지, 요청 사이 2.5초. 과제(비상업) 용도, 출처 표기.
+code(w, '올영 랭킹 요청', 'oy_requests.js', (x0 - 220, y + 340), executeOnce=True)
+w.add('올영 랭킹 페이지', 'n8n-nodes-base.httpRequest', 4.2, {
+    'method': 'GET', 'url': '={{ $json.url }}',
+    'sendHeaders': True, 'headerParameters': {'parameters': [{'name': 'User-Agent', 'value': 'Mozilla/5.0 (compatible; earlybud-class-project)'}]},
+    'options': {'response': {'response': {'responseFormat': 'text'}},
+                'batching': {'batch': {'batchSize': 1, 'batchInterval': 2500}}}},
+    (x0, y + 340), onError='continueRegularOutput', **RETRY)
+code(w, '올영 랭킹 행', 'oy_rows.js', (x0 + 220, y + 340))
+if_not_empty(w, '올영 행 있나', '={{ $json.key }}', (x0 + 440, y + 340))
+sheets_write(w, 'oy_ranking 쓰기', 'oy_ranking', "$('설정 정리').first().json.sheet_id", (x0 + 660, y + 340), match='key')
+w.link('설정 정리', '올영 랭킹 요청')
+w.chain('올영 랭킹 요청', '올영 랭킹 페이지', '올영 랭킹 행', '올영 행 있나')
+w.link('올영 행 있나', 'oy_ranking 쓰기', out=0)
 w.save('WF-A_collect.json')
 
 # ═════════════ SUB-3: ③ 브랜드별 재수집 ═════════════

@@ -30,6 +30,8 @@ for (const it of $('weekly 읽기').all()) {
 
 // 제외: settings 제외 목록 + MD가 "제외"를 누른 브랜드(그 run_date 이전 기록)
 const excl = new Set(S.exclude_brands.map(keyOf));
+// 이미 큰 브랜드 (결정 7·Y4, 12/9 승재 승인, WF-B '이미 큰 브랜드'가 넘김): 라이브에서 Top N에서 빼고 이유를 scores에 남김
+const bigReason = new Map((inp.big_brands || []).map(b => [keyOf(b.brand), String(b.reason || '이미 큰 브랜드')]));
 const mdExcluded = [];
 for (const it of $('approvals 읽기').all()) {
   const r = it.json;
@@ -69,7 +71,8 @@ for (const rd of evalDates) {
     const flash_past_peak = search_vs_peak != null && search_vs_peak < S.flash_peak_ratio;
     const flash_suspect = flash_spike || flash_past_peak;
     const mentions_4w = y.slice(12).reduce((s, x) => s + x, 0);
-    const excluded = mode === 'live' && (excl.has(k) || mdExcluded.some(e => e.k === k && (!e.d || e.d < rd)));
+    const big_reason = mode === 'live' ? (bigReason.get(k) || '') : '';
+    const excluded = mode === 'live' && (excl.has(k) || !!big_reason || mdExcluded.some(e => e.k === k && (!e.d || e.d < rd)));
     rows.push({
       key: `${rd}|${display.get(k)}`,
       run_date: rd, mode, brand: display.get(k),
@@ -78,7 +81,7 @@ for (const rd of evalDates) {
       pass_min: mentions_4w >= S.min_mentions_4w,
       pass_g: G > 1,
       pass_s: Sv != null && Sv > 1,
-      excluded,
+      excluded, big_reason,
       search_spike: round2(search_spike), search_vs_peak: round2(search_vs_peak),
       flash_spike, flash_past_peak, flash_suspect, // 라이브: 탈락시키지 않고 카드·Slack에 '반짝 의심' 경고로 표시
       // 백테스트 포착: 라이브 1단계(최소 언급)와 같은 문턱을 넘은 뒤에만 G·S를 본다 (노이즈로 'N주 먼저'가 부풀지 않게)

@@ -1,5 +1,6 @@
 // 리포트 만들기 (SPEC 6장): GET /report?run_date= → verdicts·scores·approvals 탭을 읽어 주간 리포트 HTML을 만든다.
 // 섹션 ① 이번 주 Top5 + MD 결정 집계 ② 최근 5주 동안 Top5에 든 브랜드 (코드로 계산, 요약 탭 없음)
+// ③ 이미 큰 브랜드(참고): 이번 주 후보 중 Top5에서 뺀 큰 브랜드 (결정 7 올영 상위권 · Y4 YouTube 언급 매우 많음)
 // 화면 디자인은 지민님 HTML로 바꿀 자리. 데이터는 window.REPORT 하나로 넘긴다 (형식은 n8n/README.md "리포트 데이터").
 const ctx = $('설정 정리').first().json;
 const S = ctx.settings;
@@ -84,10 +85,27 @@ const recent = [...byBrand.entries()].map(([bk, b]) => {
   };
 }).sort((a, b) => b.times_in_top - a.times_in_top || b.first_in.localeCompare(a.first_in));
 
+// ③ 이미 큰 브랜드 (참고)
+const lastWeek = periodFor(run_date).last_week_start;
+const bigMap = new Map();
+for (const r of rowsOf('scores 읽기')) {
+  if (toDate(r.run_date) !== run_date || !String(r.big_reason || '').trim()) continue;
+  bigMap.set(keyOf(r.brand), { brand: String(r.brand), reason: String(r.big_reason), G: num(r.G), S: num(r.S) });
+}
+for (const it of $('weekly 읽기').all()) {
+  const r = it.json;
+  if (r.source !== 'youtube' || r.metric !== 'over_cap' || toDate(r.week_start) !== lastWeek || !r.brand) continue;
+  const k = keyOf(r.brand), why = 'YouTube 언급 매우 많음 (16주 500개를 넘는 속도)';
+  if (bigMap.has(k)) { if (!bigMap.get(k).reason.includes('YouTube')) bigMap.get(k).reason += ` · ${why}`; }
+  else bigMap.set(k, { brand: String(r.brand), reason: why, G: null, S: null });
+}
+const big = [...bigMap.values()].sort((a, b) => a.brand.localeCompare(b.brand, 'ko'))
+  .map(b => ({ ...b, naver_url: `https://search.naver.com/search.naver?where=nexearch&query=${encodeURIComponent(b.brand)}` }));
+
 const REPORT = {
   category: S.category_name, run_date, period: { from: periodFor(run_date).last_week_start, to: periodFor(run_date).last_week_end },
   window: { from, to: run_date, weeks: WINDOW_WEEKS, runs: windowRuns },
-  top, tally, recent,
+  top, tally, recent, big,
   other_reports: runDates.slice(-8).map(rd => ({ run_date: rd, url: base ? `${base}/report?run_date=${rd}` : '' })),
 };
 
@@ -118,6 +136,12 @@ ${recent.map(r => `<tr><td ${td}><a href="${esc(r.card_url)}" style="color:#2563
 <td ${td} title="${esc(r.series.map(p => `${p.run_date}: ${p.mentions_4w ?? '-'}`).join(', '))}">${ARROW[r.trend]} <small style="color:#888">${r.series.map(p => p.mentions_4w ?? '-').join(' · ')}</small></td>
 <td ${td}>${r.last_decision ? badge(r.last_decision.decision) : badge('')}</td></tr>`).join('')}
 </table>
+<h2 style="margin:28px 0 4px">이미 큰 브랜드 (참고)</h2>
+<p style="color:#555;margin-top:0">이번 주 후보였지만 이미 뜬 브랜드라 Top에서 뺐어요. 올영 페이셜팩 Top100에 꾸준히 있거나, YouTube 언급이 아주 많은 브랜드예요.</p>
+${big.length ? `<table style="width:100%;border-collapse:collapse">
+<tr><th ${th}>브랜드</th><th ${th}>이유</th><th ${th}>숫자</th></tr>
+${big.map(b => `<tr><td ${td}>⚠️ <a href="${esc(b.naver_url)}" target="_blank" rel="noopener" style="color:#2563eb">${esc(b.brand)}</a></td><td ${td}>${esc(b.reason)}</td><td ${td}>${b.G == null ? '-' : `언급 ${fx(b.G)}<br>검색 ${fx(b.S)}`}</td></tr>`).join('')}
+</table>` : '<p style="color:#888">이번 주에는 없어요.</p>'}
 ${REPORT.other_reports.length > 1 ? `<p style="margin-top:24px;color:#666">다른 주: ${REPORT.other_reports.map(o => o.run_date === run_date ? `<b>${esc(o.run_date)}</b>` : `<a href="${esc(o.url)}">${esc(o.run_date)}</a>`).join(' · ')}</p>` : ''}
 <script>window.REPORT = ${JSON.stringify(REPORT).replace(/</g, '\\u003c')};</script>`;
 return page(`얼리버드 리포트 ${run_date}`, body);

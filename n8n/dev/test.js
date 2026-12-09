@@ -318,7 +318,7 @@ const repApprovals = [
   { run_date: '2026-12-07', brand: '메노킨', decision: '관심', decided_at: '2026-12-07T11:00' },  // 같은 주 나중 것이 이김
   { run_date: '2026-12-07', brand: '리터니티', decision: '보류', decided_at: '2026-12-07T10:00' },
 ];
-const rep = (query, extra = {}) => run('r_report.js', { '설정 정리': [ctx], '리포트 요청': [{ query }], 'verdicts 읽기': repVerdicts, 'scores 읽기': repScores, 'approvals 읽기': repApprovals, ...extra }, [])[0];
+const rep = (query, extra = {}) => run('r_report.js', { '설정 정리': [ctx], '리포트 요청': [{ query }], 'verdicts 읽기': repVerdicts, 'scores 읽기': repScores, 'approvals 읽기': repApprovals, 'weekly 읽기': [], ...extra }, [])[0];
 const R1 = rep({});
 assert.equal(R1.status, 200);
 const RP = JSON.parse(R1.html.match(/window\.REPORT = (.*);<\/script>/)[1]);
@@ -343,7 +343,55 @@ assert.equal(R2.recent.find(r => r.brand === '메노킨').last_decision, null, '
 assert.equal(rep({ run_date: '2026-12-01' }).status, 404);
 const RX = rep({}, { 'verdicts 읽기': repVerdicts.map(v => ({ ...v, one_line: '<script>alert(1)</script>' })) });
 assert(!RX.html.includes('<script>alert(1)'));
+// 이미 큰 브랜드(참고) 칸: scores의 big_reason + weekly over_cap(그 실행의 지난주)
+const RB = JSON.parse(rep({}, {
+  'scores 읽기': [...repScores, { run_date: '2026-12-07', mode: 'live', brand: '이니스프리', G: 1.15, S: 1.23, big_reason: '올영 페이셜팩 Top100 최근 8주 중 8주 (최고 20위)' },
+                  { run_date: '2026-11-30', mode: 'live', brand: '옛큰브랜드', big_reason: 'x' }],
+  'weekly 읽기': [{ brand: '대형몰', week_start: '2026-11-30', source: 'youtube', metric: 'over_cap', value: 512 },
+                  { brand: '지난대형', week_start: '2026-11-23', source: 'youtube', metric: 'over_cap', value: 600 }],
+}).html.match(/window\.REPORT = (.*);<\/script>/)[1]);
+assert.deepEqual(RB.big.map(b => b.brand), ['대형몰', '이니스프리'], '그 실행 것만');
+assert(RB.big.find(b => b.brand === '대형몰').reason.includes('YouTube'));
+assert(rep({}).html.includes('이번 주에는 없어요'));
+ok('리포트 "이미 큰 브랜드(참고)": 그 주 scores의 이유 + YouTube 500개 초과, 없으면 안내 문구');
 fs.writeFileSync(path.join(require('os').tmpdir(), 'earlybud_report_preview.html'), R1.html);
+
+// 이미 큰 브랜드 판정 (b_big.js): 올영 8주 중 6주 + 첫 진입 8주 지남, YouTube over_cap
+console.log('이미 큰 브랜드');
+{
+  const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const P = ctx.period; // 지난주 11/30
+  const wk = i => addDays(P.last_week_start, -7 * i); // 0 = 지난주
+  const oyRows = [];
+  for (let i = 0; i < 20; i++) oyRows.push({ week_start: wk(i), rank: 13, brand: '메디큐브' });          // 늘 있음 → 큰 브랜드
+  for (let i = 0; i < 6; i++) oyRows.push({ week_start: wk(i), rank: 30, brand: '신상팩' });             // 처음 들어온 지 6주 → 모니터링 몫
+  for (const i of [0, 2, 4, 9, 10, 11]) oyRows.push({ week_start: wk(i), rank: 50, brand: '들락날락' });  // 8주 중 3주 → 아님
+  oyRows.push({ week_start: addDays(P.last_week_start, 7), rank: 1, brand: '미래브랜드' });              // 미래 주 → 안 씀
+  const wkRows = [{ brand: '대형몰', week_start: P.last_week_start, source: 'youtube', metric: 'over_cap', value: 520 },
+                  { brand: '메디큐브', week_start: P.last_week_start, source: 'youtube', metric: 'over_cap', value: 600 }];
+  const bb = run('b_big.js', { '설정 정리': [ctx], 'oy_ranking 읽기': oyRows, 'weekly 읽기': wkRows }, [])[0];
+  const names = bb.big.map(b => b.brand).sort();
+  assert.deepEqual(names, ['대형몰', '메디큐브']);
+  const mc = bb.big.find(b => b.brand === '메디큐브');
+  assert(mc.reason.includes('8주 중 8주') && mc.reason.includes('YouTube')); assert.equal(mc.oy_best, 13);
+  assert.equal(bb.oy_ref_week, P.last_week_start);
+  const empty = run('b_big.js', { '설정 정리': [ctx], 'oy_ranking 읽기': [], 'weekly 읽기': [] }, [])[0];
+  assert.deepEqual(empty.big, []); assert(empty.oy_note.includes('비어'));
+  ok('올영 8주 중 6주 이상 + 처음 들어온 지 8주 지남만 큰 브랜드(막 들어온 신상·들락날락은 아님), YouTube 500개 초과 합침, 미래 주 안 씀');
+  // ④ 점수: big_brands는 Top N에서 빠지고 이유가 scores에 남음
+  const W2 = P.weeks;
+  const wkly = ['메디큐브', '신생'].flatMap(b => W2.flatMap((w, i) => [
+    { brand: b, week_start: w, source: 'youtube', metric: 'mentions', value: i >= 12 ? 10 : 2 },
+    { brand: b, week_start: w, source: 'naver_datalab', metric: 'search_index', value: i >= 12 ? 50 : 10 }]));
+  const inp = { sheet_id: 'S', mode: 'live', run_date: ctx.run_date, settings: ctx.settings, big_brands: bb.big };
+  const sc = run('s4_score.js', { '받기': [inp], 'weekly 읽기': wkly, 'approvals 읽기': [] }, []);
+  const m = sc.find(r => r.brand === '메디큐브'), n = sc.find(r => r.brand === '신생');
+  assert(m.excluded && m.big_reason.includes('올영') && !m.is_top);
+  assert(!n.excluded && n.big_reason === '' && n.is_top && n.rank === 1);
+  const bt = run('s4_score.js', { '받기': [{ ...inp, mode: 'backtest', eval_dates: [ctx.run_date] }], 'weekly 읽기': wkly, 'approvals 읽기': [] }, []);
+  assert(bt.every(r => r.big_reason === ''), '백테스트에는 적용 안 함');
+  ok('④: 이미 큰 브랜드는 Top N에서 빠지고 big_reason이 scores에 남음 (백테스트엔 적용 안 함)');
+}
 ok('리포트: 이번 주 Top5·결정 집계(같은 주는 나중 결정), 최근 5주(처음 든 주·횟수·흐름·마지막 결정), 지난 주 리포트, 없는 주 404, 이스케이프');
 
 // 8. 백테스트

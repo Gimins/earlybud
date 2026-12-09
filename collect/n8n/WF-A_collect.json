@@ -748,6 +748,155 @@
         640,
         600
       ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── 공통 도구 (여러 Code 노드에 같은 내용이 들어 있음. 고치면 build로 한꺼번에 반영) ──\nconst _d = s => new Date(s + 'T00:00:00Z');\nconst _fmt = x => x.toISOString().slice(0, 10);\nconst addDays = (s, n) => _fmt(new Date(_d(s).getTime() + n * 864e5));\n// run_date 기준 기간. \"지난주\" = run_date 직전의 월~일, 16주 = 지난주를 포함해 거슬러 올라간 월요일 16개\nfunction periodFor(runDate) {\n  const dow = _d(runDate).getUTCDay();\n  const thisMonday = addDays(runDate, -((dow + 6) % 7));\n  const last_week_start = addDays(thisMonday, -7);\n  const last_week_end = addDays(thisMonday, -1);\n  const weeks = [];\n  for (let k = 15; k >= 0; k--) weeks.push(addDays(last_week_start, -7 * k));\n  return {\n    run_date: runDate, last_week_start, last_week_end, weeks,\n    recent4: weeks.slice(12), prior12: weeks.slice(0, 12),\n    start_date: weeks[0], end_date: last_week_end,\n    posts_from: weeks[12], posts_to: last_week_end,\n  };\n}\n// 브랜드 비교용 키: 대소문자·공백·기호 무시\nconst keyOf = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\\s\\-_.·・'’\"(){}\\[\\]!?,&+™®/]/g, '');\n// 날짜 정리: 20261120 / 2026-11-20 / ISO(UTC) → YYYY-MM-DD (한국 날짜)\nconst toDate = v => {\n  const s = String(v ?? '').trim();\n  if (!s) return '';\n  if (/^\\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return s;\n  const t = Date.parse(s);\n  return isNaN(t) ? '' : _fmt(new Date(t + 9 * 3600e3));\n};\n// 웹에서 온 글 정리: 태그·엔티티 제거, 꺾쇠·백틱 제거(구분자 탈출 방지), 공백 정리\nconst clean = s => String(s ?? '')\n  .replace(/<[^>]*>/g, ' ')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&apos;/g, \"'\").replace(/&lt;|&gt;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/[<>`]/g, ' ')\n  .replace(/\\s+/g, ' ').trim();\nconst truthy = v => v === true || /^(true|1|yes|y|o)$/i.test(String(v ?? '').trim());\nconst num = (v, d = null) => {\n  if (v === '' || v == null) return d;\n  const n = Number(String(v).replace(/,/g, ''));\n  return isNaN(n) ? d : n;\n};\nconst list = v => String(v ?? '').split(/[,\\n]/).map(s => s.trim()).filter(Boolean);\nconst kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z', '+09:00');\nconst round2 = x => (x == null || !isFinite(x)) ? null : Math.round(x * 100) / 100;\n// ── 공통 도구 끝 ──\n\n// ── 수집 공통 도구 (담당: 여은) ── n8n/dev/src/_helpers.js 뒤에 붙어서 ①·③ Code 노드에 같이 들어감\n// 고치면 `python3 collect/build.py`로 워크플로 JSON을 다시 만든다.\n\n// 수집 기본값. 바꾸고 싶으면 여기 숫자만 고치고 build를 다시 돌린다.\nconst COLLECT = {\n  yt_window_weeks: 16,\n  // ③ 라이브 YouTube 검색 예산(유닛). 하루 무료 한도 10,000 − ① 카테고리 최대 1,600(검색어 4개 × 4페이지)\n  // − videos.list·추가 페이지 여유 1,400. 검색 1번 = 100유닛으로 세고, 모든 브랜드의 첫 검색어 → 둘째 검색어 → …\n  // 순서로 예산이 닿을 때까지 검색한다. 후보 30개면 브랜드당 2~3개, 후보가 적으면 검색어 전부.\n  // 백테스트는 검색어를 다 검색(브랜드별로 따로 돌림). 일치 판정은 언제나 검색어 전부로\n  yt_live_budget_units: 7000,       // ③ YouTube 검색을 몇 주 단위로 나눠서 할지. 10페이지(500개)를 넘는 브랜드가 있으면 줄인다\n  // ③ YouTube 품질·한도 (12/9 승재 승인, 측정 근거는 SPEC 변경 이력)\n  //  - 예산(yt_live_budget_units)은 이제 첫 페이지 + 다음 페이지를 모두 센다 (Y5). 브랜드명 검색이 먼저\n  //  - 지난주에도 v2 방식으로 센 브랜드는 최근 yt_recent_weeks주만 다시 받고 그 전 주는 시트 기록을 쓴다 (Y7)\n  //  - 16주에 yt_big_per_16w개(검색 1번 최대 500개)를 넘는 속도면 '언급 매우 많음 = 큰 브랜드'로 표시하고 더 받지 않는다 (Y4)\n  //  - 제목·설명에 한글이 있는 영상만 센다 (Y2, SPEC 1장 지역: 한국)\n  yt_recent_weeks: 3,\n  yt_big_per_16w: 500,\n  yt_max_pages: 10,\n  yt_count_method: 'v2',     // weekly 행의 count_method. 이 값인 행만 다음 주에 다시 씀 (옛 방식으로 센 주와 섞지 않게)\n  links_per_source: 10,      // ③ 근거 링크: 소스(youtube / naver_blog / naver_cafe)마다 최신 몇 개\n  desc_chars: 300,           // links·posts의 description 앞부분 길이\n  // 브랜드명이 다른 뜻으로도 쓰여서, 같이 나와야 하는 단어 (SPEC 7장: 샤르드는 '멜라필'이나 '마스크'가 같이 있는 영상만)\n  context_words: { '샤르드': ['멜라필', '마스크'] },\n  // ① 카페 글 거르기 (12/5 팀 합의, SPEC 3장): 화제성과 무관한 카페는 빼고, 한 카페가 몰아 올린 글은 검색어당 cafe_cap개까지만.\n  // 홍보 카페는 계속 새로 생겨서 목록보다 상한이 주된 장치. settings 탭에 cafe_exclude·cafe_cap이 있으면 그 값을 씀\n  cafe_cap: 5,\n  cafe_exclude_ids: ['joonggonara', 'baramkor', 'purple4jqa5', 'trtransaction'], // 중고나라, 디아블로2·테일즈런너 거래 카페 (cafe.naver.com/아이디)\n  cafe_exclude_words: ['중고', '거래'],  // 카페 이름에 이 말이 들어가면 제외 (중고 거래·게임 아이템 거래 카페)\n  // 올영 랭킹 모니터링: 뷰틱스랩(beauticslab.com)이 공개하는 올리브영 주간 랭킹 TOP 100. 2026-03-09 주부터 있음.\n  // 과제용(비상업). 한 주에 한 페이지만 받고, 출처를 발표에 표기한다.\n  oy_base: 'https://beauticslab.com/marketing/weekly-rankings',\n  oy_category: 'facial-pack',\n  oy_weeks_back: 2,          // 실행일 기준 지난주·그 전 주를 받는다 (랭킹은 주가 끝난 뒤 올라와서 지난주가 아직 없을 수 있음)\n};\n\n// 월요일 날짜 → ISO 주차 [연, 주] (뷰틱스랩 주소가 ISO 주차를 씀: 2026-06-08 → 2026/24)\nfunction isoWeek(d) {\n  const t = _d(d); const day = (t.getUTCDay() + 6) % 7;\n  const thu = new Date(t.getTime() + (3 - day) * 864e5);\n  const y = thu.getUTCFullYear();\n  const jan4 = new Date(Date.UTC(y, 0, 4));\n  const w1Mon = jan4.getTime() - ((jan4.getUTCDay() + 6) % 7) * 864e5;\n  return [y, 1 + Math.round((thu.getTime() - 3 * 864e5 - w1Mon) / (7 * 864e5))];\n}\nconst oyUrl = weekStart => { const [y, w] = isoWeek(weekStart); return `${COLLECT.oy_base}/${y}/${w}/${COLLECT.oy_category}`; };\n\n// 카페 아이디: https://cafe.naver.com/{아이디}/{글번호} → 아이디 (② 후보 순위에서 \"서로 다른 카페 수\"를 셀 때도 이 방식)\nconst cafeIdOf = url => (String(url || '').match(/cafe\\.naver\\.com\\/([^/?#]+)/i) || [])[1]?.toLowerCase() || '';\n// 카페 거르기 기준: settings(있으면) > COLLECT 기본값\nfunction cafeRules(settings) {\n  const st = settings || {};\n  const ids = st.cafe_exclude != null ? [].concat(st.cafe_exclude).flatMap(x => String(x).split(',')) : COLLECT.cafe_exclude_ids;\n  const cap = Number(st.cafe_cap);\n  return { ids: new Set(ids.map(x => String(x).trim().toLowerCase()).filter(Boolean)),\n           words: COLLECT.cafe_exclude_words, cap: Number.isFinite(cap) && cap > 0 ? cap : COLLECT.cafe_cap };\n}\n\n// YYYY-MM-DD가 속한 주의 월요일\nconst mondayOf = d => addDays(d, -((_d(d).getUTCDay() + 6) % 7));\n// 한국 날짜 0시를 YouTube가 받는 RFC3339(UTC)로: 2026-08-17 → 2026-08-16T15:00:00Z\nconst kstStartUTC = d => `${addDays(d, -1)}T15:00:00Z`;\n\n// 브랜드 일치는 단어 단위로 본다 ('포들'이 '포들러스(신발)'에 걸리지 않게).\n// - 앞: 글 처음이거나 글자·숫자가 아닌 것(띄어쓰기, #, 괄호 등)\n// - 뒤: 글 끝이거나 글자·숫자가 아닌 것. 한국어 조사(은·는·이·가·을·를·의·에·도·로 …)는 붙어도 됨\n// - 띄어쓰기 있는 검색어는 붙여 써도 됨: '메노킨 버블팩'은 '#메노킨버블팩'에도 걸림\n// 그래서 '#바이오던스콜라겐'처럼 브랜드명에 제품명을 붙여 쓴 것은 그 붙인 형태를 검색어로 넣어야 잡힌다.\nconst WORD_CH = '0-9a-z\\\\u3131-\\\\u318e\\\\uac00-\\\\ud7a3';\nconst JOSA = ['이에요', '예요', '이랑', '으로', '에서', '에게', '까지', '부터', '처럼', '보다', '이나', '이고',\n  '은', '는', '이', '가', '을', '를', '의', '에', '와', '과', '도', '로', '랑', '만', '나', '요', '고'];\nconst normText = s => String(s ?? '').normalize('NFKC').toLowerCase();\nconst escRe = s => s.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\nfunction termRegex(term) {\n  const parts = normText(term).split(new RegExp(`[^${WORD_CH}]+`)).filter(Boolean);\n  if (parts.join('').length < 2) return null; // 한 글자짜리는 아무 데나 걸리니 뺀다\n  return new RegExp(`(?:^|[^${WORD_CH}])${parts.map(escRe).join(`[^${WORD_CH}]*`)}(?:${JOSA.join('|')})?(?=$|[^${WORD_CH}])`);\n}\nconst termKeys = terms => [...new Set((terms || []).map(t => normText(t).trim()))].map(termRegex).filter(Boolean);\n// 제목+설명에 브랜드 검색어 중 하나라도 단어로 있고, 문맥 단어가 정해진 브랜드는 그 단어도 있어야 일치 (문맥 단어는 글자 포함: '마스크팩'의 '마스크')\nfunction matchesBrand(text, keys, ctxWords) {\n  const t = normText(text);\n  if (!keys.some(re => re.test(t))) return false;\n  if (ctxWords && ctxWords.length) { const k = keyOf(text); return ctxWords.map(keyOf).some(w => k.includes(w)); }\n  return true;\n}\nconst contextFor = brand => COLLECT.context_words[brand] || COLLECT.context_words[String(brand).trim()] || null;\n\n// 설명란에 utm_ 파라미터가 있으면 광고·제휴 링크로 본다 (SPEC 9장 has_utm)\nconst hasUtm = s => /[?&#;]utm_[a-z]+=/i.test(String(s ?? '')) || /\\butm_(source|medium|campaign|content|term)\\b/i.test(String(s ?? ''));\n\n// URL로 정하는 link_id. 같은 URL은 언제 돌려도 같은 번호라 links 탭을 덮어써도 판정 기록과 어긋나지 않음\nfunction linkId(url) {\n  let h = 0x811c9dc5;\n  const s = String(url);\n  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }\n  return 'L' + h.toString(16).padStart(8, '0');\n}\n\n// HTTP Request 노드가 실패를 결과로 넘긴 item인가 (onError: continueRegularOutput)\nconst isErr = j => !!(j && (j.error || (j.json && j.json.error)));\nconst errText = j => { const e = j.error; return typeof e === 'string' ? e : (e && (e.message || e.description)) || JSON.stringify(e).slice(0, 200); };\n// 입력 item이 몇 번째 요청에서 나왔는지 (HTTP 노드가 붙여 주는 pairedItem)\nconst pairedIndex = it => {\n  const p = it && it.pairedItem;\n  if (p == null) return null;\n  if (typeof p === 'number') return p;\n  if (Array.isArray(p)) return p.length ? p[0].item : null;\n  return p.item ?? null;\n};\nconst ytUrl = id => `https://www.youtube.com/watch?v=${id}`;\n// 실행되지 않은 노드(IF로 건너뛴 쪽)를 읽으면 n8n이 오류를 내므로 빈 목록으로\nconst safeAll = name => { try { return $(name).all(); } catch (e) { return []; } };\n// 브랜드 검색어 변형: 브랜드명 + search_terms, 중복·빈 값 제거\n// 한국어 콘텐츠: 제목·설명에 한글이 한 글자라도 있으면 (Y2)\nconst hasKorean = s => /[\\uac00-\\ud7a3]/.test(String(s ?? ''));\nconst brandTerms = b => [...new Set([b.brand, ...(b.search_terms || [])].map(s => String(s ?? '').trim()).filter(Boolean))];\n// ── 수집 공통 도구 끝 ──\n\n// 올영 랭킹 1/2 — 받을 주 고르기 (은지님 \"올영 모니터링\" 제안, 담당: 여은)\n// 실행일(월요일) 기준 지난주부터 COLLECT.oy_weeks_back주. 랭킹은 주가 끝난 뒤 올라와서 지난주가 아직 없을 수 있어\n// 그 전 주도 같이 받는다 (oy_ranking 탭은 key로 덮어써서 겹쳐도 괜찮음).\n// 입력: 설정 정리 { run_date } 또는 받기 { weeks: [...월요일] } (과거 주를 한꺼번에 받을 때)\nconst ctx = $('설정 정리').first().json;\nconst thisMonday = mondayOf(toDate(ctx.run_date));\nconst weeks = (ctx.oy_weeks && ctx.oy_weeks.length)\n  ? ctx.oy_weeks.map(toDate).filter(Boolean)\n  : Array.from({ length: COLLECT.oy_weeks_back }, (_, i) => addDays(thisMonday, -7 * (i + 1)));\nreturn weeks.map(week_start => ({ json: { week_start, url: oyUrl(week_start) } }));\n"
+      },
+      "id": "310e9756-eac7-5fc3-b757-73048f4b5369",
+      "name": "올영 랭킹 요청",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        760
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (compatible; earlybud-class-project)"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 2500
+            }
+          }
+        }
+      },
+      "id": "e778ebe2-d346-5724-925d-6e9852e5457e",
+      "name": "올영 랭킹 페이지",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        760
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── 공통 도구 (여러 Code 노드에 같은 내용이 들어 있음. 고치면 build로 한꺼번에 반영) ──\nconst _d = s => new Date(s + 'T00:00:00Z');\nconst _fmt = x => x.toISOString().slice(0, 10);\nconst addDays = (s, n) => _fmt(new Date(_d(s).getTime() + n * 864e5));\n// run_date 기준 기간. \"지난주\" = run_date 직전의 월~일, 16주 = 지난주를 포함해 거슬러 올라간 월요일 16개\nfunction periodFor(runDate) {\n  const dow = _d(runDate).getUTCDay();\n  const thisMonday = addDays(runDate, -((dow + 6) % 7));\n  const last_week_start = addDays(thisMonday, -7);\n  const last_week_end = addDays(thisMonday, -1);\n  const weeks = [];\n  for (let k = 15; k >= 0; k--) weeks.push(addDays(last_week_start, -7 * k));\n  return {\n    run_date: runDate, last_week_start, last_week_end, weeks,\n    recent4: weeks.slice(12), prior12: weeks.slice(0, 12),\n    start_date: weeks[0], end_date: last_week_end,\n    posts_from: weeks[12], posts_to: last_week_end,\n  };\n}\n// 브랜드 비교용 키: 대소문자·공백·기호 무시\nconst keyOf = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\\s\\-_.·・'’\"(){}\\[\\]!?,&+™®/]/g, '');\n// 날짜 정리: 20261120 / 2026-11-20 / ISO(UTC) → YYYY-MM-DD (한국 날짜)\nconst toDate = v => {\n  const s = String(v ?? '').trim();\n  if (!s) return '';\n  if (/^\\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return s;\n  const t = Date.parse(s);\n  return isNaN(t) ? '' : _fmt(new Date(t + 9 * 3600e3));\n};\n// 웹에서 온 글 정리: 태그·엔티티 제거, 꺾쇠·백틱 제거(구분자 탈출 방지), 공백 정리\nconst clean = s => String(s ?? '')\n  .replace(/<[^>]*>/g, ' ')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&apos;/g, \"'\").replace(/&lt;|&gt;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/[<>`]/g, ' ')\n  .replace(/\\s+/g, ' ').trim();\nconst truthy = v => v === true || /^(true|1|yes|y|o)$/i.test(String(v ?? '').trim());\nconst num = (v, d = null) => {\n  if (v === '' || v == null) return d;\n  const n = Number(String(v).replace(/,/g, ''));\n  return isNaN(n) ? d : n;\n};\nconst list = v => String(v ?? '').split(/[,\\n]/).map(s => s.trim()).filter(Boolean);\nconst kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z', '+09:00');\nconst round2 = x => (x == null || !isFinite(x)) ? null : Math.round(x * 100) / 100;\n// ── 공통 도구 끝 ──\n\n// ── 수집 공통 도구 (담당: 여은) ── n8n/dev/src/_helpers.js 뒤에 붙어서 ①·③ Code 노드에 같이 들어감\n// 고치면 `python3 collect/build.py`로 워크플로 JSON을 다시 만든다.\n\n// 수집 기본값. 바꾸고 싶으면 여기 숫자만 고치고 build를 다시 돌린다.\nconst COLLECT = {\n  yt_window_weeks: 16,\n  // ③ 라이브 YouTube 검색 예산(유닛). 하루 무료 한도 10,000 − ① 카테고리 최대 1,600(검색어 4개 × 4페이지)\n  // − videos.list·추가 페이지 여유 1,400. 검색 1번 = 100유닛으로 세고, 모든 브랜드의 첫 검색어 → 둘째 검색어 → …\n  // 순서로 예산이 닿을 때까지 검색한다. 후보 30개면 브랜드당 2~3개, 후보가 적으면 검색어 전부.\n  // 백테스트는 검색어를 다 검색(브랜드별로 따로 돌림). 일치 판정은 언제나 검색어 전부로\n  yt_live_budget_units: 7000,       // ③ YouTube 검색을 몇 주 단위로 나눠서 할지. 10페이지(500개)를 넘는 브랜드가 있으면 줄인다\n  // ③ YouTube 품질·한도 (12/9 승재 승인, 측정 근거는 SPEC 변경 이력)\n  //  - 예산(yt_live_budget_units)은 이제 첫 페이지 + 다음 페이지를 모두 센다 (Y5). 브랜드명 검색이 먼저\n  //  - 지난주에도 v2 방식으로 센 브랜드는 최근 yt_recent_weeks주만 다시 받고 그 전 주는 시트 기록을 쓴다 (Y7)\n  //  - 16주에 yt_big_per_16w개(검색 1번 최대 500개)를 넘는 속도면 '언급 매우 많음 = 큰 브랜드'로 표시하고 더 받지 않는다 (Y4)\n  //  - 제목·설명에 한글이 있는 영상만 센다 (Y2, SPEC 1장 지역: 한국)\n  yt_recent_weeks: 3,\n  yt_big_per_16w: 500,\n  yt_max_pages: 10,\n  yt_count_method: 'v2',     // weekly 행의 count_method. 이 값인 행만 다음 주에 다시 씀 (옛 방식으로 센 주와 섞지 않게)\n  links_per_source: 10,      // ③ 근거 링크: 소스(youtube / naver_blog / naver_cafe)마다 최신 몇 개\n  desc_chars: 300,           // links·posts의 description 앞부분 길이\n  // 브랜드명이 다른 뜻으로도 쓰여서, 같이 나와야 하는 단어 (SPEC 7장: 샤르드는 '멜라필'이나 '마스크'가 같이 있는 영상만)\n  context_words: { '샤르드': ['멜라필', '마스크'] },\n  // ① 카페 글 거르기 (12/5 팀 합의, SPEC 3장): 화제성과 무관한 카페는 빼고, 한 카페가 몰아 올린 글은 검색어당 cafe_cap개까지만.\n  // 홍보 카페는 계속 새로 생겨서 목록보다 상한이 주된 장치. settings 탭에 cafe_exclude·cafe_cap이 있으면 그 값을 씀\n  cafe_cap: 5,\n  cafe_exclude_ids: ['joonggonara', 'baramkor', 'purple4jqa5', 'trtransaction'], // 중고나라, 디아블로2·테일즈런너 거래 카페 (cafe.naver.com/아이디)\n  cafe_exclude_words: ['중고', '거래'],  // 카페 이름에 이 말이 들어가면 제외 (중고 거래·게임 아이템 거래 카페)\n  // 올영 랭킹 모니터링: 뷰틱스랩(beauticslab.com)이 공개하는 올리브영 주간 랭킹 TOP 100. 2026-03-09 주부터 있음.\n  // 과제용(비상업). 한 주에 한 페이지만 받고, 출처를 발표에 표기한다.\n  oy_base: 'https://beauticslab.com/marketing/weekly-rankings',\n  oy_category: 'facial-pack',\n  oy_weeks_back: 2,          // 실행일 기준 지난주·그 전 주를 받는다 (랭킹은 주가 끝난 뒤 올라와서 지난주가 아직 없을 수 있음)\n};\n\n// 월요일 날짜 → ISO 주차 [연, 주] (뷰틱스랩 주소가 ISO 주차를 씀: 2026-06-08 → 2026/24)\nfunction isoWeek(d) {\n  const t = _d(d); const day = (t.getUTCDay() + 6) % 7;\n  const thu = new Date(t.getTime() + (3 - day) * 864e5);\n  const y = thu.getUTCFullYear();\n  const jan4 = new Date(Date.UTC(y, 0, 4));\n  const w1Mon = jan4.getTime() - ((jan4.getUTCDay() + 6) % 7) * 864e5;\n  return [y, 1 + Math.round((thu.getTime() - 3 * 864e5 - w1Mon) / (7 * 864e5))];\n}\nconst oyUrl = weekStart => { const [y, w] = isoWeek(weekStart); return `${COLLECT.oy_base}/${y}/${w}/${COLLECT.oy_category}`; };\n\n// 카페 아이디: https://cafe.naver.com/{아이디}/{글번호} → 아이디 (② 후보 순위에서 \"서로 다른 카페 수\"를 셀 때도 이 방식)\nconst cafeIdOf = url => (String(url || '').match(/cafe\\.naver\\.com\\/([^/?#]+)/i) || [])[1]?.toLowerCase() || '';\n// 카페 거르기 기준: settings(있으면) > COLLECT 기본값\nfunction cafeRules(settings) {\n  const st = settings || {};\n  const ids = st.cafe_exclude != null ? [].concat(st.cafe_exclude).flatMap(x => String(x).split(',')) : COLLECT.cafe_exclude_ids;\n  const cap = Number(st.cafe_cap);\n  return { ids: new Set(ids.map(x => String(x).trim().toLowerCase()).filter(Boolean)),\n           words: COLLECT.cafe_exclude_words, cap: Number.isFinite(cap) && cap > 0 ? cap : COLLECT.cafe_cap };\n}\n\n// YYYY-MM-DD가 속한 주의 월요일\nconst mondayOf = d => addDays(d, -((_d(d).getUTCDay() + 6) % 7));\n// 한국 날짜 0시를 YouTube가 받는 RFC3339(UTC)로: 2026-08-17 → 2026-08-16T15:00:00Z\nconst kstStartUTC = d => `${addDays(d, -1)}T15:00:00Z`;\n\n// 브랜드 일치는 단어 단위로 본다 ('포들'이 '포들러스(신발)'에 걸리지 않게).\n// - 앞: 글 처음이거나 글자·숫자가 아닌 것(띄어쓰기, #, 괄호 등)\n// - 뒤: 글 끝이거나 글자·숫자가 아닌 것. 한국어 조사(은·는·이·가·을·를·의·에·도·로 …)는 붙어도 됨\n// - 띄어쓰기 있는 검색어는 붙여 써도 됨: '메노킨 버블팩'은 '#메노킨버블팩'에도 걸림\n// 그래서 '#바이오던스콜라겐'처럼 브랜드명에 제품명을 붙여 쓴 것은 그 붙인 형태를 검색어로 넣어야 잡힌다.\nconst WORD_CH = '0-9a-z\\\\u3131-\\\\u318e\\\\uac00-\\\\ud7a3';\nconst JOSA = ['이에요', '예요', '이랑', '으로', '에서', '에게', '까지', '부터', '처럼', '보다', '이나', '이고',\n  '은', '는', '이', '가', '을', '를', '의', '에', '와', '과', '도', '로', '랑', '만', '나', '요', '고'];\nconst normText = s => String(s ?? '').normalize('NFKC').toLowerCase();\nconst escRe = s => s.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\nfunction termRegex(term) {\n  const parts = normText(term).split(new RegExp(`[^${WORD_CH}]+`)).filter(Boolean);\n  if (parts.join('').length < 2) return null; // 한 글자짜리는 아무 데나 걸리니 뺀다\n  return new RegExp(`(?:^|[^${WORD_CH}])${parts.map(escRe).join(`[^${WORD_CH}]*`)}(?:${JOSA.join('|')})?(?=$|[^${WORD_CH}])`);\n}\nconst termKeys = terms => [...new Set((terms || []).map(t => normText(t).trim()))].map(termRegex).filter(Boolean);\n// 제목+설명에 브랜드 검색어 중 하나라도 단어로 있고, 문맥 단어가 정해진 브랜드는 그 단어도 있어야 일치 (문맥 단어는 글자 포함: '마스크팩'의 '마스크')\nfunction matchesBrand(text, keys, ctxWords) {\n  const t = normText(text);\n  if (!keys.some(re => re.test(t))) return false;\n  if (ctxWords && ctxWords.length) { const k = keyOf(text); return ctxWords.map(keyOf).some(w => k.includes(w)); }\n  return true;\n}\nconst contextFor = brand => COLLECT.context_words[brand] || COLLECT.context_words[String(brand).trim()] || null;\n\n// 설명란에 utm_ 파라미터가 있으면 광고·제휴 링크로 본다 (SPEC 9장 has_utm)\nconst hasUtm = s => /[?&#;]utm_[a-z]+=/i.test(String(s ?? '')) || /\\butm_(source|medium|campaign|content|term)\\b/i.test(String(s ?? ''));\n\n// URL로 정하는 link_id. 같은 URL은 언제 돌려도 같은 번호라 links 탭을 덮어써도 판정 기록과 어긋나지 않음\nfunction linkId(url) {\n  let h = 0x811c9dc5;\n  const s = String(url);\n  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }\n  return 'L' + h.toString(16).padStart(8, '0');\n}\n\n// HTTP Request 노드가 실패를 결과로 넘긴 item인가 (onError: continueRegularOutput)\nconst isErr = j => !!(j && (j.error || (j.json && j.json.error)));\nconst errText = j => { const e = j.error; return typeof e === 'string' ? e : (e && (e.message || e.description)) || JSON.stringify(e).slice(0, 200); };\n// 입력 item이 몇 번째 요청에서 나왔는지 (HTTP 노드가 붙여 주는 pairedItem)\nconst pairedIndex = it => {\n  const p = it && it.pairedItem;\n  if (p == null) return null;\n  if (typeof p === 'number') return p;\n  if (Array.isArray(p)) return p.length ? p[0].item : null;\n  return p.item ?? null;\n};\nconst ytUrl = id => `https://www.youtube.com/watch?v=${id}`;\n// 실행되지 않은 노드(IF로 건너뛴 쪽)를 읽으면 n8n이 오류를 내므로 빈 목록으로\nconst safeAll = name => { try { return $(name).all(); } catch (e) { return []; } };\n// 브랜드 검색어 변형: 브랜드명 + search_terms, 중복·빈 값 제거\n// 한국어 콘텐츠: 제목·설명에 한글이 한 글자라도 있으면 (Y2)\nconst hasKorean = s => /[\\uac00-\\ud7a3]/.test(String(s ?? ''));\nconst brandTerms = b => [...new Set([b.brand, ...(b.search_terms || [])].map(s => String(s ?? '').trim()).filter(Boolean))];\n// ── 수집 공통 도구 끝 ──\n\n// 올영 랭킹 2/2 — 페이지 HTML에서 oy_ranking 행 만들기 (TOP 100)\n// 입력: HTTP Request 노드(응답 형식 Text → json.data에 HTML). 아직 안 올라온 주(404)는 건너뜀.\n// 칸: key(week_start|rank) · week_start · rank · rank_change(+오름/−내림/0 그대로/빈칸 새로 들어옴) · brand · product ·\n//     product_id(올리브영 상품번호) · price · rating · reviews · reviews_added · url · collected_at\nconst reqs = $('올영 랭킹 요청').all().map(i => i.json);\nconst now = kstNow();\nconst strip = h => clean(String(h).replace(/<[^>]+>/g, ' ')).replace(/\\s+/g, ' ').trim();\nconst n = v => { const m = String(v).replace(/,/g, '').match(/-?\\d+(\\.\\d+)?/); return m ? Number(m[0]) : ''; };\nconst out = [];\n$input.all().forEach((it, k) => {\n  const req = reqs[pairedIndex(it) ?? k] || {};\n  const j = it.json || {};\n  if (isErr(j)) return;                                  // 404 등: 아직 없는 주\n  const html = String(j.data ?? j.body ?? '');\n  const title = (html.match(/<title>([\\s\\S]*?)<\\/title>/) || [])[1] || '';\n  if (!html || /404/.test(title)) return;\n  // 제목의 첫 날짜가 그 주 월요일: \"페이셜팩 2026.6.8 ~ 14 TOP 100\"\n  const t = title.match(/(\\d{4})\\.(\\d{1,2})\\.(\\d{1,2})/);\n  const week_start = t ? `${t[1]}-${t[2].padStart(2, '0')}-${t[3].padStart(2, '0')}` : req.week_start;\n  const body = (html.match(/<tbody[^>]*>([\\s\\S]*?)<\\/tbody>/) || [])[1] || '';\n  for (const tr of body.match(/<tr[^>]*>[\\s\\S]*?<\\/tr>/g) || []) {\n    const td = (tr.match(/<td[^>]*>[\\s\\S]*?<\\/td>/g) || []).map(strip);\n    if (td.length < 7) continue;\n    const head = td[0].match(/^(\\d+)\\s*(.*)$/);\n    if (!head) continue;\n    const rank = Number(head[1]);\n    const mark = head[2].trim();\n    const rank_change = /^▲/.test(mark) ? n(mark) : /^▼/.test(mark) ? -n(mark) : /^-$/.test(mark) ? 0 : '';\n    const [reviews, added] = td[6].split('+').map(x => n(x));\n    const img = (tr.match(/src=\"([^\"]+)\"/) || [])[1] || '';\n    out.push({ json: {\n      key: `${week_start}|${rank}`, week_start, rank, rank_change,\n      brand: td[3], product: td[2], product_id: (img.match(/(A\\d{12})/) || [])[1] || '',\n      price: n(td[4]), rating: n(td[5]), reviews, reviews_added: added ?? '',\n      url: req.url || '', collected_at: now,\n    } });\n  }\n});\nreturn out;\n"
+      },
+      "id": "776fceb6-efce-5601-9c14-417fcc0fbf23",
+      "name": "올영 랭킹 행",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "ca90479d-f784-5e37-aad9-b88aa8dbf4bf",
+              "leftValue": "={{ $json.key }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "908bb8ac-f95b-59f8-a94b-0ce1135a7dc7",
+      "name": "올영 행 있나",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1320,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('설정 정리').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "oy_ranking",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "key"
+          ],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "insertInNewColumn"
+        }
+      },
+      "id": "4ffed2ee-1ae0-52b0-9438-9742a7dd0540",
+      "name": "oy_ranking 쓰기",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1540,
+        760
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "google_sheets"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     }
   ],
   "connections": {
@@ -827,6 +976,11 @@
         [
           {
             "node": "① YouTube 요청",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "올영 랭킹 요청",
             "type": "main",
             "index": 0
           }
@@ -1032,6 +1186,50 @@
         [
           {
             "node": "posts 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "올영 랭킹 요청": {
+      "main": [
+        [
+          {
+            "node": "올영 랭킹 페이지",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "올영 랭킹 페이지": {
+      "main": [
+        [
+          {
+            "node": "올영 랭킹 행",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "올영 랭킹 행": {
+      "main": [
+        [
+          {
+            "node": "올영 행 있나",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "올영 행 있나": {
+      "main": [
+        [
+          {
+            "node": "oy_ranking 쓰기",
             "type": "main",
             "index": 0
           }
