@@ -103,6 +103,36 @@ const noAlias = run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 �
 assert.equal(noAlias.length, 1);
 assert.equal(noAlias[0].brand, '메노킨');
 ok('별칭 설정 없이도 as_written으로 같은 브랜드 묶음');
+// 결정 1: 카페는 서로 다른 카페 수로 셈 / 결정 Y3': 괄호 표기·영문 4글자 미만은 검색어에서 뺌
+{
+  const mk = (id, source, url) => ({ post_id: id, source, url, title: id });
+  const P = [];
+  for (let i = 0; i < 12; i++) P.push(mk(`b${i}`, 'naver_blog', `https://blog/${i}`));
+  for (let i = 0; i < 9; i++) P.push(mk(`c${i}`, 'naver_cafe', `https://cafe.naver.com/promo${i % 2}/${i}`));
+  for (let i = 0; i < 3; i++) P.push(mk(`n${i}`, 'youtube', `https://youtu.be/n${i}`));
+  const name = id => id[0] === 'b' ? '대형' : id[0] === 'c' ? '몰아올림' : '신생';
+  const L = [{ output: { items: P.map(p => ({ post_id: p.post_id, brands: [{ brand: name(p.post_id), as_written: '', product: '' }] })) } }];
+  const c2 = JSON.parse(JSON.stringify(ctx)); c2.settings.candidate_cap = 2;
+  const R = Object.fromEntries(run('a_merge_brands.js', { '설정 정리': [c2], '게시물 고르기': [{ posts: P }], '브랜드 추출': L }, []).map(r => [r.brand, r]));
+  assert.equal(R['몰아올림'].post_count, 9); assert.equal(R['몰아올림'].cafe_count, 2); assert.equal(R['몰아올림'].slot_count, 2);
+  assert.equal(R['신생'].slot_count, 3);
+  assert(R['대형'].selected && R['신생'].selected && !R['몰아올림'].selected, '카페 9글이 2곳이면 2로 세서 밀림');
+  ok('카페는 서로 다른 카페 수로 세서 순위 (글 수는 post_count에 그대로 기록)');
+  const L2 = [{ output: { items: [
+    { post_id: 'n0', brands: [{ brand: '에가', as_written: 'EGA', product: '겔마스크팩' }] },
+    { post_id: 'n1', brands: [{ brand: '에가', as_written: '에가(EGA)', product: '' }] },
+    { post_id: 'n2', brands: [{ brand: '에가', as_written: 'Egamask', product: '' }] } ] } }];
+  const e = run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 고르기': [{ posts: P }], '브랜드 추출': L2 }, [])[0];
+  assert.deepEqual(e.search_terms.split(', '), ['에가', 'Egamask', '에가 겔마스크팩']);
+  assert(e.aliases.includes('EGA'), '별칭 기록은 그대로, 검색어에서만 뺌');
+  ok("검색어: 괄호 표기·영문 4글자 미만(EGA) 빼고 브랜드명·4글자 이상 영문·제품명은 유지");
+}
+{
+  const s1 = run('settings.js', { '상수': [{ sheet_id: 'S' }] }, [{ key: 'cafe_cap', value: '10' }, { key: 'cafe_exclude', value: 'a, b' }])[0].settings;
+  assert.equal(s1.cafe_cap, '10'); assert.deepEqual(s1.cafe_exclude, ['a', 'b']);
+  assert.equal(run('settings.js', { '상수': [{ sheet_id: 'S' }] }, [])[0].settings.cafe_exclude, null, '비우면 수집 코드 기본 제외 목록');
+  ok('settings: cafe_cap·cafe_exclude를 수집 코드로 넘김 (비우면 기본값)');
+}
 const rowsOnly = run('a_rows_only.js', {}, merged);
 assert(!Object.keys(rowsOnly[0]).some(k => k.startsWith('_')));
 const sub3 = run('a_to_sub3.js', { '설정 정리': [ctx], '브랜드 합치기': merged }, rowsOnly)[0];

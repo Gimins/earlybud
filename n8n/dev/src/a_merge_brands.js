@@ -1,4 +1,5 @@
-// ② 정제 3/3 — 브랜드 합치기: 묶음별 LLM 결과를 합쳐 표기를 통일하고, 글 수로 줄 세워 candidates 행을 만든다.
+// ② 정제 3/3 — 브랜드 합치기: 묶음별 LLM 결과를 합쳐 표기를 통일하고, 언급으로 줄 세워 candidates 행을 만든다.
+// 언급(slot_count) = 블로그·YouTube 글 수 + 서로 다른 카페 수 (결정 1, 12/9 승인: 몇몇 카페가 몰아 올린 브랜드가 자리를 차지하지 않게)
 // 표기 통일 3단계: ① 규칙(대소문자·공백·기호 무시) → ② 같은 글에서 LLM이 묶은 표기(as_written) + settings의 brand_aliases → ③ 같은 키끼리 합침
 const ctx = $('설정 정리').first().json;
 const S = ctx.settings;
@@ -67,6 +68,11 @@ for (const m of mentions) {
 }
 
 const hasHangul = s => /[가-힣]/.test(s);
+// 카페 아이디: cafe.naver.com/{아이디}/글번호. 주소 꼴이 다르면 주소 전체를 한 카페로
+const cafeId = url => { const m = String(url || '').match(/cafe\.naver\.com\/([^/?#]+)/i); return m ? m[1].toLowerCase() : String(url || ''); };
+// ③ YouTube 검색어로 쓰지 않을 표기 (결정 Y3', 12/9 승인): 괄호가 든 표기(랩고니(LAB GONY.)), 영문 4글자 미만(EGA·VT).
+// 짧은 영문은 다른 뜻과 겹쳐 해외 영상이 잔뜩 걸렸다(에가 'EGA' 500개 중 대부분이 인도네시아 선수). 브랜드명 자체는 늘 남김
+const searchable = t => !/[()]/.test(t) && !(/^[A-Za-z0-9 .&'+-]+$/.test(t) && t.replace(/[^A-Za-z]/g, '').length < 4);
 // 이전 실행의 candidates (first_seen 계산용)
 const firstSeen = new Map();
 for (const it of $input.all()) {
@@ -91,11 +97,13 @@ for (const g of groups.values()) {
     .filter(([p]) => p.length >= 2)
     .sort((a, b) => b[1] - a[1]);
   const product = products.length ? products[0][0] : '';
-  const search_terms = [...new Set([brand, ...aliases.filter(a => keyOf(a).length >= 2).slice(0, 3), product ? `${brand} ${product}` : ''].filter(Boolean))].slice(0, 5);
+  const search_terms = [...new Set([brand, ...aliases.filter(a => keyOf(a).length >= 2 && searchable(a)).slice(0, 3), product ? `${brand} ${product}` : ''].filter(Boolean))].slice(0, 5);
   const postIds = [...g.posts];
   const sources = [...new Set(postIds.map(p => postMeta.get(p)?.source).filter(Boolean))];
   const sample_urls = postIds.map(p => postMeta.get(p)?.url).filter(Boolean).slice(0, 3);
   const knownFirst = [...g.keys].map(k => firstSeen.get(k)).filter(Boolean).sort()[0];
+  const cafes = new Set(postIds.map(p => postMeta.get(p)).filter(m => m && m.source === 'naver_cafe').map(m => cafeId(m.url)));
+  const nonCafe = postIds.filter(p => postMeta.get(p)?.source !== 'naver_cafe').length;
   const first_seen = knownFirst && knownFirst < run_date ? knownFirst : run_date;
   rows.push({
     key: `${run_date}|${brand}`,
@@ -104,6 +112,8 @@ for (const g of groups.values()) {
     product,
     search_terms: search_terms.join(', '),
     post_count: postIds.length,
+    cafe_count: cafes.size,
+    slot_count: nonCafe + cafes.size,
     sources: sources.join(', '),
     sample_urls: sample_urls.join(' '),
     first_seen,
@@ -115,7 +125,7 @@ for (const g of groups.values()) {
     _search_terms: search_terms,
   });
 }
-rows.sort((a, b) => b.post_count - a.post_count || a.brand.localeCompare(b.brand, 'ko'));
+rows.sort((a, b) => b.slot_count - a.slot_count || b.post_count - a.post_count || a.brand.localeCompare(b.brand, 'ko'));
 rows.forEach((r, i) => {
   r.rank = i + 1;
   r.selected = i < S.candidate_cap;

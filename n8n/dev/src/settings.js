@@ -15,6 +15,7 @@ const DEF = {
   brand_aliases: '',
   min_mentions_4w: 5,
   candidate_cap: 30,
+  cafe_cap: '',
   top_n: 5,
   ad_flag_ratio: 0.5,
   min_evidence: 3,
@@ -39,6 +40,9 @@ const settings = {
   brand_aliases: String(v('brand_aliases')),
   min_mentions_4w: num(v('min_mentions_4w'), 5),
   candidate_cap: num(v('candidate_cap'), 30),
+  // ① 카페 거르기 (결정 6, 여은 collect/src/_collect.js가 읽음): 비우면 수집 코드 기본값(상한 5, 거래 카페 4곳)
+  cafe_cap: String(v('cafe_cap')),
+  cafe_exclude: raw.cafe_exclude ? list(raw.cafe_exclude) : null,
   top_n: num(v('top_n'), 5),
   ad_flag_ratio: num(v('ad_flag_ratio'), 0.5),
   min_evidence: num(v('min_evidence'), 3),
