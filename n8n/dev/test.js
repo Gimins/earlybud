@@ -61,6 +61,10 @@ assert(!batches[0].posts_text.includes('<b>'));
 assert(!batches[0].posts_text.includes('</게시물>'));
 assert(!batches[0].posts_text.includes('`'));
 ok('4주 밖 1건·중복 1건 제외, 태그·구분자 탈출 문자 제거');
+const emojiPosts = [{ source: 'naver_blog', query: '마스크팩', url: 'https://blog/e', title: '이모지 \uD83D', description: '다'.repeat(299) + '😀', published_at: '20261203' }];
+const bE = run('a_pick_posts.js', { '설정 정리': [ctx] }, emojiPosts)[0];
+assert(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(bE.posts_text), '게시물에 반쪽 이모지 없음');
+ok('게시물 자르기: 이모지를 반으로 자르지 않음');
 const many = Array.from({ length: 120 }, (_, i) => ({ source: 'youtube', url: `u${i}`, title: `t${i}`, published_at: '2026-12-01' }));
 assert.equal(run('a_pick_posts.js', { '설정 정리': [ctx] }, many).length, 3);
 ok('120개 → 50개씩 3묶음');
@@ -221,6 +225,16 @@ const evFlash = run('b_evidence.js', { '설정 정리': [ctx], '④ 점수': [{ 
 assert(evFlash[0].risks.includes('반짝 의심'));
 assert(!evFlash[1].risks.includes('반짝 의심'));
 ok('④의 flash_suspect → 리스크 "반짝 의심" (탈락 없이 표시만)');
+// 이모지가 자르는 자리에 걸리면 반쪽 글자(짝 없는 서로게이트)가 남아 LLM 요청이 400으로 거절됨 (12/12 서버: 1위 베러해빗 '판정 없음')
+const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const emojiLinks = [
+  { link_id: 'L101', brand: '메노킨', source: 'naver_blog', url: 'https://b/e1', title: '가'.repeat(119) + '😀끝', description: '나'.repeat(199) + '🧴 촉촉', published_at: '2026-11-30' },
+  { link_id: 'L102', brand: '메노킨', source: 'naver_blog', url: 'https://b/e2', title: '이미 깨진 글 \uD83D', description: '반쪽 \uDE00 글자', published_at: '2026-11-29' },
+];
+const evEmoji = run('b_evidence.js', { '설정 정리': [ctx], '④ 점수': [top[0]] }, emojiLinks)[0];
+assert(!lone.test(JSON.stringify(evEmoji.link_map, null, 0).replace(/\\u[dD][89a-fA-F][0-9a-fA-F]{2}/g, m => String.fromCharCode(parseInt(m.slice(2), 16)))) && !lone.test(evEmoji.evidence_text), '근거에 반쪽 이모지 없음');
+assert(evEmoji.evidence_text.includes('나'.repeat(199) + '🧴'), '이모지는 통째로 남기거나 빼기, 글자 수는 그대로');
+ok('근거 글 자르기: 이모지를 반으로 자르지 않고, 이미 깨진 반쪽 글자는 지움');
 const llm2 = [
   { output: { brand: '메노킨', verdict: '주목', one_line: '버블팩 리뷰가 늘고 검색도 오름', reasons: [
     { text: '유튜브 리뷰 연달아', link_ids: ['L001', 'L002'] },
