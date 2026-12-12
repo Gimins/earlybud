@@ -43,7 +43,10 @@ const addMention = (b, pid) => {
   mentions.push({ k, brand, as_written: aw, product: String(b.product ?? '').normalize('NFKC').trim(), post_id: pid });
 };
 let failedBatches = 0, okBatches = 0;
-for (const it of $('브랜드 추출').all()) {
+// AI 결과: 'AI 결과 모으기'(실패 묶음을 쪼개 다시 물은 뒤)가 있으면 그것, 없으면 '브랜드 추출' 그대로
+let llmItems;
+try { llmItems = $('AI 결과 모으기').all(); } catch (e) { llmItems = $('브랜드 추출').all(); }
+for (const it of llmItems) {
   const o = it.json.output;
   if (!o || it.json.error) { failedBatches++; continue; }
   okBatches++;

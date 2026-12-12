@@ -4,16 +4,15 @@
 //   저장하지 않으면 '저장된 글 아래는 받지 않는' 규칙 때문에 다음 수집에서 영영 빠짐 (12/12)
 // 칸: url · first_seen(처음 본 날) · date_known(첫날 받은 옛 글은 false → 세지 않음) · query · cafe_id · cafename · title · brands · brands_json · status(ok / llm_failed) · tries · collected_at
 // cafe_posts 쓰기는 url 기준 덮어쓰기라 다시 읽은 글은 같은 줄이 고쳐짐
-const batches = $('새 글 고르기').all().map(i => i.json);
-const res = $input.all();
+// 입력($input): AI 결과 모으기 [{ posts, output | error }] (실패 묶음은 그 자리에서 10개·5개씩 쪼개 다시 물은 뒤의 결과)
+const pairs = $input.all().map(i => i.json).filter(p => Array.isArray(p.posts));
 const now = kstNow();
 const rows = [];
 let failed = 0;
-batches.forEach((b, i) => {
-  const r = (res[i] || {}).json || {};
-  const o = r.output;
+pairs.forEach(b => {
+  const o = b.output;
   const base = p => ({ url: p.url, first_seen: p.first_seen, date_known: p.date_known, query: p.query, cafe_id: p.cafe_id, cafename: p.cafename, title: p.title });
-  if (!o || r.error || !Array.isArray(o.items)) {
+  if (!o || b.error || !Array.isArray(o.items)) {
     failed++;
     for (const p of b.posts) rows.push({ ...base(p), brands: '', brands_json: '', status: 'llm_failed', tries: (Number(p.tries) || 0) + 1, collected_at: now });
     return;
@@ -29,5 +28,5 @@ batches.forEach((b, i) => {
     rows.push({ ...base(p), brands: [...new Set(list.map(x => x.brand))].join(', '), brands_json: JSON.stringify(list), status: 'ok', tries: (Number(p.tries) || 0) + 1, collected_at: now });
   }
 });
-if (batches.length && failed === batches.length) throw new Error(`브랜드 추출이 모든 묶음에서 실패 (${failed}개): LLM 키·한도 확인`); // 저장 안 함 → 다음 수집에서 맨 위 새 글로 다시
+if (pairs.length && failed === pairs.length) throw new Error(`브랜드 추출이 모든 묶음에서 실패 (${failed}개): LLM 키·한도 확인`); // 저장 안 함 → 다음 수집에서 맨 위 새 글로 다시
 return rows.map(json => ({ json }));
