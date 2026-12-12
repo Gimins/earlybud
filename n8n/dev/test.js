@@ -525,7 +525,9 @@ assert.equal(lead.capture_week, '2025-03-24', '언급·검색이 같이 오른 �
 ok('언급만 늘고 검색은 그대로인 대형 브랜드형: G만 보면 포착, 동반 성장률 √(G×S)로는 걸러냄');
 
 // 9. 오류 알림
-const er = run('e_error.js', { '상수': [{ mail_to: 'a@x.com', mail_relay_url: 'https://script.google.com/macros/s/X/exec' }] }, [{ workflow: { name: 'WF-B' }, execution: { lastNodeExecuted: '판정 쓰기', error: { message: 'boom' }, url: 'https://x/1' } }])[0];
+// 워크플로에서 '오류 메시지' 바로 앞은 '상수' 노드라 $input에는 상수만 들어옴 → 오류 내용은 '오류 발생' 노드에서 읽어야 함 (12/12 서버: 제목이 늘 '(이름 없음)')
+const erConst = [{ mail_to: 'a@x.com', mail_relay_url: 'https://script.google.com/macros/s/X/exec' }];
+const er = run('e_error.js', { '상수': erConst, '오류 발생': [{ workflow: { name: 'WF-B' }, execution: { lastNodeExecuted: '판정 쓰기', error: { message: 'boom' }, url: 'https://x/1' } }] }, erConst)[0];
 assert.equal(er.subject, '[얼리버드 오류] WF-B');
 assert(er.text.startsWith('판정 쓰기 · boom') && er.text.includes('https://x/1'));
 assert.throws(() => run('e_error.js', { '상수': [{ mail_to: '여기에_받는_주소(쉼표로)', mail_relay_url: 'https://x' }] }, [{}]));
