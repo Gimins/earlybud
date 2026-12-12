@@ -275,6 +275,43 @@ const mw = mc.find(r => r.brand === '모우랩');
 assert.deepEqual([mw.post_count, mw.cafe_count, mw.slot_count], [3, 2, 2], '글 3개, 카페 2곳 (날짜 모름·기간 밖 제외)');
 assert.equal(mc[0]._stats.cafe_posts, 3); assert.equal(mc[0]._stats.cafe_date_unknown, 1);
 ok('cafe_posts 행 → ② 브랜드 합치기: 날짜 모름·4주 밖 제외, 카페 수로 셈');
+
+// WF-H YouTube 매일 수집
+console.log('WF-H YouTube 매일 수집');
+const yFirst = run('f_yt_requests.js', { '설정 정리': [ctx] }, [{}]);
+assert.equal(yFirst.length, ctx.settings.category_queries.length * 4, '첫날: 검색어마다 최근 4주를 1주씩');
+assert.deepEqual([yFirst[0].publishedAfter, yFirst[3].publishedBefore], ['2026-11-08T15:00:00Z', '2026-12-06T15:00:00Z'], '한국 시간 11/9 0시 ~ 12/7 0시');
+const yDaily = run('f_yt_requests.js', { '설정 정리': [ctx] }, [{ url: 'https://www.youtube.com/watch?v=x' }]);
+assert.equal(yDaily.length, ctx.settings.category_queries.length);
+assert.deepEqual([yDaily[0].publishedAfter, yDaily[0].publishedBefore], ['2026-12-04T15:00:00Z', '2026-12-06T15:00:00Z'], '평소: 그제 0시 ~ 오늘 0시 (한국 시간 12/5 ~ 12/7)');
+ok('요청: 첫날 4주를 1주씩, 평소 이틀치(하루 겹침)');
+const vid = (id, title, date, desc = '') => ({ id: { videoId: id }, snippet: { title, description: desc, publishedAt: `${date}T03:00:00Z`, channelTitle: 'ch' } });
+const yPages = [
+  { json: { items: [vid('a', '메노킨 버블팩 후기', '2026-12-05'), vid('b', 'Best sheet mask', '2026-12-05', 'korean skincare'), vid('stored', '저장된 영상', '2026-12-05')], nextPageToken: 't' }, pairedItem: { item: 0 } },
+  { json: { items: [vid('a', '메노킨 버블팩 후기', '2026-12-05'), vid('c', '설명만 한글', '2026-12-06')] }, pairedItem: { item: 0 } },
+  { json: { error: { message: '403 quotaExceeded' } }, pairedItem: { item: 1 } },
+];
+const yRun = (pages, stored, reqN = 2) => {
+  const wrap = items => ({ all: () => items, first: () => items[0] });
+  const nodes = { '설정 정리': [{ json: ctx }], 'YouTube 요청': yDaily.slice(0, reqN).map(json => ({ json })), 'youtube_posts 읽기': stored.map(json => ({ json })) };
+  const $ = n => { if (!(n in nodes)) throw new Error(`unexecuted node: ${n}`); return wrap(nodes[n]); };
+  return new Function('$', '$input', HELP + '\n' + J('f_yt_new.js'))($, wrap(pages)).map(o => o.json);
+};
+const yNew = yRun(yPages, [{ url: 'https://www.youtube.com/watch?v=stored' }, { url: 'https://www.youtube.com/watch?v=fail1', status: 'llm_failed', tries: 1, title: '다시', published_at: '2026-12-04', query: '마스크팩' }])[0];
+assert.deepEqual(yNew.posts.map(p => p.url.split('=')[1]), ['a', 'c', 'fail1'], '한글 없는 영상 제외, 같은 영상 한 번, 저장된 영상 제외, AI 실패 영상 다시');
+assert.deepEqual([yNew.stats.searches, yNew.stats.errors, yNew.stats.not_korean, yNew.stats.retry, yNew.stats.new_posts], [3, 1, 1, 1, 2]);
+assert.equal(yNew.posts[0].date, '2026-12-05');
+const yTrunc = yRun(Array.from({ length: 10 }, () => ({ json: { items: [], nextPageToken: 't' }, pairedItem: { item: 0 } })), [{}], 1)[0];
+assert.equal(yTrunc.stats.gaps.length, 1, '10쪽을 받고도 남으면 잘림 → 빈틈');
+assert.throws(() => yRun([{ json: { error: 'x' }, pairedItem: { item: 0 } }, { json: { error: 'y' }, pairedItem: { item: 1 } }], [{}]), /모두 실패/);
+ok('새 영상 고르기: 한글 영상만, 같은 영상 한 번, 저장분 제외, AI 실패 영상 다시, 검색 횟수 집계, 500개 잘림 확인');
+const yRows = run('f_yt_rows.js', {}, P([yNew], [{ output: { items: [{ post_id: 'p1', brands: [{ brand: '메노킨', as_written: '메노킨', product: '버블팩' }] }] } }]));
+assert.equal(yRows.length, 3); assert.equal(yRows[0].brands, '메노킨'); assert.equal(yRows[0].published_at, '2026-12-05'); assert.equal(yRows[0].status, 'ok');
+const yFail = run('f_yt_rows.js', {}, P([yNew], [{ error: 'format' }]).concat(P([{ posts: [] }], [{ output: { items: [] } }])));
+assert(yFail.every(r => r.status === 'llm_failed' && r.tries >= 1));
+const yMerge = run('a_merge_brands.js', { '설정 정리': [ctx], 'YouTube 결과 읽기': yRows.concat([{ url: 'x', published_at: '2026-12-05', status: 'llm_failed', brands_json: '' }]) }, []);
+assert.equal(yMerge.find(r => r.brand === '메노킨').sources, 'youtube'); assert.equal(yMerge[0]._stats.youtube_posts, 3);
+ok('youtube_posts 행 → ② 브랜드 합치기 (AI 실패 행은 세지 않음, 게시물 고르기 없이도 동작)');
 const noAlias = run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 고르기': batches, '브랜드 추출': [{ output: { items: [
   { post_id: 'p1', brands: [{ brand: '메노킨', as_written: 'MENOKIN', product: '' }] },
   { post_id: 'p2', brands: [{ brand: 'MENOKIN', as_written: 'MENOKIN', product: '' }] } ] } }] }, []);

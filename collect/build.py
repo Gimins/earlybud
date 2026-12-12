@@ -196,36 +196,41 @@ NAVER_SEARCH = '=https://naverapihub.apigw.ntruss.com/search/v1/{{ $json.endpoin
 
 # ═════════════ WF-A: ① 카테고리 수집 ═════════════
 w = Patch(ROOT / 'n8n' / 'WF-A_collect.json')
-PH = '① 카테고리 수집 (여은)'
-x0, y0 = w.node(PH)['position']
-before = w.remove(PH)
-after = [n for n in ['posts 읽기'] if any(m['name'] == n for m in w.nodes)]
-assert len(before) == 1 and after, (before, after)  # 앞 노드: n8n 뼈대에서 ① 바로 앞 (12/12부터 '카페 결과 읽기')
 SHEET = "$('설정 정리').first().json.sheet_id"
-y = y0 + 340  # ①은 아래 줄에 놓고 posts 읽기로 다시 올라간다
-code(w, '① YouTube 요청', 'c1_yt_requests.js', (x0 - 220, y))
-http_get(w, '① YouTube 검색', YT_SEARCH, qs(
-    part='snippet', q='={{ $json.q }}', type='video', order='date',
-    publishedAfter='={{ $json.publishedAfter }}', publishedBefore='={{ $json.publishedBefore }}',
-    regionCode='KR', relevanceLanguage='ko', maxResults=50), 'youtube', (x0, y), pages=4)
-code(w, '① posts 행 만들기', 'c1_posts.js', (x0 + 660, y))
-if_not_empty(w, '① 글 있나', '={{ $json.url }}', (x0 + 880, y))
-sheets_clear(w, 'posts 비우기', 'posts', SHEET, (x0 + 1100, y - 120))
-w.add('① 쓸 행', 'n8n-nodes-base.code', 2, {'jsCode': "return $('① posts 행 만들기').all().filter(i => i.json.url);"},
-      (x0 + 1320, y - 120))
-sheets_write(w, 'posts 쓰기', 'posts', SHEET, (x0 + 1540, y - 120))
-code(w, '① 요약', 'c1_summary.js', (x0 + 1760, y), executeOnce=True)
-w.chain(before[0], '① YouTube 요청', '① YouTube 검색', '① posts 행 만들기', '① 글 있나')
-w.link('① 글 있나', 'posts 비우기', out=0)
-w.link('① 글 있나', '① 요약', out=1)
-w.chain('posts 비우기', '① 쓸 행', 'posts 쓰기', '① 요약', 'posts 읽기')
-note(w, '① 수집', """### ① 카테고리 수집 (여은)
-settings `category_queries` 검색어마다 최근 4주 YouTube 영상 → **posts 탭을 비우고 새로 씀**
-- YouTube search.list (최대 4페이지 × 50)
-- 블로그·카페는 여기서 받지 않음: WF-F·WF-G가 매일 쌓음 (blog_posts·cafe_posts), ②가 지난 4주를 셈
-- 4주 밖 글은 버림, 같은 URL은 하나만
-- 키: **youtube_api**, **naver_openapi**
-- 한 소스가 실패해도 나머지로 진행. 전부 실패하면 멈춤 → WF-E""", (x0 - 240, y + 180), width=520, height=220, color=6)
+if any(n['name'] == '① 카테고리 수집 (여은)' for n in w.nodes):  # 예전 뼈대 (월요일에 직접 수집)
+    PH = '① 카테고리 수집 (여은)'
+    x0, y0 = w.node(PH)['position']
+    before = w.remove(PH)
+    after = [n for n in ['posts 읽기'] if any(m['name'] == n for m in w.nodes)]
+    assert len(before) == 1 and after, (before, after)  # 앞 노드: n8n 뼈대에서 ① 바로 앞 (12/12부터 '카페 결과 읽기')
+    SHEET = "$('설정 정리').first().json.sheet_id"
+    y = y0 + 340  # ①은 아래 줄에 놓고 posts 읽기로 다시 올라간다
+    code(w, '① YouTube 요청', 'c1_yt_requests.js', (x0 - 220, y))
+    http_get(w, '① YouTube 검색', YT_SEARCH, qs(
+        part='snippet', q='={{ $json.q }}', type='video', order='date',
+        publishedAfter='={{ $json.publishedAfter }}', publishedBefore='={{ $json.publishedBefore }}',
+        regionCode='KR', relevanceLanguage='ko', maxResults=50), 'youtube', (x0, y), pages=4)
+    code(w, '① posts 행 만들기', 'c1_posts.js', (x0 + 660, y))
+    if_not_empty(w, '① 글 있나', '={{ $json.url }}', (x0 + 880, y))
+    sheets_clear(w, 'posts 비우기', 'posts', SHEET, (x0 + 1100, y - 120))
+    w.add('① 쓸 행', 'n8n-nodes-base.code', 2, {'jsCode': "return $('① posts 행 만들기').all().filter(i => i.json.url);"},
+          (x0 + 1320, y - 120))
+    sheets_write(w, 'posts 쓰기', 'posts', SHEET, (x0 + 1540, y - 120))
+    code(w, '① 요약', 'c1_summary.js', (x0 + 1760, y), executeOnce=True)
+    w.chain(before[0], '① YouTube 요청', '① YouTube 검색', '① posts 행 만들기', '① 글 있나')
+    w.link('① 글 있나', 'posts 비우기', out=0)
+    w.link('① 글 있나', '① 요약', out=1)
+    w.chain('posts 비우기', '① 쓸 행', 'posts 쓰기', '① 요약', 'posts 읽기')
+    note(w, '① 수집', """### ① 카테고리 수집 (여은)
+    settings `category_queries` 검색어마다 최근 4주 YouTube 영상 → **posts 탭을 비우고 새로 씀**
+    - YouTube search.list (최대 4페이지 × 50)
+    - 블로그·카페는 여기서 받지 않음: WF-F·WF-G가 매일 쌓음 (blog_posts·cafe_posts), ②가 지난 4주를 셈
+    - 4주 밖 글은 버림, 같은 URL은 하나만
+    - 키: **youtube_api**, **naver_openapi**
+    - 한 소스가 실패해도 나머지로 진행. 전부 실패하면 멈춤 → WF-E""", (x0 - 240, y + 180), width=520, height=220, color=6)
+else:  # 12/12부터: 블로그·카페·YouTube 모두 n8n WF-F·G·H가 매일 쌓고 WF-A는 세기만 함 → ① 없음, 올영만 붙임
+    x0, y0 = 880, 80
+    y = y0 + 340
 # ── 올영 랭킹 (12/9 승재 승인 결정 7: '이미 큰 브랜드' 판단 + 은지님 올영 모니터링이 같은 탭을 씀) ──
 # 뷰틱스랩 공개 랭킹(키 없음). 지난주·그 전 주 2페이지, 요청 사이 2.5초. 과제(비상업) 용도, 출처 표기.
 code(w, '올영 랭킹 요청', 'oy_requests.js', (x0 - 220, y + 340), executeOnce=True)

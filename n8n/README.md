@@ -6,7 +6,7 @@ SPEC 9장 구성 그대로 만든 n8n 워크플로입니다. 각자 만든 코�
 
 | 파일 | 하는 일 | 실행 | 안에 들어갈 코드 |
 | --- | --- | --- | --- |
-| `WF-A_collect.json` | ① 수집 → ② 정제 → ③ 재수집 호출, 올영 랭킹 → oy_ranking 탭 | 월 07:00 | ① 여은(완성, **`collect/n8n/` 버전을 씀**) · ② 승재(완성) |
+| `WF-A_collect.json` | 블로그·카페·YouTube 마저 받기(WF-F·G·H) → ② 정제(세 탭의 지난 4주) → ③ 재수집 호출, 올영 랭킹 → oy_ranking 탭 | 월 07:00 | ① 여은(완성, **`collect/n8n/` 버전을 씀**) · ② 승재(완성) |
 | `WF-B_select_deliver.json` | 이미 큰 브랜드 판정(올영·YouTube) → ④ 점수 호출 → ⑤ 판정 → 메일 | 월 09:00 | ⑤ 승재(완성) |
 | `WF-C_card.json` | 웹훅 `GET /webhook/earlybud/report`, `GET /webhook/earlybud/card`, `POST /webhook/earlybud/approve` | 호출될 때 | 화면 지민 |
 | `WF-D_backtest.json` | ③ + ④를 날짜만 바꿔 호출 → N주 먼저 | 수동 | – |
@@ -15,13 +15,14 @@ SPEC 9장 구성 그대로 만든 n8n 워크플로입니다. 각자 만든 코�
 | `WF-E_error_alert.json` | 실패하면 메일로 `[얼리버드 오류] 워크플로` (본문: 노드 · 메시지) | 오류 날 때 | – |
 | `WF-F_blog_daily.json` | 블로그 최신 1,000개(검색어마다) → blog_posts 탭에 없는 글만 LLM 브랜드 추출 → blog_posts 탭에 쌓음 → 빈틈 확인. WF-A ②가 최근 4주를 셈 | 매일 06:00·18:00, 월요일 WF-A가 부름 | 승재 |
 | `WF-G_cafe_daily.json` | 카페 최신 1,000개(검색어마다) → 거래 카페 빼고 카페당 5개 → cafe_posts 탭에 없는 글만 LLM 브랜드 추출 → cafe_posts 탭 → 빈틈 확인. 날짜는 처음 본 날 | 매일 06:00·18:00, 월요일 WF-A가 부름 | 승재 |
+| `WF-H_youtube_daily.json` | 검색어마다 그제~오늘 0시 영상(처음엔 4주를 1주씩) → 한글 영상만 → 새 영상만 AI 브랜드 추출 → youtube_posts 탭 → 잘림 확인 | 매일 06:00, 월요일 WF-A가 부름 | 승재 |
 | `samples/` | settings 탭 예시, posts 탭 테스트용 게시물 | | |
 | `dev/` | Code 노드 원본, 로컬 테스트, JSON 생성 스크립트 | | |
 
 ## 가져와서 켜는 순서
 
 1. 키 5개가 n8n credential에 SPEC 9장 이름 그대로 있는지 확인합니다: `google_sheets`, `llm`, `mail_relay`, `youtube_api`, `naver_openapi`. 키 만들기는 여은님, `mail_relay`(메일 중계 비밀값)는 승재 담당입니다(SPEC 10장). 이 폴더의 JSON에는 키 값이 들어 있지 않습니다. `google_sheets`를 뺀 4개는 Import 뒤 `python3 n8n/dev/setup_keys.py`로 한 번에 만들고 노드에 연결할 수 있습니다 ([`dev/README.md`](dev/README.md) "키 연결").
-2. **SUB-3 → SUB-4 → WF-E → WF-A → WF-B → WF-C → WF-D → WF-F → WF-G** 순서로 Import from File. 시트에 `blog_posts`·`cafe_posts` 탭을 먼저 만들어 둡니다(빈 탭이면 첫 실행이 칼럼을 씀).
+2. **SUB-3 → SUB-4 → WF-E → WF-A → WF-B → WF-C → WF-D → WF-F → WF-G → WF-H** 순서로 Import from File. 시트에 `blog_posts`·`cafe_posts`·`youtube_posts` 탭을 먼저 만들어 둡니다(빈 탭이면 첫 실행이 칼럼을 씀).
    - **SUB-3과 WF-A는 `collect/n8n/`에서** 가져옵니다. 이 폴더(`n8n/`)의 두 파일은 수집 자리가 비어 있는 뼈대입니다. 나머지 5개는 이 폴더에서 가져옵니다.
    - 다시 Import할 때는 기존 워크플로를 지우거나 이름을 바꾼 뒤 가져오고, 하위 워크플로 선택(3번)을 다시 확인합니다.
    - 수집 노드에는 키 `youtube_api`(Query Auth), `naver_openapi`(Custom Auth, NAVER API HUB 헤더)를 고릅니다. 형식은 [`collect/README.md`](../collect/README.md) "n8n에 넣기".
@@ -63,9 +64,10 @@ node n8n/dev/test.js && node collect/test_collect.js
 | 탭 | 칼럼 | 쓰는 곳 |
 | --- | --- | --- |
 | settings | `key`, `value` (아래 표) | 사람 |
-| posts | source, query, url, title, description, published_at (YouTube. 블로그·카페는 blog_posts·cafe_posts) | ① 여은 |
+| posts | (12/12부터 쓰지 않음 — blog_posts·cafe_posts·youtube_posts) | – |
 | blog_posts | url, published_at, query, title, brands, brands_json, collected_at | WF-F (매일) |
 | cafe_posts | url, first_seen, date_known, query, cafe_id, cafename, title, brands, brands_json, status, tries, collected_at | WF-G (매일) |
+| youtube_posts | url, published_at, query, channel, title, brands, brands_json, status, tries, collected_at | WF-H (매일) |
 | candidates | key, run_date, brand, aliases, product, search_terms, post_count, cafe_count, slot_count, sources, sample_urls, first_seen, is_new, short_name, selected, rank, note | ② 승재 |
 | weekly | brand, week_start, source, metric, value, query, collected_at, **key** (맨 뒤), count_method | ③ 여은 |
 | links | link_id, brand, source, url, title, **description**, published_at, views, comments, has_utm | ③ 여은 |

@@ -19,6 +19,7 @@ CRED = {
     'llm': {'openAiApi': {'id': '', 'name': 'llm'}},
     'relay': {'httpQueryAuth': {'id': '', 'name': 'mail_relay'}},  # 메일 중계 비밀값 (Query Auth, 이름 secret)
     'naver': {'httpCustomAuth': {'id': '', 'name': 'naver_openapi'}},  # WF-F 블로그 검색 (NAVER API HUB 헤더)
+    'youtube': {'httpQueryAuth': {'id': '', 'name': 'youtube_api'}},  # WF-H YouTube 검색 (Query Auth, 이름 key)
 }
 RETRY = {'retryOnFail': True, 'maxTries': 3, 'waitBetweenTries': 5000}
 
@@ -261,31 +262,25 @@ manual(w, (0, 180))
 settings_block(w, 220, 80)
 w.link('월 07:00', '상수')
 w.link('수동 실행', '상수')
-code(w, '① 카테고리 수집 (여은)', """// ① 카테고리 수집 — 여은님 코드로 바꿀 자리 (이 노드 대신 수집 노드들을 넣으면 됨)
-// 할 일: settings.category_queries로 YouTube·네이버 블로그·카페에서 최근 4주 게시물 수집 → posts 탭 [2]에 쓰기
-// 기간: $('설정 정리').first().json.period.posts_from ~ posts_to  (SPEC 9장 API 호출 표)
-// 연결 전에는 posts 탭에 n8n/samples/posts_sample.csv를 붙여 넣고 테스트
-return [{ json: { status: 'placeholder' } }];""", (880, 80))
-sheets_read(w, 'posts 읽기', 'posts', SHEET, (1100, 80))
-code(w, '게시물 고르기', js('a_pick_posts.js'), (1320, 80))
-llm_with_retry(w, '게시물 고르기', (1540, 80))
-code(w, '블로그 호출 준비', "// 블로그·카페 마저 받기에 item 하나만 넘긴다 (브랜드 추출 묶음 수만큼 부르지 않게)\nreturn [{ json: { from: 'WF-A' } }];", (1700, -260), executeOnce=True)
-exec_wf(w, '블로그 마저 받기', 'WF-F 블로그 매일 수집', (1920, -260), onError='continueRegularOutput', alwaysOutputData=True)
-exec_wf(w, '카페 마저 받기', 'WF-G 카페 매일 수집', (2140, -260), onError='continueRegularOutput', alwaysOutputData=True)
-sheets_read(w, '블로그 결과 읽기', 'blog_posts', SHEET, (2360, -260))
-sheets_read(w, '카페 결과 읽기', 'cafe_posts', SHEET, (2580, -260))
-sheets_read(w, 'candidates 읽기', 'candidates', SHEET, (1840, 80))
-code(w, '브랜드 합치기', js('a_merge_brands.js'), (2060, 80))
-code(w, '칼럼 정리', js('a_rows_only.js', helpers=False), (2280, 80))
-sheets_write(w, 'candidates 쓰기', 'candidates', SHEET, (2500, 80), match='key')
-code(w, '③에 넘길 목록', js('a_to_sub3.js'), (2720, 80), executeOnce=True)
-exec_wf(w, '③ 재수집', 'SUB-3 재수집 (여은)', (2940, 80))
-# 블로그·카페는 YouTube(①)보다 먼저: YouTube가 비거나 실패해도 블로그·카페 결과는 항상 읽힘 (12/12 서버 시험)
-w.chain('설정 정리', '블로그 호출 준비', '블로그 마저 받기', '카페 마저 받기', '블로그 결과 읽기', '카페 결과 읽기', '① 카테고리 수집 (여은)', 'posts 읽기', '게시물 고르기', '브랜드 추출')
-w.chain('AI 결과 모으기', 'candidates 읽기',
-        '브랜드 합치기', '칼럼 정리', 'candidates 쓰기', '③에 넘길 목록', '③ 재수집')
+code(w, '블로그 호출 준비', "// 블로그·카페·YouTube 마저 받기에 item 하나만 넘긴다\nreturn [{ json: { from: 'WF-A' } }];", (880, 80), executeOnce=True)
+exec_wf(w, '블로그 마저 받기', 'WF-F 블로그 매일 수집', (1100, 80), onError='continueRegularOutput', alwaysOutputData=True)
+exec_wf(w, '카페 마저 받기', 'WF-G 카페 매일 수집', (1320, 80), onError='continueRegularOutput', alwaysOutputData=True)
+exec_wf(w, 'YouTube 마저 받기', 'WF-H YouTube 매일 수집', (1540, 80), onError='continueRegularOutput', alwaysOutputData=True)
+sheets_read(w, '블로그 결과 읽기', 'blog_posts', SHEET, (1760, 80))
+sheets_read(w, '카페 결과 읽기', 'cafe_posts', SHEET, (1980, 80))
+sheets_read(w, 'YouTube 결과 읽기', 'youtube_posts', SHEET, (2200, 80))
+sheets_read(w, 'candidates 읽기', 'candidates', SHEET, (2420, 80))
+code(w, '브랜드 합치기', js('a_merge_brands.js'), (2640, 80))
+code(w, '칼럼 정리', js('a_rows_only.js', helpers=False), (2860, 80))
+sheets_write(w, 'candidates 쓰기', 'candidates', SHEET, (3080, 80), match='key')
+code(w, '③에 넘길 목록', js('a_to_sub3.js'), (3300, 80), executeOnce=True)
+exec_wf(w, '③ 재수집', 'SUB-3 재수집 (여은)', (3520, 80))
+# 12/12: 블로그·카페·YouTube 모두 매일 쌓은 탭을 센다 (월요일에 직접 받으면 블로그·카페는 1~5일치, YouTube 마스크팩은 4일치뿐).
+# 세기 직전에 세 수집을 한 번 더 불러 일요일 밤 글까지 채운다 (실패해도 쌓인 만큼으로 계속)
+w.chain('설정 정리', '블로그 호출 준비', '블로그 마저 받기', '카페 마저 받기', 'YouTube 마저 받기', '블로그 결과 읽기', '카페 결과 읽기',
+        'YouTube 결과 읽기', 'candidates 읽기', '브랜드 합치기', '칼럼 정리', 'candidates 쓰기', '③에 넘길 목록', '③ 재수집')
 note(w, '안내', """## WF-A 수집 · 월 07:00
-① 수집(여은) → **② 정제(승재)** → ③ 재수집(여은)
+블로그·카페·YouTube 마저 받기(WF-F·G·H) → **② 정제(승재)**: 쌓인 탭의 지난 4주를 세서 후보 30개 → ③ 재수집(여은)
 
 가져온 뒤 할 일
 1. **상수** 노드에 시트 ID
@@ -527,6 +522,47 @@ note(w, '안내', """## WF-G 카페 매일 수집 · 매일 06:00·18:00 (+ 월�
 - 빈틈 확인: 이번 1,000개가 지난번 저장분과 안 겹치면 오류 → WF-E 메일
 - 가져온 뒤: 상수에 시트 ID, 키(google_sheets·llm·naver_openapi), Error workflow: WF-E""", (200, -340), width=480, height=280)
 w.save('WF-G_cafe_daily.json')
+
+# ═════════════ WF-H YouTube 매일 수집 ═════════════
+w = WF('WF-H YouTube 매일 수집')
+schedule_daily(w, '매일 06:00', [6], (0, 0))
+manual(w, (0, 180))
+w.add('WF-A가 부름', 'n8n-nodes-base.executeWorkflowTrigger', 1.1, {'inputSource': 'passthrough'}, (0, 360))
+settings_block(w, 220, 80)
+w.link('매일 06:00', '상수')
+w.link('수동 실행', '상수')
+w.link('WF-A가 부름', '상수')
+sheets_read(w, 'youtube_posts 읽기', 'youtube_posts', SHEET, (880, 80))
+code(w, 'YouTube 요청', js('f_yt_requests.js'), (1100, 80))
+w.add('YouTube 검색', 'n8n-nodes-base.httpRequest', 4.2, {
+    'method': 'GET', 'url': 'https://www.googleapis.com/youtube/v3/search',
+    'authentication': 'genericCredentialType', 'genericAuthType': 'httpQueryAuth',
+    'sendQuery': True, 'queryParameters': {'parameters': [
+        {'name': 'part', 'value': 'snippet'}, {'name': 'q', 'value': '={{ $json.q }}'}, {'name': 'type', 'value': 'video'},
+        {'name': 'order', 'value': 'date'}, {'name': 'publishedAfter', 'value': '={{ $json.publishedAfter }}'},
+        {'name': 'publishedBefore', 'value': '={{ $json.publishedBefore }}'}, {'name': 'regionCode', 'value': 'KR'},
+        {'name': 'relevanceLanguage', 'value': 'ko'}, {'name': 'maxResults', 'value': '50'}]},
+    'options': {'pagination': {'pagination': {
+        'parameters': {'parameters': [{'name': 'pageToken', 'value': '={{ $response.body.nextPageToken }}'}]},
+        'paginationCompleteWhen': 'other', 'completeExpression': '={{ !$response.body.nextPageToken }}',
+        'limitPagesFetched': True, 'maxRequests': 10, 'requestInterval': 200}}}},
+    (1320, 80), credentials=CRED['youtube'], onError='continueRegularOutput', **RETRY)
+code(w, '새 글 고르기', js('f_yt_new.js'), (1540, 80))
+if_node(w, '새 글 있나', '={{ $json.posts_text }}', 'notEmpty', (1760, 80))
+llm_with_retry(w, '새 글 고르기', (1980, 80))
+code(w, 'YouTube 결과 만들기', js('f_yt_rows.js'), (4000, 80))
+sheets_write(w, 'youtube_posts 쓰기', 'youtube_posts', SHEET, (4220, 80), match='url')
+code(w, '빈틈 확인', js('f_gap_check.js'), (4440, 80))
+w.chain('설정 정리', 'youtube_posts 읽기', 'YouTube 요청', 'YouTube 검색', '새 글 고르기', '새 글 있나')
+w.link('새 글 있나', '브랜드 추출', out=0)
+w.chain('AI 결과 모으기', 'YouTube 결과 만들기', 'youtube_posts 쓰기', '빈틈 확인')
+note(w, '안내', """## WF-H YouTube 매일 수집 · 매일 06:00 (+ 월요일 WF-A가 후보 고르기 직전에 한 번 더 부름)
+YouTube는 기간을 정해 받을 수 있어 하루 한 번: 카테고리 검색어마다 **그제 0시 ~ 오늘 0시** 영상(하루 겹쳐 늦게 잡히는 영상 확인). 처음 받는 날은 최근 4주를 1주씩.
+- **한글이 있는 영상만** (③과 같은 규칙) → youtube_posts 탭에 없는 영상만 AI 브랜드 추출(실패 묶음은 10개·5개씩 다시) → youtube_posts 탭
+- 하루 검색 한도 100번(쪽마다 1번). 평소 약 12번
+- 빈틈 확인: 한 기간에서 10쪽(500개)을 받고도 남으면 오류 메일
+- 가져온 뒤: 상수에 시트 ID, 키(google_sheets·llm·youtube_api), Error workflow: WF-E""", (200, -340), width=500, height=280)
+w.save('WF-H_youtube_daily.json')
 
 # ═════════════ WF-E 오류 알림 ═════════════
 w = WF('WF-E 오류 알림')
