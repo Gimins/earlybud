@@ -372,8 +372,8 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        1870,
-        -160
+        2200,
+        -300
       ],
       "credentials": {
         "googleSheetsOAuth2Api": {
@@ -779,17 +779,6 @@
       "main": [
         [
           {
-            "node": "oy_ranking 읽기",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "oy_ranking 읽기": {
-      "main": [
-        [
-          {
             "node": "리포트 요청인가",
             "type": "main",
             "index": 0
@@ -801,7 +790,7 @@
       "main": [
         [
           {
-            "node": "리포트 만들기",
+            "node": "oy_ranking 읽기",
             "type": "main",
             "index": 0
           }
@@ -809,6 +798,17 @@
         [
           {
             "node": "candidates 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "oy_ranking 읽기": {
+      "main": [
+        [
+          {
+            "node": "리포트 만들기",
             "type": "main",
             "index": 0
           }
