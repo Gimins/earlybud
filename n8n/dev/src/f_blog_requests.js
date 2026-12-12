@@ -4,7 +4,7 @@
 // (12/12 실측: 최신 1,000개가 마스크팩 약 2일 · 시트마스크 3일 · 겔마스크 5일 · 워시오프팩 3주). 정확도순은 2015년 글까지 섞여 쓰지 않음 (12/12 승재 결정)
 const ctx = $('설정 정리').first().json;
 const out = [];
-for (const q of ctx.settings.category_queries) {
+for (const q of queriesToRun(ctx.settings.category_queries)) {   // 월요일 WF-A 호출이면 오늘 성공한 키워드는 건너뜀 (수집 기록 확인)
   for (let p = 0; p < 10; p++) out.push({ json: { q, start: 1 + 100 * p } });
 }
 return out;

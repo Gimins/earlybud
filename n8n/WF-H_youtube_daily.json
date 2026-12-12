@@ -156,7 +156,43 @@
     },
     {
       "parameters": {
-        "jsCode": "// ── 공통 도구 (여러 Code 노드에 같은 내용이 들어 있음. 고치면 build로 한꺼번에 반영) ──\nconst _d = s => new Date(s + 'T00:00:00Z');\nconst _fmt = x => x.toISOString().slice(0, 10);\nconst addDays = (s, n) => _fmt(new Date(_d(s).getTime() + n * 864e5));\n// run_date 기준 기간. \"지난주\" = run_date 직전의 월~일, 16주 = 지난주를 포함해 거슬러 올라간 월요일 16개\nfunction periodFor(runDate) {\n  const dow = _d(runDate).getUTCDay();\n  const thisMonday = addDays(runDate, -((dow + 6) % 7));\n  const last_week_start = addDays(thisMonday, -7);\n  const last_week_end = addDays(thisMonday, -1);\n  const weeks = [];\n  for (let k = 15; k >= 0; k--) weeks.push(addDays(last_week_start, -7 * k));\n  return {\n    run_date: runDate, last_week_start, last_week_end, weeks,\n    recent4: weeks.slice(12), prior12: weeks.slice(0, 12),\n    start_date: weeks[0], end_date: last_week_end,\n    posts_from: weeks[12], posts_to: last_week_end,\n  };\n}\n// 브랜드 비교용 키: 대소문자·공백·기호 무시\nconst keyOf = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\\s\\-_.·・'’\"(){}\\[\\]!?,&+™®/]/g, '');\n// 날짜 정리: 20261120 / 2026-11-20 / ISO(UTC) → YYYY-MM-DD (한국 날짜)\nconst toDate = v => {\n  const s = String(v ?? '').trim();\n  if (!s) return '';\n  if (/^\\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return s;\n  const t = Date.parse(s);\n  return isNaN(t) ? '' : _fmt(new Date(t + 9 * 3600e3));\n};\n// 웹에서 온 글 정리: 태그·엔티티 제거, 꺾쇠·백틱 제거(구분자 탈출 방지), 공백 정리\nconst clean = s => String(s ?? '')\n  .replace(/<[^>]*>/g, ' ')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&apos;/g, \"'\").replace(/&lt;|&gt;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/[<>`]/g, ' ')\n  .replace(/\\s+/g, ' ').trim();\nconst truthy = v => v === true || /^(true|1|yes|y|o)$/i.test(String(v ?? '').trim());\nconst num = (v, d = null) => {\n  if (v === '' || v == null) return d;\n  const n = Number(String(v).replace(/,/g, ''));\n  return isNaN(n) ? d : n;\n};\nconst list = v => String(v ?? '').split(/[,\\n]/).map(s => s.trim()).filter(Boolean);\nconst kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z', '+09:00');\nconst round2 = x => (x == null || !isFinite(x)) ? null : Math.round(x * 100) / 100;\n// ── 공통 도구 끝 ──\n\n// WF-H YouTube 매일 수집 1/3 — 요청: 카테고리 검색어마다 기간을 정해 최신순으로 (YouTube는 네이버와 달리 publishedAfter·Before로 기간 지정 가능)\n// 입력($input): youtube_posts 탭 (비어 있으면 빈 item 하나)\n// - 평소: 그제 0시 ~ 오늘 0시(한국 시간) 이틀치. 올린 뒤 검색에 늦게 잡히는 영상을 한 번 더 확인하려고 하루를 겹침 (같은 영상은 한 번만 저장)\n// - 처음 받는 날(탭이 비어 있음): 최근 4주를 1주씩 (검색 1번은 최대 10쪽 = 500개라 마스크팩 4주(약 1,400개)를 한 번에 못 받음)\n// 하루 검색 한도 100번(search.list, 쪽마다 1번). 평소 하루 약 12번 (12/12 실측: 기간이 좁을수록 영상이 더 나옴)\nconst ctx = $('설정 정리').first().json;\nconst today = ctx.run_date;\nconst kst0 = d => `${addDays(d, -1)}T15:00:00Z`;   // 한국 시간 d일 0시\nconst first = !$input.all().some(i => String(i.json.url ?? '').trim());\nconst out = [];\nfor (const q of ctx.settings.category_queries) {\n  if (first) {\n    for (let k = 4; k >= 1; k--) out.push({ json: { q, publishedAfter: kst0(addDays(today, -7 * k)), publishedBefore: kst0(addDays(today, -7 * (k - 1))), first_run: true } });\n  } else {\n    out.push({ json: { q, publishedAfter: kst0(addDays(today, -2)), publishedBefore: kst0(today), first_run: false } });\n  }\n}\nreturn out;\n"
+        "authentication": "oAuth2",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('설정 정리').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "collect_log",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "0e92297c-f953-5b3e-a185-046c73616d0b",
+      "name": "collect_log 읽기",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        880,
+        300
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "google_sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── 공통 도구 (여러 Code 노드에 같은 내용이 들어 있음. 고치면 build로 한꺼번에 반영) ──\nconst _d = s => new Date(s + 'T00:00:00Z');\nconst _fmt = x => x.toISOString().slice(0, 10);\nconst addDays = (s, n) => _fmt(new Date(_d(s).getTime() + n * 864e5));\n// run_date 기준 기간. \"지난주\" = run_date 직전의 월~일, 16주 = 지난주를 포함해 거슬러 올라간 월요일 16개\nfunction periodFor(runDate) {\n  const dow = _d(runDate).getUTCDay();\n  const thisMonday = addDays(runDate, -((dow + 6) % 7));\n  const last_week_start = addDays(thisMonday, -7);\n  const last_week_end = addDays(thisMonday, -1);\n  const weeks = [];\n  for (let k = 15; k >= 0; k--) weeks.push(addDays(last_week_start, -7 * k));\n  return {\n    run_date: runDate, last_week_start, last_week_end, weeks,\n    recent4: weeks.slice(12), prior12: weeks.slice(0, 12),\n    start_date: weeks[0], end_date: last_week_end,\n    posts_from: weeks[12], posts_to: last_week_end,\n  };\n}\n// 브랜드 비교용 키: 대소문자·공백·기호 무시\nconst keyOf = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\\s\\-_.·・'’\"(){}\\[\\]!?,&+™®/]/g, '');\n// 날짜 정리: 20261120 / 2026-11-20 / ISO(UTC) → YYYY-MM-DD (한국 날짜)\nconst toDate = v => {\n  const s = String(v ?? '').trim();\n  if (!s) return '';\n  if (/^\\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return s;\n  const t = Date.parse(s);\n  return isNaN(t) ? '' : _fmt(new Date(t + 9 * 3600e3));\n};\n// 웹에서 온 글 정리: 태그·엔티티 제거, 꺾쇠·백틱 제거(구분자 탈출 방지), 공백 정리\nconst clean = s => String(s ?? '')\n  .replace(/<[^>]*>/g, ' ')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&apos;/g, \"'\").replace(/&lt;|&gt;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/[<>`]/g, ' ')\n  .replace(/\\s+/g, ' ').trim();\nconst truthy = v => v === true || /^(true|1|yes|y|o)$/i.test(String(v ?? '').trim());\nconst num = (v, d = null) => {\n  if (v === '' || v == null) return d;\n  const n = Number(String(v).replace(/,/g, ''));\n  return isNaN(n) ? d : n;\n};\nconst list = v => String(v ?? '').split(/[,\\n]/).map(s => s.trim()).filter(Boolean);\nconst kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z', '+09:00');\nconst round2 = x => (x == null || !isFinite(x)) ? null : Math.round(x * 100) / 100;\n// ── 공통 도구 끝 ──\n\nconst SOURCE = 'YouTube';\n// 수집 기록 확인 (블로그·카페·YouTube 요청 앞에 붙음, SOURCE는 build.py가 넣음)\n// - collect_log 탭에서 이 채널의 키워드별 기록을 읽는다\n// - 월요일 WF-A가 부른 경우: 오늘 이미 성공한 키워드는 건너뛴다 (같은 기간을 다시 받느라 한도를 쓰지 않게. 12/12 승재 결정: 세 채널 같은 규칙)\nconst _logRows = (() => { try { return $('collect_log 읽기').all().map(i => i.json).filter(r => String(r.source ?? '') === SOURCE); } catch (e) { return []; } })();\nlet _byWFA = false;\ntry { _byWFA = !!$('WF-A가 부름').first(); } catch (e) { _byWFA = false; }\nconst _todayK = kstNow().slice(0, 10);\nconst okToday = q => _logRows.some(r => r.query === q && String(r.run_date) === _todayK && String(r.status) === 'ok');\nconst lastOkTo = q => _logRows.filter(r => r.query === q && String(r.status) === 'ok' && r.window_to).map(r => String(r.window_to)).sort().pop() || '';\nconst queriesToRun = qs => _byWFA ? qs.filter(q => !okToday(q)) : qs;\n\n// WF-H YouTube 매일 수집 1/3 — 요청: 카테고리 검색어마다 기간을 정해 최신순으로 (YouTube는 네이버와 달리 publishedAfter·Before로 기간 지정 가능)\n// 읽는 탭: youtube_posts(처음 받는 날인지), collect_log(빠진 날·오늘 성공했나 — f_log_check.js)\n// - 평소: 그제 0시 ~ 오늘 0시(한국 시간) 이틀치. 올린 뒤 검색에 늦게 잡히는 영상을 한 번 더 확인하려고 하루를 겹침 (같은 영상은 한 번만 저장)\n// - 처음 받는 날(탭이 비어 있음): 최근 4주를 1주씩 (검색 1번은 최대 10쪽 = 500개라 마스크팩 4주(약 1,400개)를 한 번에 못 받음)\n// - 빠진 날 메우기: 수집 기록(collect_log)에서 키워드마다 마지막 성공의 끝 날짜를 보고 그 하루 전부터 받는다 (이틀씩 나눠)\n// 하루 검색 한도 100번(search.list, 쪽마다 1번). 평소 하루 약 12번 (12/12 실측: 기간이 좁을수록 영상이 더 나옴)\nconst ctx = $('설정 정리').first().json;\nconst today = ctx.run_date;\nconst kst0 = d => `${addDays(d, -1)}T15:00:00Z`;   // 한국 시간 d일 0시\nconst first = !$('youtube_posts 읽기').all().some(i => String(i.json.url ?? '').trim());\nconst out = [];\nfor (const q of queriesToRun(ctx.settings.category_queries)) {   // 월요일 WF-A 호출이면 오늘 성공한 키워드는 건너뜀\n  if (first) {\n    for (let k = 4; k >= 1; k--) out.push({ json: { q, publishedAfter: kst0(addDays(today, -7 * k)), publishedBefore: kst0(addDays(today, -7 * (k - 1))), first_run: true } });\n    continue;\n  }\n  // 빠진 날 메우기: 마지막으로 성공한 수집이 받은 끝 날짜(window_to)의 하루 전부터 (하루 겹침). 평소엔 그제부터. 최대 4주 전까지\n  const last = lastOkTo(q);\n  let from = addDays(today, -2);\n  if (last && addDays(last, -1) < from) from = addDays(last, -1);\n  if (from < addDays(today, -28)) from = addDays(today, -28);\n  for (let d = from; d < today; d = addDays(d, 2)) {   // 이틀씩 (기간이 좁을수록 영상이 더 나옴, 12/12 실측)\n    const to = addDays(d, 2) < today ? addDays(d, 2) : today;\n    out.push({ json: { q, publishedAfter: kst0(d), publishedBefore: kst0(to), first_run: false, fill: d < addDays(today, -2) } });\n  }\n}\nreturn out;\n"
       },
       "id": "ee1cd346-a263-5295-9181-33e8a21132ad",
       "name": "YouTube 요청",
@@ -255,7 +291,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// ── 공통 도구 (여러 Code 노드에 같은 내용이 들어 있음. 고치면 build로 한꺼번에 반영) ──\nconst _d = s => new Date(s + 'T00:00:00Z');\nconst _fmt = x => x.toISOString().slice(0, 10);\nconst addDays = (s, n) => _fmt(new Date(_d(s).getTime() + n * 864e5));\n// run_date 기준 기간. \"지난주\" = run_date 직전의 월~일, 16주 = 지난주를 포함해 거슬러 올라간 월요일 16개\nfunction periodFor(runDate) {\n  const dow = _d(runDate).getUTCDay();\n  const thisMonday = addDays(runDate, -((dow + 6) % 7));\n  const last_week_start = addDays(thisMonday, -7);\n  const last_week_end = addDays(thisMonday, -1);\n  const weeks = [];\n  for (let k = 15; k >= 0; k--) weeks.push(addDays(last_week_start, -7 * k));\n  return {\n    run_date: runDate, last_week_start, last_week_end, weeks,\n    recent4: weeks.slice(12), prior12: weeks.slice(0, 12),\n    start_date: weeks[0], end_date: last_week_end,\n    posts_from: weeks[12], posts_to: last_week_end,\n  };\n}\n// 브랜드 비교용 키: 대소문자·공백·기호 무시\nconst keyOf = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\\s\\-_.·・'’\"(){}\\[\\]!?,&+™®/]/g, '');\n// 날짜 정리: 20261120 / 2026-11-20 / ISO(UTC) → YYYY-MM-DD (한국 날짜)\nconst toDate = v => {\n  const s = String(v ?? '').trim();\n  if (!s) return '';\n  if (/^\\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return s;\n  const t = Date.parse(s);\n  return isNaN(t) ? '' : _fmt(new Date(t + 9 * 3600e3));\n};\n// 웹에서 온 글 정리: 태그·엔티티 제거, 꺾쇠·백틱 제거(구분자 탈출 방지), 공백 정리\nconst clean = s => String(s ?? '')\n  .replace(/<[^>]*>/g, ' ')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&apos;/g, \"'\").replace(/&lt;|&gt;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/[<>`]/g, ' ')\n  .replace(/\\s+/g, ' ').trim();\nconst truthy = v => v === true || /^(true|1|yes|y|o)$/i.test(String(v ?? '').trim());\nconst num = (v, d = null) => {\n  if (v === '' || v == null) return d;\n  const n = Number(String(v).replace(/,/g, ''));\n  return isNaN(n) ? d : n;\n};\nconst list = v => String(v ?? '').split(/[,\\n]/).map(s => s.trim()).filter(Boolean);\nconst kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z', '+09:00');\nconst round2 = x => (x == null || !isFinite(x)) ? null : Math.round(x * 100) / 100;\n// ── 공통 도구 끝 ──\n\n// WF-H YouTube 매일 수집 2/3 — 새 영상 고르기: 받은 영상 중 한글이 있는 영상만(12/12 승재 승인, ③과 같은 규칙 Y2),\n// youtube_posts 탭에 없는 것만 50개씩 묶어 LLM(브랜드 추출)에 넘긴다. 지난번 LLM이 실패한 영상(status = llm_failed, 3번 미만)도 다시.\n// - 날짜: 영상의 올린 시각(publishedAt)을 한국 날짜로\n// - 잘림 확인: 한 기간에서 10쪽(500개)을 받고도 다음 쪽이 남으면 그 기간을 다 못 받은 것 → stats.gaps (→ '빈틈 확인'이 오류 메일)\n// - 검색 횟수: 받은 쪽 수 = 쓴 검색 횟수 (하루 한도 100번)\nconst cut = (s, n) => Array.from(clean(s).replace(/[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/g, '')).slice(0, n).join('');\nconst hasKorean = s => /[가-힣]/.test(String(s ?? ''));\nconst ctx = $('설정 정리').first().json;\nconst BATCH = ctx.settings.extract_batch_size;\nconst reqs = $('YouTube 요청').all().map(i => i.json);\nconst storedRows = $('youtube_posts 읽기').all().map(i => i.json);\nconst stored = new Set(storedRows.map(r => String(r.url ?? '').trim()).filter(Boolean));\nconst retry = storedRows.filter(r => String(r.status ?? '').trim() === 'llm_failed' && (Number(r.tries) || 0) < 3 && r.url);\nconst perReq = new Map(); // 요청 번호 → { pages, lastNext }\nconst posts = [];\nconst seen = new Set();\nlet received = 0, errors = 0, already = 0, foreign = 0;\n$input.all().forEach((it, k) => {\n  const j = it.json || {};\n  const ri = (it.pairedItem && it.pairedItem.item) ?? k;\n  const pr = perReq.get(ri) || { pages: 0, lastNext: false, err: false };\n  perReq.set(ri, pr);\n  pr.pages++;\n  if (j.error) { errors++; pr.err = true; return; }\n  pr.lastNext = !!j.nextPageToken;\n  const q = (reqs[ri] || {}).q || '';\n  for (const v of j.items || []) {\n    const id = v.id && v.id.videoId;\n    if (!id) continue;\n    received++;\n    const url = `https://www.youtube.com/watch?v=${id}`;\n    const s = v.snippet || {};\n    if (seen.has(url)) continue;\n    seen.add(url);\n    if (stored.has(url)) { already++; continue; }\n    if (!hasKorean(`${s.title} ${s.description}`)) { foreign++; continue; }\n    posts.push({ post_id: `p${posts.length + 1}`, source: 'youtube', url, title: cut(s.title, 1000), desc: cut(s.description, 300),\n                 date: toDate(s.publishedAt), query: q, channel: cut(s.channelTitle, 100) });\n  }\n});\nconst searches = [...perReq.values()].reduce((a, p) => a + p.pages, 0);\nif (reqs.length && [...perReq.values()].filter(p => p.err).length >= reqs.length) throw new Error(`YouTube 검색이 모두 실패 (${errors}번): 키·하루 검색 한도(100번) 확인`);\nfor (const r of retry) {\n  posts.push({ post_id: `p${posts.length + 1}`, source: 'youtube', url: String(r.url).trim(), title: cut(r.title, 1000), desc: '',\n               date: toDate(r.published_at), query: String(r.query ?? ''), channel: String(r.channel ?? ''), tries: Number(r.tries) || 0 });\n}\nconst gaps = [...perReq].filter(([, p]) => p.pages >= 10 && p.lastNext).map(([ri]) => ({ q: (reqs[ri] || {}).q, oldest: `${(reqs[ri] || {}).publishedAfter} ~ ${(reqs[ri] || {}).publishedBefore} 기간이 500개를 넘어 잘림` }));\nconst stats = { source: 'YouTube', requests: reqs.length, searches, errors, received, already_stored: already, not_korean: foreign,\n                retry: retry.length, new_posts: posts.length - retry.length, first_run: reqs.some(r => r.first_run), gaps };\nif (!posts.length) return [{ json: { stats } }];\nconst out = [];\nfor (let i = 0; i < posts.length; i += BATCH) {\n  const chunk = posts.slice(i, i + BATCH);\n  out.push({ json: {\n    batch_no: out.length + 1,\n    posts_text: chunk.map(p => `[${p.post_id}] (${p.source}) 제목: ${p.title}${p.desc ? ` | 설명: ${p.desc}` : ''}`).join('\\n'),\n    posts: chunk.map(({ post_id, url, title, date, query, channel, tries }) => ({ post_id, url, title, date, query, channel, tries: tries || 0 })),\n    stats,\n  } });\n}\nreturn out;\n"
+        "jsCode": "// ── 공통 도구 (여러 Code 노드에 같은 내용이 들어 있음. 고치면 build로 한꺼번에 반영) ──\nconst _d = s => new Date(s + 'T00:00:00Z');\nconst _fmt = x => x.toISOString().slice(0, 10);\nconst addDays = (s, n) => _fmt(new Date(_d(s).getTime() + n * 864e5));\n// run_date 기준 기간. \"지난주\" = run_date 직전의 월~일, 16주 = 지난주를 포함해 거슬러 올라간 월요일 16개\nfunction periodFor(runDate) {\n  const dow = _d(runDate).getUTCDay();\n  const thisMonday = addDays(runDate, -((dow + 6) % 7));\n  const last_week_start = addDays(thisMonday, -7);\n  const last_week_end = addDays(thisMonday, -1);\n  const weeks = [];\n  for (let k = 15; k >= 0; k--) weeks.push(addDays(last_week_start, -7 * k));\n  return {\n    run_date: runDate, last_week_start, last_week_end, weeks,\n    recent4: weeks.slice(12), prior12: weeks.slice(0, 12),\n    start_date: weeks[0], end_date: last_week_end,\n    posts_from: weeks[12], posts_to: last_week_end,\n  };\n}\n// 브랜드 비교용 키: 대소문자·공백·기호 무시\nconst keyOf = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\\s\\-_.·・'’\"(){}\\[\\]!?,&+™®/]/g, '');\n// 날짜 정리: 20261120 / 2026-11-20 / ISO(UTC) → YYYY-MM-DD (한국 날짜)\nconst toDate = v => {\n  const s = String(v ?? '').trim();\n  if (!s) return '';\n  if (/^\\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return s;\n  const t = Date.parse(s);\n  return isNaN(t) ? '' : _fmt(new Date(t + 9 * 3600e3));\n};\n// 웹에서 온 글 정리: 태그·엔티티 제거, 꺾쇠·백틱 제거(구분자 탈출 방지), 공백 정리\nconst clean = s => String(s ?? '')\n  .replace(/<[^>]*>/g, ' ')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&apos;/g, \"'\").replace(/&lt;|&gt;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/[<>`]/g, ' ')\n  .replace(/\\s+/g, ' ').trim();\nconst truthy = v => v === true || /^(true|1|yes|y|o)$/i.test(String(v ?? '').trim());\nconst num = (v, d = null) => {\n  if (v === '' || v == null) return d;\n  const n = Number(String(v).replace(/,/g, ''));\n  return isNaN(n) ? d : n;\n};\nconst list = v => String(v ?? '').split(/[,\\n]/).map(s => s.trim()).filter(Boolean);\nconst kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z', '+09:00');\nconst round2 = x => (x == null || !isFinite(x)) ? null : Math.round(x * 100) / 100;\n// ── 공통 도구 끝 ──\n\n// WF-H YouTube 매일 수집 2/3 — 새 영상 고르기: 받은 영상 중 한글이 있는 영상만(12/12 승재 승인, ③과 같은 규칙 Y2),\n// youtube_posts 탭에 없는 것만 50개씩 묶어 LLM(브랜드 추출)에 넘긴다. 지난번 LLM이 실패한 영상(status = llm_failed, 3번 미만)도 다시.\n// - 날짜: 영상의 올린 시각(publishedAt)을 한국 날짜로\n// - 잘림 확인: 한 기간에서 10쪽(500개)을 받고도 다음 쪽이 남으면 그 기간을 다 못 받은 것 → stats.gaps (→ '빈틈 확인'이 오류 메일)\n// - 검색 횟수: 받은 쪽 수 = 쓴 검색 횟수 (하루 한도 100번)\nconst cut = (s, n) => Array.from(clean(s).replace(/[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/g, '')).slice(0, n).join('');\nconst hasKorean = s => /[가-힣]/.test(String(s ?? ''));\nconst ctx = $('설정 정리').first().json;\nconst BATCH = ctx.settings.extract_batch_size;\nconst reqs = $('YouTube 요청').all().map(i => i.json);\nconst storedRows = $('youtube_posts 읽기').all().map(i => i.json);\nconst stored = new Set(storedRows.map(r => String(r.url ?? '').trim()).filter(Boolean));\nconst retry = storedRows.filter(r => String(r.status ?? '').trim() === 'llm_failed' && (Number(r.tries) || 0) < 3 && r.url);\nconst perReq = new Map(); // 요청 번호 → { pages, lastNext }\nconst posts = [];\nconst seen = new Set();\nlet received = 0, errors = 0, already = 0, foreign = 0;\n$input.all().forEach((it, k) => {\n  const j = it.json || {};\n  const ri = (it.pairedItem && it.pairedItem.item) ?? k;\n  const pr = perReq.get(ri) || { pages: 0, lastNext: false, err: false };\n  perReq.set(ri, pr);\n  pr.pages++;\n  if (j.error) { errors++; pr.err = true; return; }\n  pr.lastNext = !!j.nextPageToken;\n  const q = (reqs[ri] || {}).q || '';\n  for (const v of j.items || []) {\n    const id = v.id && v.id.videoId;\n    if (!id) continue;\n    received++;\n    const url = `https://www.youtube.com/watch?v=${id}`;\n    const s = v.snippet || {};\n    if (seen.has(url)) continue;\n    seen.add(url);\n    if (stored.has(url)) { already++; continue; }\n    if (!hasKorean(`${s.title} ${s.description}`)) { foreign++; continue; }\n    posts.push({ post_id: `p${posts.length + 1}`, source: 'youtube', url, title: cut(s.title, 1000), desc: cut(s.description, 300),\n                 date: toDate(s.publishedAt), query: q, channel: cut(s.channelTitle, 100) });\n  }\n});\nconst searches = [...perReq.values()].reduce((a, p) => a + p.pages, 0);\nif (reqs.length && [...perReq.values()].filter(p => p.err).length >= reqs.length) throw new Error(`YouTube 검색이 모두 실패 (${errors}번): 키·하루 검색 한도(100번) 확인`);\nfor (const r of retry) {\n  posts.push({ post_id: `p${posts.length + 1}`, source: 'youtube', url: String(r.url).trim(), title: cut(r.title, 1000), desc: '',\n               date: toDate(r.published_at), query: String(r.query ?? ''), channel: String(r.channel ?? ''), tries: Number(r.tries) || 0 });\n}\nconst gaps = [...perReq].filter(([, p]) => p.pages >= 10 && p.lastNext).map(([ri]) => ({ q: (reqs[ri] || {}).q, oldest: `${(reqs[ri] || {}).publishedAfter} ~ ${(reqs[ri] || {}).publishedBefore} 기간이 500개를 넘어 잘림` }));\n// 키워드별 결과 → 수집 기록(collect_log). YouTube는 받은 기간도 남겨 다음 수집이 빠진 날짜부터 받게 함\nconst by_query = [...new Set(reqs.map(r => r.q))].map(q => {\n  const idx = reqs.map((r, i) => r.q === q ? i : -1).filter(i => i >= 0);\n  const ps = idx.map(i => perReq.get(i) || { pages: 0, err: true });\n  return { q, requests: idx.length, errors: ps.filter(p => p.err || !p.pages).length, searches: ps.reduce((a, p) => a + p.pages, 0),\n           received: posts.filter(p => p.query === q).length, new_posts: posts.filter(p => p.query === q && !p.tries).length,\n           window_from: toDate(idx.map(i => reqs[i].publishedAfter).sort()[0]), window_to: toDate(idx.map(i => reqs[i].publishedBefore).sort().pop()) };\n});\nconst stats = { source: 'YouTube', by_query, requests: reqs.length, searches, errors, received, already_stored: already, not_korean: foreign,\n                retry: retry.length, new_posts: posts.length - retry.length, first_run: reqs.some(r => r.first_run), gaps };\nif (!posts.length) return [{ json: { stats } }];\nconst out = [];\nfor (let i = 0; i < posts.length; i += BATCH) {\n  const chunk = posts.slice(i, i + BATCH);\n  out.push({ json: {\n    batch_no: out.length + 1,\n    posts_text: chunk.map(p => `[${p.post_id}] (${p.source}) 제목: ${p.title}${p.desc ? ` | 설명: ${p.desc}` : ''}`).join('\\n'),\n    posts: chunk.map(({ post_id, url, title, date, query, channel, tries }) => ({ post_id, url, title, date, query, channel, tries: tries || 0 })),\n    stats,\n  } });\n}\nreturn out;\n"
       },
       "id": "be662e8e-c3cb-5f17-b264-e7a8835330e6",
       "name": "새 글 고르기",
@@ -677,7 +713,78 @@
     },
     {
       "parameters": {
-        "content": "## WF-H YouTube 매일 수집 · 매일 06:00 (+ 월요일 WF-A가 후보 고르기 직전에 한 번 더 부름)\nYouTube는 기간을 정해 받을 수 있어 하루 한 번: 카테고리 검색어마다 **그제 0시 ~ 오늘 0시** 영상(하루 겹쳐 늦게 잡히는 영상 확인). 처음 받는 날은 최근 4주를 1주씩.\n- **한글이 있는 영상만** (③과 같은 규칙) → youtube_posts 탭에 없는 영상만 AI 브랜드 추출(실패 묶음은 10개·5개씩 다시) → youtube_posts 탭\n- 하루 검색 한도 100번(쪽마다 1번). 평소 약 12번\n- 빈틈 확인: 한 기간에서 10쪽(500개)을 받고도 남으면 오류 메일\n- 가져온 뒤: 상수에 시트 ID, 키(google_sheets·llm·youtube_api), Error workflow: WF-E",
+        "jsCode": "// ── 공통 도구 (여러 Code 노드에 같은 내용이 들어 있음. 고치면 build로 한꺼번에 반영) ──\nconst _d = s => new Date(s + 'T00:00:00Z');\nconst _fmt = x => x.toISOString().slice(0, 10);\nconst addDays = (s, n) => _fmt(new Date(_d(s).getTime() + n * 864e5));\n// run_date 기준 기간. \"지난주\" = run_date 직전의 월~일, 16주 = 지난주를 포함해 거슬러 올라간 월요일 16개\nfunction periodFor(runDate) {\n  const dow = _d(runDate).getUTCDay();\n  const thisMonday = addDays(runDate, -((dow + 6) % 7));\n  const last_week_start = addDays(thisMonday, -7);\n  const last_week_end = addDays(thisMonday, -1);\n  const weeks = [];\n  for (let k = 15; k >= 0; k--) weeks.push(addDays(last_week_start, -7 * k));\n  return {\n    run_date: runDate, last_week_start, last_week_end, weeks,\n    recent4: weeks.slice(12), prior12: weeks.slice(0, 12),\n    start_date: weeks[0], end_date: last_week_end,\n    posts_from: weeks[12], posts_to: last_week_end,\n  };\n}\n// 브랜드 비교용 키: 대소문자·공백·기호 무시\nconst keyOf = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\\s\\-_.·・'’\"(){}\\[\\]!?,&+™®/]/g, '');\n// 날짜 정리: 20261120 / 2026-11-20 / ISO(UTC) → YYYY-MM-DD (한국 날짜)\nconst toDate = v => {\n  const s = String(v ?? '').trim();\n  if (!s) return '';\n  if (/^\\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return s;\n  const t = Date.parse(s);\n  return isNaN(t) ? '' : _fmt(new Date(t + 9 * 3600e3));\n};\n// 웹에서 온 글 정리: 태그·엔티티 제거, 꺾쇠·백틱 제거(구분자 탈출 방지), 공백 정리\nconst clean = s => String(s ?? '')\n  .replace(/<[^>]*>/g, ' ')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&apos;/g, \"'\").replace(/&lt;|&gt;/g, ' ').replace(/&amp;/g, '&')\n  .replace(/[<>`]/g, ' ')\n  .replace(/\\s+/g, ' ').trim();\nconst truthy = v => v === true || /^(true|1|yes|y|o)$/i.test(String(v ?? '').trim());\nconst num = (v, d = null) => {\n  if (v === '' || v == null) return d;\n  const n = Number(String(v).replace(/,/g, ''));\n  return isNaN(n) ? d : n;\n};\nconst list = v => String(v ?? '').split(/[,\\n]/).map(s => s.trim()).filter(Boolean);\nconst kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z', '+09:00');\nconst round2 = x => (x == null || !isFinite(x)) ? null : Math.round(x * 100) / 100;\n// ── 공통 도구 끝 ──\n\n// 수집 기록 만들기: 새 글 고르기의 키워드별 결과(stats.by_query) → collect_log 탭에 한 줄씩 (검색 직후, AI 추출 전)\n// status: ok = 검색 성공 · failed = 검색 일부라도 실패 · gap = 지난번과 이어지지 않음(블로그·카페) 또는 500개 넘어 잘림(YouTube)\n// 다음 수집과 월요일 WF-A가 이 기록으로 '오늘 성공했나', 'YouTube는 어디까지 받았나'를 본다. 나중에 실패 알림·메일 수집 현황에도 씀\nconst st = (($('새 글 고르기').first() || {}).json || {}).stats || {};\nlet trigger = 'schedule';\ntry { if ($('WF-A가 부름').first()) trigger = 'WF-A'; } catch (e) {}\ntry { if ($('수동 실행').first()) trigger = 'manual'; } catch (e) {}\nconst run_at = kstNow();\nconst run_date = run_at.slice(0, 10);\nconst gapQ = new Set((st.gaps || []).map(g => g.q));\nreturn (st.by_query || []).map(b => ({ json: {\n  key: `${run_at}|${st.source}|${b.q}`, run_at, run_date, source: st.source, query: b.q, trigger,\n  window_from: b.window_from || '', window_to: b.window_to || '',\n  requests: b.requests, searches: b.searches ?? b.requests, errors: b.errors, received: b.received, new_posts: b.new_posts,\n  status: b.errors ? 'failed' : gapQ.has(b.q) ? 'gap' : 'ok',\n} }));\n"
+      },
+      "id": "f94f783d-3052-525d-a40d-08dc860dd67f",
+      "name": "수집 기록 만들기",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('설정 정리').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "collect_log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "insertInNewColumn"
+        }
+      },
+      "id": "a1f138b4-2908-5968-8cc8-2cb029563bea",
+      "name": "collect_log 쓰기",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1760,
+        -140
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "google_sheets"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// 수집 기록을 남긴 뒤 새 글 고르기의 묶음을 그대로 넘긴다\nreturn $('새 글 고르기').all();"
+      },
+      "id": "14d7e9b0-a091-5797-bef3-57b10d02a6ce",
+      "name": "새 글 고르기 결과",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## WF-H YouTube 매일 수집 · 매일 06:00 (+ 월요일 WF-A가 후보 고르기 직전에 한 번 더 부름)\nYouTube는 기간을 정해 받을 수 있어 하루 한 번: 카테고리 검색어마다 **그제 0시 ~ 오늘 0시** 영상(하루 겹쳐 늦게 잡히는 영상 확인). 처음 받는 날은 최근 4주를 1주씩.\n- **수집 기록(collect_log)**: 시작할 때 키워드마다 마지막 성공을 보고 빠진 날짜부터 받음. 월요일 WF-A 호출은 오늘 성공한 키워드를 건너뜀. 검색 직후 키워드별 결과를 기록\n- **한글이 있는 영상만** (③과 같은 규칙) → youtube_posts 탭에 없는 영상만 AI 브랜드 추출(실패 묶음은 10개·5개씩 다시) → youtube_posts 탭\n- 하루 검색 한도 100번(쪽마다 1번). 평소 약 12번\n- 빈틈 확인: 한 기간에서 10쪽(500개)을 받고도 남으면 오류 메일\n- 가져온 뒤: 상수에 시트 ID, 키(google_sheets·llm·youtube_api), Error workflow: WF-E",
         "height": 280,
         "width": 500
       },
@@ -934,6 +1041,17 @@
       "main": [
         [
           {
+            "node": "collect_log 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "collect_log 읽기": {
+      "main": [
+        [
+          {
             "node": "YouTube 요청",
             "type": "main",
             "index": 0
@@ -964,6 +1082,39 @@
       ]
     },
     "새 글 고르기": {
+      "main": [
+        [
+          {
+            "node": "수집 기록 만들기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "수집 기록 만들기": {
+      "main": [
+        [
+          {
+            "node": "collect_log 쓰기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "collect_log 쓰기": {
+      "main": [
+        [
+          {
+            "node": "새 글 고르기 결과",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "새 글 고르기 결과": {
       "main": [
         [
           {

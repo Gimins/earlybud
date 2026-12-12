@@ -255,6 +255,20 @@ def llm_with_retry(w, batches_node, pos):
     w.link('브랜드 추출 (다시 2)', 'AI 결과 모으기')
     return 'AI 결과 모으기'
 
+
+def req_with_log(source, src):
+    """수집 요청 코드 앞에 수집 기록 확인(f_log_check.js)을 붙임: SOURCE = 채널 이름"""
+    return HELP + f"\nconst SOURCE = '{source}';\n" + js('f_log_check.js', helpers=False) + "\n" + js(src, helpers=False)
+
+
+def log_after_pick(w, pos):
+    """새 글 고르기 → 수집 기록 만들기 → collect_log 쓰기 → 새 글 고르기 결과(원래 묶음 그대로) → (새 글 있나)"""
+    x, y = pos
+    code(w, '수집 기록 만들기', js('f_log_rows.js'), (x, y - 220))
+    sheets_write(w, 'collect_log 쓰기', 'collect_log', SHEET, (x + 220, y - 220))
+    code(w, '새 글 고르기 결과', "// 수집 기록을 남긴 뒤 새 글 고르기의 묶음을 그대로 넘긴다\nreturn $('새 글 고르기').all();", (x + 440, y - 220))
+    w.chain('새 글 고르기', '수집 기록 만들기', 'collect_log 쓰기', '새 글 고르기 결과', '새 글 있나')
+
 # ═════════════ WF-A 수집 ═════════════
 w = WF('WF-A 수집 (①②③)')
 schedule(w, '월 07:00', 7, (0, 0))
@@ -459,7 +473,8 @@ settings_block(w, 220, 80)
 w.link('매일 06:00·18:00', '상수')
 w.link('수동 실행', '상수')
 w.link('WF-A가 부름', '상수')
-code(w, '블로그 요청', js('f_blog_requests.js'), (880, 80))
+sheets_read(w, 'collect_log 읽기', 'collect_log', SHEET, (660, 300))
+code(w, '블로그 요청', req_with_log('블로그', 'f_blog_requests.js'), (880, 80))
 w.add('블로그 검색', 'n8n-nodes-base.httpRequest', 4.2, {
     'method': 'GET', 'url': 'https://naverapihub.apigw.ntruss.com/search/v1/blog',
     'authentication': 'genericCredentialType', 'genericAuthType': 'httpCustomAuth',
@@ -475,7 +490,8 @@ llm_with_retry(w, '새 글 고르기', (1980, 80))
 code(w, '블로그 결과 만들기', js('f_blog_rows.js'), (4000, 80))
 sheets_write(w, 'blog_posts 쓰기', 'blog_posts', SHEET, (4220, 80))
 code(w, '빈틈 확인', js('f_gap_check.js'), (4440, 80))
-w.chain('설정 정리', '블로그 요청', '블로그 검색', 'blog_posts 읽기', '새 글 고르기', '새 글 있나')
+w.chain('설정 정리', 'collect_log 읽기', '블로그 요청', '블로그 검색', 'blog_posts 읽기', '새 글 고르기')
+log_after_pick(w, (1540, 80))
 w.link('새 글 있나', '브랜드 추출', out=0)
 w.chain('AI 결과 모으기', '블로그 결과 만들기', 'blog_posts 쓰기', '빈틈 확인')
 note(w, '안내', """## WF-F 블로그 매일 수집 · 매일 06:00·18:00 (+ 월요일 WF-A가 후보 고르기 직전에 한 번 더 부름)
@@ -496,7 +512,8 @@ settings_block(w, 220, 80)
 w.link('매일 06:00·18:00', '상수')
 w.link('수동 실행', '상수')
 w.link('WF-A가 부름', '상수')
-code(w, '카페 요청', js('f_cafe_requests.js'), (880, 80))
+sheets_read(w, 'collect_log 읽기', 'collect_log', SHEET, (660, 300))
+code(w, '카페 요청', req_with_log('카페', 'f_cafe_requests.js'), (880, 80))
 w.add('카페 검색', 'n8n-nodes-base.httpRequest', 4.2, {
     'method': 'GET', 'url': 'https://naverapihub.apigw.ntruss.com/search/v1/cafearticle',
     'authentication': 'genericCredentialType', 'genericAuthType': 'httpCustomAuth',
@@ -512,7 +529,8 @@ llm_with_retry(w, '새 글 고르기', (1980, 80))
 code(w, '카페 결과 만들기', js('f_cafe_rows.js'), (4000, 80))
 sheets_write(w, 'cafe_posts 쓰기', 'cafe_posts', SHEET, (4220, 80), match='url')  # AI 실패 글을 다시 읽으면 같은 줄을 고침
 code(w, '빈틈 확인', js('f_gap_check.js'), (4440, 80))
-w.chain('설정 정리', '카페 요청', '카페 검색', 'cafe_posts 읽기', '새 글 고르기', '새 글 있나')
+w.chain('설정 정리', 'collect_log 읽기', '카페 요청', '카페 검색', 'cafe_posts 읽기', '새 글 고르기')
+log_after_pick(w, (1540, 80))
 w.link('새 글 있나', '브랜드 추출', out=0)
 w.chain('AI 결과 모으기', '카페 결과 만들기', 'cafe_posts 쓰기', '빈틈 확인')
 note(w, '안내', """## WF-G 카페 매일 수집 · 매일 06:00·18:00 (+ 월요일 WF-A가 후보 고르기 직전에 한 번 더 부름)
@@ -533,7 +551,8 @@ w.link('매일 06:00', '상수')
 w.link('수동 실행', '상수')
 w.link('WF-A가 부름', '상수')
 sheets_read(w, 'youtube_posts 읽기', 'youtube_posts', SHEET, (880, 80))
-code(w, 'YouTube 요청', js('f_yt_requests.js'), (1100, 80))
+sheets_read(w, 'collect_log 읽기', 'collect_log', SHEET, (880, 300))
+code(w, 'YouTube 요청', req_with_log('YouTube', 'f_yt_requests.js'), (1100, 80))
 w.add('YouTube 검색', 'n8n-nodes-base.httpRequest', 4.2, {
     'method': 'GET', 'url': 'https://www.googleapis.com/youtube/v3/search',
     'authentication': 'genericCredentialType', 'genericAuthType': 'httpQueryAuth',
@@ -553,11 +572,13 @@ llm_with_retry(w, '새 글 고르기', (1980, 80))
 code(w, 'YouTube 결과 만들기', js('f_yt_rows.js'), (4000, 80))
 sheets_write(w, 'youtube_posts 쓰기', 'youtube_posts', SHEET, (4220, 80), match='url')
 code(w, '빈틈 확인', js('f_gap_check.js'), (4440, 80))
-w.chain('설정 정리', 'youtube_posts 읽기', 'YouTube 요청', 'YouTube 검색', '새 글 고르기', '새 글 있나')
+w.chain('설정 정리', 'youtube_posts 읽기', 'collect_log 읽기', 'YouTube 요청', 'YouTube 검색', '새 글 고르기')
+log_after_pick(w, (1540, 80))
 w.link('새 글 있나', '브랜드 추출', out=0)
 w.chain('AI 결과 모으기', 'YouTube 결과 만들기', 'youtube_posts 쓰기', '빈틈 확인')
 note(w, '안내', """## WF-H YouTube 매일 수집 · 매일 06:00 (+ 월요일 WF-A가 후보 고르기 직전에 한 번 더 부름)
 YouTube는 기간을 정해 받을 수 있어 하루 한 번: 카테고리 검색어마다 **그제 0시 ~ 오늘 0시** 영상(하루 겹쳐 늦게 잡히는 영상 확인). 처음 받는 날은 최근 4주를 1주씩.
+- **수집 기록(collect_log)**: 시작할 때 키워드마다 마지막 성공을 보고 빠진 날짜부터 받음. 월요일 WF-A 호출은 오늘 성공한 키워드를 건너뜀. 검색 직후 키워드별 결과를 기록
 - **한글이 있는 영상만** (③과 같은 규칙) → youtube_posts 탭에 없는 영상만 AI 브랜드 추출(실패 묶음은 10개·5개씩 다시) → youtube_posts 탭
 - 하루 검색 한도 100번(쪽마다 1번). 평소 약 12번
 - 빈틈 확인: 한 기간에서 10쪽(500개)을 받고도 남으면 오류 메일

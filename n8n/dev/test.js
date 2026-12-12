@@ -3,6 +3,13 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 const J = f => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
+// 수집 요청 코드는 앞에 수집 기록 확인(f_log_check.js)이 붙어 돈다 (build.py req_with_log와 같게)
+const runReq = (file, source, nodes, input = []) => {
+  const wrap = items => ({ all: () => items.map(j => ({ json: j })), first: () => (items.length ? { json: items[0] } : undefined) });
+  const $ = name => { if (!(name in nodes)) throw new Error(`unexecuted node: ${name}`); return wrap(nodes[name]); };
+  return new Function('$', '$input', HELP + `\nconst SOURCE = '${source}';\n` + J('f_log_check.js') + '\n' + J(file))($, wrap(input)).map(o => o.json);
+};
+const todayK = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const P = (bs, rs) => bs.map((b, i) => ({ posts: b.posts, ...(rs[i] || {}) })); // 묶음 + AI 결과 → 'AI 결과 모으기' 형식
 const HELP = J('_helpers.js');
 
@@ -134,7 +141,7 @@ ok('블로그: blog_posts 탭의 최근 4주 글을 함께 셈, 4주 밖·깨진
 
 // WF-F 블로그 매일 수집
 console.log('WF-F 블로그 매일 수집');
-const freq = run('f_blog_requests.js', { '설정 정리': [ctx] }, []);
+const freq = runReq('f_blog_requests.js', '블로그', { '설정 정리': [ctx] });
 assert.equal(freq.length, ctx.settings.category_queries.length * 10);
 assert.deepEqual([...new Set(freq.map(r => r.start))], [1, 101, 201, 301, 401, 501, 601, 701, 801, 901]);
 ok(`요청 ${freq.length}개: 검색어마다 최신순 1,000개 (100 × 10쪽)`);
@@ -221,7 +228,7 @@ ok('빈틈 확인: 1,000개가 지난번 저장분과 안 겹치면 오류(→ �
 
 // WF-G 카페 매일 수집
 console.log('WF-G 카페 매일 수집');
-const creq = run('f_cafe_requests.js', { '설정 정리': [ctx] }, []);
+const creq = runReq('f_cafe_requests.js', '카페', { '설정 정리': [ctx] });
 assert.equal(creq.length, ctx.settings.category_queries.length * 10);
 ok(`요청 ${creq.length}개: 검색어마다 최신순 1,000개`);
 const ci = (cid, name, n) => ({ title: `${name} 글 ${n}`, link: `https://cafe.naver.com/${cid}/${1000 - n}`, description: '', cafename: name, cafeurl: `https://cafe.naver.com/${cid}` });
@@ -278,10 +285,10 @@ ok('cafe_posts 행 → ② 브랜드 합치기: 날짜 모름·4주 밖 제외, 
 
 // WF-H YouTube 매일 수집
 console.log('WF-H YouTube 매일 수집');
-const yFirst = run('f_yt_requests.js', { '설정 정리': [ctx] }, [{}]);
+const yFirst = runReq('f_yt_requests.js', 'YouTube', { '설정 정리': [ctx], 'youtube_posts 읽기': [{}] });
 assert.equal(yFirst.length, ctx.settings.category_queries.length * 4, '첫날: 검색어마다 최근 4주를 1주씩');
 assert.deepEqual([yFirst[0].publishedAfter, yFirst[3].publishedBefore], ['2026-11-08T15:00:00Z', '2026-12-06T15:00:00Z'], '한국 시간 11/9 0시 ~ 12/7 0시');
-const yDaily = run('f_yt_requests.js', { '설정 정리': [ctx] }, [{ url: 'https://www.youtube.com/watch?v=x' }]);
+const yDaily = runReq('f_yt_requests.js', 'YouTube', { '설정 정리': [ctx], 'youtube_posts 읽기': [{ url: 'https://www.youtube.com/watch?v=x' }] });
 assert.equal(yDaily.length, ctx.settings.category_queries.length);
 assert.deepEqual([yDaily[0].publishedAfter, yDaily[0].publishedBefore], ['2026-12-04T15:00:00Z', '2026-12-06T15:00:00Z'], '평소: 그제 0시 ~ 오늘 0시 (한국 시간 12/5 ~ 12/7)');
 ok('요청: 첫날 4주를 1주씩, 평소 이틀치(하루 겹침)');
@@ -312,6 +319,44 @@ assert(yFail.every(r => r.status === 'llm_failed' && r.tries >= 1));
 const yMerge = run('a_merge_brands.js', { '설정 정리': [ctx], 'YouTube 결과 읽기': yRows.concat([{ url: 'x', published_at: '2026-12-05', status: 'llm_failed', brands_json: '' }]) }, []);
 assert.equal(yMerge.find(r => r.brand === '메노킨').sources, 'youtube'); assert.equal(yMerge[0]._stats.youtube_posts, 3);
 ok('youtube_posts 행 → ② 브랜드 합치기 (AI 실패 행은 세지 않음, 게시물 고르기 없이도 동작)');
+
+// 수집 기록(collect_log): 세 채널 같은 규칙 (12/12 승재 결정)
+console.log('수집 기록');
+const qs4 = ctx.settings.category_queries;
+const logOk = (source, q, extra = {}) => ({ run_at: `${todayK}T06:00:00+09:00`, run_date: todayK, source, query: q, status: 'ok', ...extra });
+// ① 월요일 WF-A 호출: 오늘 성공한 키워드는 건너뜀, 실패한 키워드만 다시
+const bLog = [logOk('블로그', qs4[0]), logOk('블로그', qs4[1]), logOk('블로그', qs4[2], { status: 'failed' }), logOk('카페', qs4[3])];
+const bWFA = runReq('f_blog_requests.js', '블로그', { '설정 정리': [ctx], 'collect_log 읽기': bLog, 'WF-A가 부름': [{ from: 'WF-A' }] });
+assert.deepEqual([...new Set(bWFA.map(r => r.q))], [qs4[2], qs4[3]], 'WF-A 호출: 오늘 성공한 키워드(0·1)는 건너뛰고, 실패(2)·다른 채널 기록(3)은 받음');
+const bAllOk = runReq('f_blog_requests.js', '블로그', { '설정 정리': [ctx], 'collect_log 읽기': qs4.map(q => logOk('블로그', q)), 'WF-A가 부름': [{}] });
+assert.equal(bAllOk.length, 0, '오늘 모두 성공 → WF-A 호출은 아무것도 안 받음');
+const bSched = runReq('f_blog_requests.js', '블로그', { '설정 정리': [ctx], 'collect_log 읽기': qs4.map(q => logOk('블로그', q)) });
+assert.equal(bSched.length, qs4.length * 10, '정해진 시간 실행은 기록과 상관없이 다 받음');
+const cWFA = runReq('f_cafe_requests.js', '카페', { '설정 정리': [ctx], 'collect_log 읽기': [logOk('카페', qs4[0])], 'WF-A가 부름': [{}] });
+assert(!cWFA.some(r => r.q === qs4[0]) && cWFA.length === 30);
+const yWFA = runReq('f_yt_requests.js', 'YouTube', { '설정 정리': [ctx], 'youtube_posts 읽기': [{ url: 'x' }], 'collect_log 읽기': qs4.map(q => logOk('YouTube', q, { window_to: '2026-12-07' })), 'WF-A가 부름': [{}] });
+assert.equal(yWFA.length, 0, 'YouTube도 오늘 성공했으면 7시에 검색 안 씀');
+ok('월요일 WF-A 호출: 오늘 성공한 키워드는 건너뜀 (세 채널 같음), 정해진 시간 실행은 다 받음');
+// ② YouTube 빠진 날 메우기: 마지막 성공의 끝 날짜(window_to) 하루 전부터, 이틀씩
+const yLog = [logOk('YouTube', qs4[0], { window_to: '2026-12-05', run_date: '2026-12-05' }), logOk('YouTube', qs4[0], { window_to: '2026-12-04', run_date: '2026-12-04' }),
+              logOk('YouTube', qs4[1], { window_to: '2026-12-06', run_date: '2026-12-06' }), logOk('YouTube', qs4[2], { window_to: '2026-12-06', status: 'failed' }), logOk('YouTube', qs4[2], { window_to: '2026-12-03' })];
+const yFill = runReq('f_yt_requests.js', 'YouTube', { '설정 정리': [ctx], 'youtube_posts 읽기': [{ url: 'x' }], 'collect_log 읽기': yLog });
+const win = q => yFill.filter(r => r.q === q).map(r => `${toKst(r.publishedAfter)}~${toKst(r.publishedBefore)}`);
+function toKst(iso) { return new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(5, 10); }
+assert.deepEqual(win(qs4[0]), ['12-04~12-06', '12-06~12-07'], '12/6 수집이 실패 → 12/4부터 (이틀씩)');
+assert.deepEqual(win(qs4[1]), ['12-05~12-07'], '평소: 그제부터');
+assert.deepEqual(win(qs4[2]), ['12-02~12-04', '12-04~12-06', '12-06~12-07'], '실패 기록은 무시, 마지막 성공(12/3까지)의 하루 전부터');
+assert.deepEqual(win(qs4[3]), ['12-05~12-07'], '기록이 없으면 평소처럼');
+ok('YouTube 빠진 날 메우기: 키워드마다 마지막 성공의 하루 전부터 이틀씩, 기록 없으면 그제부터');
+// ③ 기록 남기기: 새 글 고르기의 키워드별 결과 → collect_log 행
+const lRows = run('f_log_rows.js', { '새 글 고르기': [{ stats: { source: 'YouTube', gaps: [{ q: 'b' }], by_query: [
+  { q: 'a', requests: 2, errors: 0, searches: 3, received: 40, new_posts: 30, window_from: '2026-12-04', window_to: '2026-12-07' },
+  { q: 'b', requests: 1, errors: 0, received: 500, new_posts: 400 }, { q: 'c', requests: 1, errors: 1, received: 0, new_posts: 0 }] } }] }, []);
+assert.deepEqual(lRows.map(r => [r.query, r.status]), [['a', 'ok'], ['b', 'gap'], ['c', 'failed']]);
+assert.deepEqual([lRows[0].window_to, lRows[0].trigger, lRows[0].run_date], ['2026-12-07', 'schedule', todayK]);
+const yStats = yNew.stats.by_query;
+assert(yStats.length >= 1 && 'window_to' in yStats[0] && yStats.find(b => b.errors === 1), 'YouTube 새 글 고르기가 키워드별 결과·기간을 남김');
+ok('기록 남기기: 키워드별 성공(ok)·실패(failed)·빈틈(gap), 받은 기간, 언제·누가 불렀는지');
 const noAlias = run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 고르기': batches, '브랜드 추출': [{ output: { items: [
   { post_id: 'p1', brands: [{ brand: '메노킨', as_written: 'MENOKIN', product: '' }] },
   { post_id: 'p2', brands: [{ brand: 'MENOKIN', as_written: 'MENOKIN', product: '' }] } ] } }] }, []);

@@ -4,7 +4,7 @@
 // 매일 받으면 새 글을 하루 안에 처음 보게 되어 '처음 본 날'을 날짜로 쓸 수 있다 (12/12 승재 결정)
 const ctx = $('설정 정리').first().json;
 const out = [];
-for (const q of ctx.settings.category_queries) {
+for (const q of queriesToRun(ctx.settings.category_queries)) {   // 월요일 WF-A 호출이면 오늘 성공한 키워드는 건너뜀 (수집 기록 확인)
   for (let p = 0; p < 10; p++) out.push({ json: { q, start: 1 + 100 * p } });
 }
 return out;

@@ -22,7 +22,7 @@ SPEC 9장 구성 그대로 만든 n8n 워크플로입니다. 각자 만든 코�
 ## 가져와서 켜는 순서
 
 1. 키 5개가 n8n credential에 SPEC 9장 이름 그대로 있는지 확인합니다: `google_sheets`, `llm`, `mail_relay`, `youtube_api`, `naver_openapi`. 키 만들기는 여은님, `mail_relay`(메일 중계 비밀값)는 승재 담당입니다(SPEC 10장). 이 폴더의 JSON에는 키 값이 들어 있지 않습니다. `google_sheets`를 뺀 4개는 Import 뒤 `python3 n8n/dev/setup_keys.py`로 한 번에 만들고 노드에 연결할 수 있습니다 ([`dev/README.md`](dev/README.md) "키 연결").
-2. **SUB-3 → SUB-4 → WF-E → WF-A → WF-B → WF-C → WF-D → WF-F → WF-G → WF-H** 순서로 Import from File. 시트에 `blog_posts`·`cafe_posts`·`youtube_posts` 탭을 먼저 만들어 둡니다(빈 탭이면 첫 실행이 칼럼을 씀).
+2. **SUB-3 → SUB-4 → WF-E → WF-A → WF-B → WF-C → WF-D → WF-F → WF-G → WF-H** 순서로 Import from File. 시트에 `blog_posts`·`cafe_posts`·`youtube_posts`·`collect_log` 탭을 먼저 만들어 둡니다(빈 탭이면 첫 실행이 칼럼을 씀).
    - **SUB-3과 WF-A는 `collect/n8n/`에서** 가져옵니다. 이 폴더(`n8n/`)의 두 파일은 수집 자리가 비어 있는 뼈대입니다. 나머지 5개는 이 폴더에서 가져옵니다.
    - 다시 Import할 때는 기존 워크플로를 지우거나 이름을 바꾼 뒤 가져오고, 하위 워크플로 선택(3번)을 다시 확인합니다.
    - 수집 노드에는 키 `youtube_api`(Query Auth), `naver_openapi`(Custom Auth, NAVER API HUB 헤더)를 고릅니다. 형식은 [`collect/README.md`](../collect/README.md) "n8n에 넣기".
@@ -68,6 +68,7 @@ node n8n/dev/test.js && node collect/test_collect.js
 | blog_posts | url, published_at, query, title, brands, brands_json, collected_at | WF-F (매일) |
 | cafe_posts | url, first_seen, date_known, query, cafe_id, cafename, title, brands, brands_json, status, tries, collected_at | WF-G (매일) |
 | youtube_posts | url, published_at, query, channel, title, brands, brands_json, status, tries, collected_at | WF-H (매일) |
+| collect_log | key, run_at, run_date, source, query, trigger, window_from, window_to, requests, searches, errors, received, new_posts, status | WF-F·G·H (검색 직후 키워드별) |
 | candidates | key, run_date, brand, aliases, product, search_terms, post_count, cafe_count, slot_count, sources, sample_urls, first_seen, is_new, short_name, selected, rank, note | ② 승재 |
 | weekly | brand, week_start, source, metric, value, query, collected_at, **key** (맨 뒤), count_method | ③ 여은 |
 | links | link_id, brand, source, url, title, **description**, published_at, views, comments, has_utm | ③ 여은 |

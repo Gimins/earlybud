@@ -45,7 +45,15 @@ for (const r of retry) {
                date: toDate(r.published_at), query: String(r.query ?? ''), channel: String(r.channel ?? ''), tries: Number(r.tries) || 0 });
 }
 const gaps = [...perReq].filter(([, p]) => p.pages >= 10 && p.lastNext).map(([ri]) => ({ q: (reqs[ri] || {}).q, oldest: `${(reqs[ri] || {}).publishedAfter} ~ ${(reqs[ri] || {}).publishedBefore} 기간이 500개를 넘어 잘림` }));
-const stats = { source: 'YouTube', requests: reqs.length, searches, errors, received, already_stored: already, not_korean: foreign,
+// 키워드별 결과 → 수집 기록(collect_log). YouTube는 받은 기간도 남겨 다음 수집이 빠진 날짜부터 받게 함
+const by_query = [...new Set(reqs.map(r => r.q))].map(q => {
+  const idx = reqs.map((r, i) => r.q === q ? i : -1).filter(i => i >= 0);
+  const ps = idx.map(i => perReq.get(i) || { pages: 0, err: true });
+  return { q, requests: idx.length, errors: ps.filter(p => p.err || !p.pages).length, searches: ps.reduce((a, p) => a + p.pages, 0),
+           received: posts.filter(p => p.query === q).length, new_posts: posts.filter(p => p.query === q && !p.tries).length,
+           window_from: toDate(idx.map(i => reqs[i].publishedAfter).sort()[0]), window_to: toDate(idx.map(i => reqs[i].publishedBefore).sort().pop()) };
+});
+const stats = { source: 'YouTube', by_query, requests: reqs.length, searches, errors, received, already_stored: already, not_korean: foreign,
                 retry: retry.length, new_posts: posts.length - retry.length, first_run: reqs.some(r => r.first_run), gaps };
 if (!posts.length) return [{ json: { stats } }];
 const out = [];

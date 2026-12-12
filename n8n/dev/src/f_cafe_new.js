@@ -32,10 +32,10 @@ const seen = new Set();
 let received = 0, errors = 0, already = 0, excluded = 0, capped = 0, below = 0;
 $('카페 검색').all().forEach((it, k) => {
   const j = it.json || {};
-  if (j.error) { errors++; return; }
   const q = (reqs[(it.pairedItem && it.pairedItem.item) ?? k] || {}).q || '';
-  const bq = byQuery.get(q) || { got: 0, hit: false };
+  const bq = byQuery.get(q) || { got: 0, hit: false, err: 0 };
   byQuery.set(q, bq);
+  if (j.error) { errors++; bq.err++; return; }
   for (const p of j.items || []) {
     received++;
     const url = String(p.link ?? '').trim();
@@ -60,7 +60,12 @@ for (const r of retry) {
                cafe_id: String(r.cafe_id ?? ''), cafename: String(r.cafename ?? ''), first_seen: toDate(r.first_seen), date_known: truthy(r.date_known), tries: Number(r.tries) || 0 });
 }
 const gaps = [...byQuery].filter(([q, b]) => storedQueries.has(q) && b.got >= 1000 && !b.hit).map(([q]) => ({ q, oldest: '날짜 없음(카페)' }));
-const stats = { source: '카페', requests: reqs.length, errors, received, stored_before: stored.size, already_stored: already,
+// 키워드별 결과 → 수집 기록(collect_log)에 한 줄씩
+const by_query = [...new Set(reqs.map(r => r.q))].map(q => {
+  const b = byQuery.get(q) || { got: 0, err: 0 };
+  return { q, requests: reqs.filter(r => r.q === q).length, errors: b.err || 0, received: b.got, new_posts: posts.filter(p => p.query === q && !p.tries).length };
+});
+const stats = { source: '카페', by_query, requests: reqs.length, errors, received, stored_before: stored.size, already_stored: already,
                 excluded_cafes: excluded, over_cap: capped, below_last: below, retry: retry.length, new_posts: posts.length - retry.length, first_run: firstRun, first_seen: seenDate, gaps };
 if (!posts.length) return [{ json: { stats } }];
 const out = [];
