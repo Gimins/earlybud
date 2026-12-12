@@ -22,6 +22,10 @@ for (const it of $('weekly 읽기').all()) {
   if (only && !only.has(k)) continue;
   const val = num(r.value);
   if (val == null) continue;
+  // 라이브는 YouTube 언급을 지금 세는 방식(count_method v2 = collect/src/_collect.js yt_count_method)으로 센 숫자만 쓴다.
+  // 옛 방식 숫자가 섞이면 G가 틀리고, 재수집에 실패한 브랜드가 옛 숫자로 순위에 든다 (12/12 서버 시험: 프리메라 Top5 4위).
+  // 이번 주에 못 센 브랜드는 지난주 행이 없어 아래 '이번 주에 수집된 브랜드만'에서 빠진다. 검색 지수는 방식이 같아 그대로. 백테스트는 따로 모은 데이터라 그대로
+  if (mode === 'live' && String(r.source).trim() === 'youtube' && String(r.count_method || '').trim() !== 'v2') continue;
   if (!display.has(k)) display.set(k, String(r.brand).trim());
   const sm = `${String(r.source).trim()}|${String(r.metric).trim()}`;
   if (!idx.has(k)) idx.set(k, new Map());

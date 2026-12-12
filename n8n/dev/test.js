@@ -150,7 +150,7 @@ console.log('④ 점수');
 const W = ctx.period.weeks;
 const weekly = [];
 const addSeries = (brand, yt, dl) => W.forEach((w, i) => {
-  if (yt) weekly.push({ brand, week_start: w, source: 'youtube', metric: 'mentions', value: String(yt[i]) });
+  if (yt) weekly.push({ brand, week_start: w, source: 'youtube', metric: 'mentions', count_method: 'v2', value: String(yt[i]) });
   if (dl) weekly.push({ brand, week_start: w, source: 'naver_datalab', metric: 'search_index', value: String(dl[i]) });
 });
 addSeries('메노킨', [1,1,1,1,1,1,1,1,1,1,1,1, 3,4,5,6], [10,10,10,10,10,10,10,10,10,10,10,10, 20,30,40,50]);
@@ -159,7 +159,7 @@ addSeries('반짝', [1,1,1,1,1,1,1,1,1,1,1,1, 5,5,5,5], [10,10,10,10,10,10,10,10
 addSeries('메디힐', [1,1,1,1,1,1,1,1,1,1,1,1, 9,9,9,9], [10,10,10,10,10,10,10,10,10,10,10,10, 30,30,30,30]);
 addSeries('검색없음', [1,1,1,1,1,1,1,1,1,1,1,1, 9,9,9,9], null);
 addSeries('MD제외', [1,1,1,1,1,1,1,1,1,1,1,1, 9,9,9,9], [10,10,10,10,10,10,10,10,10,10,10,10, 30,30,30,30]);
-weekly.push({ brand: '옛날브랜드', week_start: '2025-01-06', source: 'youtube', metric: 'mentions', value: '50' });
+weekly.push({ brand: '옛날브랜드', week_start: '2025-01-06', source: 'youtube', metric: 'mentions', count_method: 'v2', value: '50' });
 const subIn = { sheet_id: 'S', mode: 'live', run_date: ctx.run_date, settings: ctx.settings };
 const approvals = [{ run_date: '2026-11-30', brand: 'MD제외', decision: '제외' }];
 const scores = run('s4_score.js', { '받기': [subIn], 'weekly 읽기': weekly, 'approvals 읽기': approvals }, []);
@@ -176,10 +176,21 @@ const top = run('s4_top.js', { '점수 계산': scores }, []);
 assert.deepEqual(top.map(r => r.brand), ['메노킨', '리터니티']);
 assert.equal(sc['메노킨'].growth, 3.97); // √(4.5 × 3.5)
 ok('G·S 계산, 분모 0 → 1, S ≤ 1·검색 없음·제외 목록·MD 제외 걸러냄, 동반 성장률 순 Top');
+// 라이브는 새 방식(v2)으로 센 YouTube 숫자만: 옛 방식 숫자만 있는 브랜드는 점수 없음 (12/12 서버 시험: 재수집 실패한 프리메라가 옛 숫자로 Top5)
+{
+  const oldW = weekly.concat(W.map((w, i) => ({ brand: '옛숫자', week_start: w, source: 'youtube', metric: 'mentions', value: String(i < 12 ? 1 : 9) })),
+                             W.map(w => ({ brand: '옛숫자', week_start: w, source: 'naver_datalab', metric: 'search_index', value: '10' })));
+  const s2 = run('s4_score.js', { '받기': [subIn], 'weekly 읽기': oldW, 'approvals 읽기': approvals }, []);
+  assert(!s2.some(r => r.brand === '옛숫자'));
+  assert.equal(s2.find(r => r.brand === '메노킨').G, 4.5);
+  const bt2 = run('s4_score.js', { '받기': [{ ...subIn, mode: 'backtest', eval_dates: [ctx.run_date] }], 'weekly 읽기': oldW, 'approvals 읽기': [] }, []);
+  assert(bt2.some(r => r.brand === '옛숫자'));
+}
+ok('라이브는 새 방식(count_method v2) YouTube 숫자만 씀: 옛 숫자만 있는 브랜드는 빠짐, 백테스트는 그대로');
 // 순위: 언급만 크게 는 브랜드(G 6, S 1.05)보다 언급·검색이 같이 는 브랜드(G 4, S 3)가 위. score_method 'g'면 반대
 const rankW = [];
 const addR = (b, y, d) => W.forEach((w, i) => {
-  rankW.push({ brand: b, week_start: w, source: 'youtube', metric: 'mentions', value: i < 12 ? 2 : y });
+  rankW.push({ brand: b, week_start: w, source: 'youtube', metric: 'mentions', count_method: 'v2', value: i < 12 ? 2 : y });
   rankW.push({ brand: b, week_start: w, source: 'naver_datalab', metric: 'search_index', value: i < 12 ? 20 : d });
 });
 addR('언급만', 12, 21); addR('같이', 8, 60);
@@ -428,7 +439,7 @@ console.log('이미 큰 브랜드');
   // ④ 점수: big_brands는 Top N에서 빠지고 이유가 scores에 남음
   const W2 = P.weeks;
   const wkly = ['메디큐브', '신생'].flatMap(b => W2.flatMap((w, i) => [
-    { brand: b, week_start: w, source: 'youtube', metric: 'mentions', value: i >= 12 ? 10 : 2 },
+    { brand: b, week_start: w, source: 'youtube', metric: 'mentions', count_method: 'v2', value: i >= 12 ? 10 : 2 },
     { brand: b, week_start: w, source: 'naver_datalab', metric: 'search_index', value: i >= 12 ? 50 : 10 }]));
   const inp = { sheet_id: 'S', mode: 'live', run_date: ctx.run_date, settings: ctx.settings, big_brands: bb.big };
   const sc = run('s4_score.js', { '받기': [inp], 'weekly 읽기': wkly, 'approvals 읽기': [] }, []);
@@ -453,7 +464,7 @@ const wk = tg[0].weeks;
 const btWeekly = [];
 wk.forEach((w, i) => {
   const boom = w >= '2025-03-24';
-  btWeekly.push({ brand: '메노킨', week_start: w, source: 'youtube', metric: 'mentions', value: boom ? 12 : 2 });
+  btWeekly.push({ brand: '메노킨', week_start: w, source: 'youtube', metric: 'mentions', count_method: 'v2', value: boom ? 12 : 2 });
   btWeekly.push({ brand: '메노킨', week_start: w, source: 'naver_datalab', metric: 'search_index', value: boom ? 60 : 10 });
 });
 const btScores = run('s4_score.js', { '받기': [tg[0]], 'weekly 읽기': btWeekly, 'approvals 읽기': [] }, []);
@@ -469,7 +480,7 @@ const thin = [];
 // 직전엔 4주에 1건, 이후엔 2주에 1건 → G = 2지만 최근 4주 언급은 2건뿐
 wk.forEach((w, i) => {
   const boom = w >= '2025-03-24';
-  thin.push({ brand: '메노킨', week_start: w, source: 'youtube', metric: 'mentions', value: boom ? (i % 2 === 0 ? 1 : 0) : (i % 4 === 0 ? 1 : 0) });
+  thin.push({ brand: '메노킨', week_start: w, source: 'youtube', metric: 'mentions', count_method: 'v2', value: boom ? (i % 2 === 0 ? 1 : 0) : (i % 4 === 0 ? 1 : 0) });
   thin.push({ brand: '메노킨', week_start: w, source: 'naver_datalab', metric: 'search_index', value: boom ? 60 : 10 });
 });
 const thinScores = run('s4_score.js', { '받기': [tg[0]], 'weekly 읽기': thin, 'approvals 읽기': [] }, []);
@@ -488,7 +499,7 @@ wk.forEach(w => {
   const t = Math.round((Date.parse(w) - Date.parse('2025-03-03')) / 6048e5); // 0 = 검색 폭등 시작 주
   const dl = t < 0 ? 2 : t === 0 ? 40 : t === 1 ? 100 : Math.max(10, 100 - 12 * (t - 1));
   const yt = t >= 3 && t <= 6 ? (t === 3 ? 7 : 3) : (t < 0 ? 0 : 1);
-  flash.push({ brand: '메노킨', week_start: w, source: 'youtube', metric: 'mentions', value: yt });
+  flash.push({ brand: '메노킨', week_start: w, source: 'youtube', metric: 'mentions', count_method: 'v2', value: yt });
   flash.push({ brand: '메노킨', week_start: w, source: 'naver_datalab', metric: 'search_index', value: dl });
 });
 const flashScores = run('s4_score.js', { '받기': [tg[0]], 'weekly 읽기': flash, 'approvals 읽기': [] }, []);
@@ -501,7 +512,7 @@ ok('검색 폭등 후 꺾이는 반짝형은 반짝 의심으로 표시되고 �
 const big = [];
 wk.forEach(w => {
   const sale = w >= '2025-03-03' && w < '2025-03-31';
-  big.push({ brand: '메노킨', week_start: w, source: 'youtube', metric: 'mentions', value: sale ? 30 : 13 });
+  big.push({ brand: '메노킨', week_start: w, source: 'youtube', metric: 'mentions', count_method: 'v2', value: sale ? 30 : 13 });
   big.push({ brand: '메노킨', week_start: w, source: 'naver_datalab', metric: 'search_index', value: sale ? 52 : 50 });
 });
 const bigGrowth = run('s4_score.js', { '받기': [tg[0]], 'weekly 읽기': big, 'approvals 읽기': [] }, []);
