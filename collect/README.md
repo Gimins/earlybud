@@ -13,10 +13,10 @@
 ## 흐름
 
 **① 카테고리 수집** (WF-A, `설정 정리` 다음)
-settings `category_queries` 검색어마다 YouTube(최신순 4페이지 × 50) · 네이버 카페(최신순 100 × 3). 블로그는 받지 않음(WF-F가 매일 받아 blog_posts 탭에 쌓음) → 4주(`posts_from`~`posts_to`) 밖 글 버림, 같은 URL 하나만, 카페는 거래 카페 빼고 카페 한 곳당 검색어별 최신 5개까지 → **posts 탭을 비우고 새로 씀** → 승재님 ②로.
+settings `category_queries` 검색어마다 YouTube(최신순 4페이지 × 50). 블로그·카페는 받지 않음(n8n WF-F·WF-G가 매일 받아 blog_posts·cafe_posts 탭에 쌓음) → 4주(`posts_from`~`posts_to`) 밖 글 버림, 같은 URL 하나만 → **posts 탭을 비우고 새로 씀** → 승재님 ②로.
 
-- **블로그는 ①에서 받지 않음 (12/12 승재 결정):** 월요일 한 번 최신순으로는 4주 중 1~5일치뿐이라, `n8n/` WF-F가 매일 06:00 최신 1,000개씩 받아 브랜드까지 뽑아 blog_posts 탭에 쌓음 (SPEC 3장 6)
-- **카페 규칙** (`_collect.js` 기본값, settings에 키가 있으면 그 값): `cafe_cap` 5 = 카페 한 곳(주소 `cafe.naver.com/{카페ID}/…`의 첫 칸)의 글은 검색어별 최신 5개까지. `cafe_exclude_ids` = `joonggonara`·`baramkor`·`purple4jqa5`·`trtransaction`, `cafe_exclude_words` = 카페 이름에 '중고'·'거래'. settings `cafe_exclude`는 쉼표로 구분한 카페 ID(넣으면 기본 ID 목록 대신 씀). 실행 요약의 `cafe_filter`에 "받은 카페 글 → 남긴 글" 수
+- **블로그·카페는 ①에서 받지 않음 (12/12 승재 결정):** 월요일 한 번 최신순으로는 블로그·카페 모두 4주 중 1~5일치뿐이고 카페는 날짜도 없어서, `n8n/` WF-F(블로그)·WF-G(카페)가 매일 06:00·18:00 최신 1,000개씩 받아 브랜드까지 뽑아 탭에 쌓음 (SPEC 3장 6)
+- **카페 규칙**은 이제 n8n WF-G(`n8n/dev/src/f_cafe_new.js`)에서 적용 — (`_collect.js` 기본값, settings에 키가 있으면 그 값): `cafe_cap` 5 = 카페 한 곳(주소 `cafe.naver.com/{카페ID}/…`의 첫 칸)의 글은 검색어별 최신 5개까지. `cafe_exclude_ids` = `joonggonara`·`baramkor`·`purple4jqa5`·`trtransaction`, `cafe_exclude_words` = 카페 이름에 '중고'·'거래'. settings `cafe_exclude`는 쉼표로 구분한 카페 ID(넣으면 기본 ID 목록 대신 씀). 실행 요약 stats의 excluded_cafes·over_cap에 뺀 수
 
 **③ 브랜드별 재수집** (SUB-3, WF-A·WF-D가 같은 형식으로 부름)
 

@@ -28,6 +28,8 @@ for (const it of $input.all()) {
   });
 }
 
+// 글이 하나도 없으면(YouTube 한도 바닥 등) 빈 묶음 하나를 넘긴다: 다음 단계가 멈추지 않고 블로그·카페(WF-F·WF-G 탭)만으로 후보를 고르게 (12/12)
+if (!posts.length) return [{ json: { batch_no: 0, posts_text: '(게시물 없음)', posts: [], stats: { total_posts: 0, skipped_old: skippedOld, skipped_dup: skippedDup } } }];
 const out = [];
 for (let i = 0; i < posts.length; i += BATCH) {
   const chunk = posts.slice(i, i + BATCH);

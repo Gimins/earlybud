@@ -320,57 +320,21 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
     { id: 'c3', brandText: '시트마스크', date: '2026-11-21', title: '중복될 영상', desc: '' },
     { id: 'c3', brandText: '마스크팩', date: '2026-11-21', title: '중복될 영상', desc: '' },
   ];
-  const cn = {
-    'naver_blog|마스크팩': [
-      { title: '블로그 글', link: 'https://blog/1', description: '설명', postdate: '20261125' },
-      { title: '오래된 글', link: 'https://blog/old', description: '', postdate: '20260101' }],
-    'naver_cafe|마스크팩': [{ title: '카페 글', link: 'https://cafe/1', description: '', cafename: 'c' }],
-  };
-  const C = await E.collectCategory(ctx, fakeHttp({ videos: cv, naver: cn }));
-  assert.deepEqual(C.posts.map(p => p.url).sort(), ['https://cafe/1', ...['c1', 'c2', 'c3'].map(i => `https://www.youtube.com/watch?v=${i}`)].sort()); // 블로그는 ①에서 안 받음
+  const C = await E.collectCategory(ctx, fakeHttp({ videos: cv }));
+  assert.deepEqual(C.posts.map(p => p.url).sort(), ['c1', 'c2', 'c3'].map(i => `https://www.youtube.com/watch?v=${i}`).sort()); // 블로그·카페는 ①에서 안 받음 (WF-F·WF-G)
+  assert(C.posts.every(p => p.source === 'youtube'));
   assert.equal(C.posts.find(p => p.url.endsWith('c1')).title, '이번 달 마스크팩 & 추천');
   assert.equal(C.summary.status, 'ok');
-  ok(`posts ${C.posts.length}개: 4주 밖 글 제외, 같은 URL 하나만, 카페 날짜 비움, 태그 제거`);
-  // ①은 카페만 받는다 (블로그는 WF-F가 매일 받아 blog_posts 탭에 쌓음, 12/12 승재 결정)
-  const nreq = E.runCode('c1_naver_requests.js', { '설정 정리': [{ json: ctx }] }).map(x => x.json);
-  const nq = ctx.settings.category_queries.length;
-  assert.equal(nreq.length, nq * 3);
-  assert(nreq.every(r => r.source === 'naver_cafe' && r.sort === 'date'));
-  assert.deepEqual([...new Set(nreq.map(r => r.start))], [1, 101, 201]);
-  ok(`네이버 요청 ${nreq.length}개: 카페만 최신순 300개 (블로그는 WF-F)`);
+  ok(`posts ${C.posts.length}개: YouTube만, 4주 밖 글 제외, 같은 URL 하나만, 태그 제거 (블로그·카페는 WF-F·WF-G가 매일)`);
   const batches = E.runTeam('a_pick_posts.js', { '설정 정리': [ctx] }, C.posts);
   assert.equal(batches[0].posts.length, C.posts.length);
   ok('승재님 a_pick_posts.js가 posts 행을 그대로 읽음');
-  // 카페 거르기: 한 카페 7개 → 최신 5개, 중고나라(아이디)·'거래' 카페(이름) 제외, 상한은 검색어마다 따로
-  const cafeItem = (cid, name, i) => ({ title: `${name} 글 ${i}`, link: `https://cafe.naver.com/${cid}/${100 - i}`, description: '',
-    cafename: name, cafeurl: `https://cafe.naver.com/${cid}` });
-  const cn2 = {
-    'naver_cafe|마스크팩': [
-      ...Array.from({ length: 7 }, (_, i) => cafeItem('gsbdirb', '웨딩로그', i)),
-      cafeItem('joonggonara', '중고나라', 0), cafeItem('trtransaction', '테일즈런너 거래 카페', 0),
-      cafeItem('cosmania', '카페 파우더룸', 0), cafeItem('cosmania', '카페 파우더룸', 1)],
-    'naver_cafe|시트마스크': Array.from({ length: 3 }, (_, i) => cafeItem('gsbdirb', '웨딩로그', 10 + i)),
-  };
-  const CF = await E.collectCategory(ctx, fakeHttp({ naver: cn2 }));
-  const cafes = CF.posts.filter(p => p.source === 'naver_cafe');
-  assert.equal(cafes.filter(p => p.query === '마스크팩' && p.url.includes('gsbdirb')).length, 5);
-  assert.deepEqual(cafes.filter(p => p.query === '마스크팩' && p.url.includes('gsbdirb')).map(p => p.title), [0, 1, 2, 3, 4].map(i => `웨딩로그 글 ${i}`));
-  assert(!cafes.some(p => /joonggonara|trtransaction/.test(p.url)));
-  assert.equal(cafes.filter(p => p.url.includes('cosmania')).length, 2);
-  assert.equal(cafes.filter(p => p.query === '시트마스크').length, 3);
-  assert.equal(CF.summary.cafe_filter, '14 → 10');
-  ok('카페: 같은 카페는 검색어당 최신 5개까지, 중고나라·거래 카페 제외, 요약에 "받은 수 → 남은 수"');
-  const CF2 = await E.collectCategory({ ...ctx, settings: { ...ctx.settings, cafe_cap: '2', cafe_exclude: 'cosmania' } }, fakeHttp({ naver: cn2 }));
-  const c2 = CF2.posts.filter(p => p.source === 'naver_cafe');
-  assert.equal(c2.filter(p => p.query === '마스크팩' && p.url.includes('gsbdirb')).length, 2);
-  assert(!c2.some(p => p.url.includes('cosmania')));
-  ok('settings에 cafe_cap·cafe_exclude가 있으면 그 값을 씀');
   const ytReq = C.nodes['① YouTube 요청'][0].json;
   assert.equal(ytReq.publishedAfter, `${addDays(ctx.period.posts_from, -1)}T15:00:00Z`);
   ok(`YouTube 기간 = 한국 시간 ${ctx.period.posts_from} 0시 ~ ${ctx.period.posts_to} 24시`);
-  const Cp = await E.collectCategory(ctx, fakeHttp({ videos: cv, naver: cn, fail: { naver: 'naver_cafe' } }));
+  const Cp = await E.collectCategory(ctx, fakeHttp({ videos: cv, fail: { yt: '시트' } }));
   assert.equal(Cp.summary.status, 'partial');
-  ok('한 소스 실패는 partial로 진행');
+  ok('검색어 일부 실패는 partial로 진행');
   await assert.rejects(E.collectCategory(ctx, fakeHttp({ fail: { yt: '마스크', naver: 'naver_blog' } })).then(async () => {
     // 모든 소스 실패
     const h = fakeHttp(); h.ytSearch = h.naverSearch = async () => { throw new Error('500'); };

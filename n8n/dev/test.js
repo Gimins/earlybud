@@ -68,6 +68,12 @@ ok('게시물 자르기: 이모지를 반으로 자르지 않음');
 const many = Array.from({ length: 120 }, (_, i) => ({ source: 'youtube', url: `u${i}`, title: `t${i}`, published_at: '2026-12-01' }));
 assert.equal(run('a_pick_posts.js', { '설정 정리': [ctx] }, many).length, 3);
 ok('120개 → 50개씩 3묶음');
+// YouTube 글이 하나도 없어도(한도 바닥 등) 빈 묶음 하나를 넘겨 다음 단계가 돌게 → 블로그·카페만으로 후보를 고름 (12/12 서버 시험에서 멈춤 발견)
+const emptyPick = run('a_pick_posts.js', { '설정 정리': [ctx] }, [{}]);
+assert.equal(emptyPick.length, 1); assert.deepEqual(emptyPick[0].posts, []); assert.equal(emptyPick[0].stats.total_posts, 0);
+const mEmpty = run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 고르기': emptyPick, '브랜드 추출': [{ output: { items: [] } }], '블로그 결과 읽기': [{ url: 'https://blog/e1', published_at: '2026-12-05', brands_json: JSON.stringify([{ brand: '샤르드', as_written: '샤르드', product: '' }]) }] }, []);
+assert(mEmpty.some(r => r.brand === '샤르드'), 'YouTube가 비어도 블로그로 후보');
+ok('YouTube 글 0개여도 빈 묶음 하나 → 블로그·카페만으로 후보');
 
 // 3. 브랜드 합치기
 console.log('브랜드 합치기');
@@ -173,9 +179,66 @@ const gFirst = run('f_blog_new.js', { '설정 정리': [ctx], '블로그 요청'
 assert.deepEqual(gFirst[0].stats.gaps, [], '처음 받는 날(저장분 없음)은 빈틈 아님');
 const gFew = run('f_blog_new.js', { '설정 정리': [ctx], '블로그 요청': reqQ('워시오프팩').slice(0, 1), '블로그 검색': [{ items: [{ link: 'https://b/w/1', postdate: '20261206' }] }] }, [{ url: 'x', query: '워시오프팩' }]);
 assert.deepEqual(gFew[0].stats.gaps, [], '1,000개를 다 못 채운 검색어(글이 적음)는 빈틈 아님');
-assert.throws(() => run('f_blog_check.js', { '새 글 고르기': gNew }, [{}]), /블로그 빈틈: 마스크팩/);
-assert.deepEqual(run('f_blog_check.js', { '새 글 고르기': gFirst }, [{}, {}]).map(r => r.ok), [true]);
+assert.throws(() => run('f_gap_check.js', { '새 글 고르기': gNew }, [{}]), /블로그 빈틈: 마스크팩/);
+assert.deepEqual(run('f_gap_check.js', { '새 글 고르기': gFirst }, [{}, {}]).map(r => r.ok), [true]);
 ok('빈틈 확인: 1,000개가 지난번 저장분과 안 겹치면 오류(→ 오류 메일), 첫날·글 적은 검색어는 제외');
+
+// WF-G 카페 매일 수집
+console.log('WF-G 카페 매일 수집');
+const creq = run('f_cafe_requests.js', { '설정 정리': [ctx] }, []);
+assert.equal(creq.length, ctx.settings.category_queries.length * 10);
+ok(`요청 ${creq.length}개: 검색어마다 최신순 1,000개`);
+const ci = (cid, name, n) => ({ title: `${name} 글 ${n}`, link: `https://cafe.naver.com/${cid}/${1000 - n}`, description: '', cafename: name, cafeurl: `https://cafe.naver.com/${cid}` });
+const cRes = [{ items: [...Array.from({ length: 7 }, (_, n) => ci('gsbdirb', '웨딩로그', n)), ci('joonggonara', '중고나라', 0), ci('abc', '화장품 거래 카페', 0),
+                        ci('cosmania', '파우더룸', 0), ci('cosmania', '파우더룸', 0), ci('stored', '저장됨', 0)] }];
+const cFirst = run('f_cafe_new.js', { '설정 정리': [ctx], '카페 요청': creq.slice(0, 1), '카페 검색': cRes }, [{}])[0];
+assert.equal(cFirst.posts.filter(p => p.cafe_id === 'gsbdirb').length, 5, '카페 한 곳은 검색어당 5개까지');
+assert(!cFirst.posts.some(p => p.cafe_id === 'joonggonara' || p.cafename.includes('거래')), '거래 카페 제외');
+assert.equal(cFirst.posts.filter(p => p.cafe_id === 'cosmania').length, 1, '같은 URL은 한 번만');
+assert(cFirst.posts.every(p => p.date_known === false), '처음 받는 날의 글은 날짜 모름');
+assert(/^\d{4}-\d{2}-\d{2}$/.test(cFirst.posts[0].first_seen));
+const cNext = run('f_cafe_new.js', { '설정 정리': [ctx], '카페 요청': creq.slice(0, 1), '카페 검색': cRes }, [{ url: 'https://cafe.naver.com/stored/1000', query: creq[0].q }])[0];
+assert(cNext.posts.every(p => p.date_known === true) && !cNext.posts.some(p => p.cafe_id === 'stored'), '이후엔 날짜 앎, 저장된 글은 뺌');
+assert.equal(cNext.stats.source, '카페'); assert.deepEqual(cNext.stats.gaps, []);
+const cGapRes = Array.from({ length: 10 }, (_, pg) => ({ items: Array.from({ length: 100 }, (_, n) => ci(`c${pg}_${n}`, `카페${pg}_${n}`, n)) }));
+const cGap = run('f_cafe_new.js', { '설정 정리': [ctx], '카페 요청': creq.slice(0, 10), '카페 검색': cGapRes }, [{ url: 'https://cafe.naver.com/old/1', query: creq[0].q }])[0];
+assert.deepEqual(cGap.stats.gaps.map(g => g.q), [creq[0].q]);
+assert.throws(() => run('f_gap_check.js', { '새 글 고르기': [cGap] }, [{}]), /카페 빈틈/);
+ok('새 글 고르기: 거래 카페 제외, 카페당 5개, 같은 URL 한 번, 첫날은 날짜 모름, 빈틈 확인');
+// 저장된 글을 처음 만난 아래는 지난번보다 옛 글(첫날 AI 실패·카페당 상한으로 빠진 글) → 새 글로 받지 않음 (날짜가 '처음 본 날'로 잘못 찍히지 않게)
+const cOrder = [{ items: [ci('new1', '새카페', 0), ci('new2', '새카페2', 0), ci('stored', '저장됨', 0), ci('oldmiss', '빠졌던 옛 글', 0), ci('new3', '아래', 0)] }];
+const cBelow = run('f_cafe_new.js', { '설정 정리': [ctx], '카페 요청': creq.slice(0, 1), '카페 검색': cOrder }, [{ url: 'https://cafe.naver.com/stored/1000', query: creq[0].q }])[0];
+assert.deepEqual(cBelow.posts.map(p => p.cafe_id), ['new1', 'new2']);
+assert.equal(cBelow.stats.below_last, 2);
+ok('저장된 글 아래(지난번보다 옛 글)는 받지 않음 → 처음 본 날이 정확한 새 글만');
+const cRows = run('f_cafe_rows.js', { '새 글 고르기': [cNext] }, [{ output: { items: [{ post_id: 'p1', brands: [{ brand: '모우랩', as_written: '모우랩', product: '요일팩' }] }] } }]);
+assert.equal(cRows.length, cNext.posts.length); assert.equal(cRows[0].brands, '모우랩'); assert.equal(cRows[0].date_known, true);
+// AI가 실패한 묶음도 'llm_failed'로 저장 → 다음 수집에서 그 글만 다시 AI에 (저장된 글 아래는 안 받는 규칙 때문에 저장 안 하면 영영 빠짐)
+const cFailRows = run('f_cafe_rows.js', { '새 글 고르기': [cNext, { ...cNext, posts: [{ post_id: 'p99', url: 'https://cafe.naver.com/zz/1', title: 't', query: 'q', cafe_id: 'zz', cafename: 'z', first_seen: '2026-12-12', date_known: true }] }] },
+  [{ output: { items: [] } }, { error: "Model output doesn't fit required format" }]);
+const fr = cFailRows.find(r => r.url === 'https://cafe.naver.com/zz/1');
+assert.deepEqual([fr.status, fr.tries, fr.brands_json], ['llm_failed', 1, '']);
+assert(cFailRows.filter(r => r.url !== fr.url).every(r => r.status === 'ok'));
+const cRetry = run('f_cafe_new.js', { '설정 정리': [ctx], '카페 요청': creq.slice(0, 1), '카페 검색': [{ items: [ci('stored', '저장됨', 0)] }] },
+  [{ url: 'https://cafe.naver.com/stored/1000', query: creq[0].q, status: 'ok' }, { ...fr }, { ...fr, url: 'https://cafe.naver.com/gaveup/1', tries: 3 }])[0];
+assert.deepEqual(cRetry.posts.map(p => p.url), ['https://cafe.naver.com/zz/1'], 'AI 실패 글만 다시 (3번 실패하면 포기)');
+assert.deepEqual([cRetry.posts[0].first_seen, cRetry.posts[0].date_known, cRetry.posts[0].tries], ['2026-12-12', true, 1], '처음 본 날은 그대로');
+assert.equal(cRetry.stats.retry, 1);
+ok('AI 실패 글은 llm_failed로 저장 → 다음 수집에서 그 글만 다시 (처음 본 날 유지, 3번까지)');
+// ② 브랜드 합치기: 카페는 날짜를 아는 글 중 처음 본 날이 지난 4주 안인 것만, 카페 수로 셈
+const cafeStore = [
+  { url: 'https://cafe.naver.com/a/1', first_seen: '2026-12-05', date_known: true, brands_json: JSON.stringify([{ brand: '모우랩', as_written: '모우랩', product: '' }]) },
+  { url: 'https://cafe.naver.com/a/2', first_seen: '2026-12-06', date_known: 'true', brands_json: JSON.stringify([{ brand: '모우랩', as_written: '모우랩', product: '' }]) },
+  { url: 'https://cafe.naver.com/b/1', first_seen: '2026-12-01', date_known: true, brands_json: JSON.stringify([{ brand: '모우랩', as_written: '모우랩', product: '' }]) },
+  { url: 'https://cafe.naver.com/c/1', first_seen: '2026-12-05', date_known: false, brands_json: JSON.stringify([{ brand: '모우랩', as_written: '모우랩', product: '' }]) },
+  { url: 'https://cafe.naver.com/d/1', first_seen: '2026-12-08', date_known: true, brands_json: JSON.stringify([{ brand: '모우랩', as_written: '모우랩', product: '' }]) },
+  { url: 'https://cafe.naver.com/e/1', first_seen: '2026-12-05', date_known: true, status: 'llm_failed', brands_json: '' },
+];
+const mc = run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 고르기': [], '브랜드 추출': [], '카페 결과 읽기': cafeStore }, []);
+const mw = mc.find(r => r.brand === '모우랩');
+assert.deepEqual([mw.post_count, mw.cafe_count, mw.slot_count], [3, 2, 2], '글 3개, 카페 2곳 (날짜 모름·기간 밖 제외)');
+assert.equal(mc[0]._stats.cafe_posts, 3); assert.equal(mc[0]._stats.cafe_date_unknown, 1);
+ok('cafe_posts 행 → ② 브랜드 합치기: 날짜 모름·4주 밖 제외, 카페 수로 셈');
 const noAlias = run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 고르기': batches, '브랜드 추출': [{ output: { items: [
   { post_id: 'p1', brands: [{ brand: '메노킨', as_written: 'MENOKIN', product: '' }] },
   { post_id: 'p2', brands: [{ brand: 'MENOKIN', as_written: 'MENOKIN', product: '' }] } ] } }] }, []);

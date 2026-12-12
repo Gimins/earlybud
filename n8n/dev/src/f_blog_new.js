@@ -43,7 +43,7 @@ if (reqs.length && errors === reqs.length) throw new Error(`블로그 검색이 
 // 빈틈: 지난번에 받은 적 있는 검색어인데, 이번 최신 1,000개(10쪽을 다 채움) 중 저장된 글이 하나도 없으면
 // 지난번 저장분과 이어지지 않은 것 → 그 사이 글을 못 받음 (하루 글이 1,000개를 넘거나 수집이 한동안 멈춘 경우)
 const gaps = [...byQuery].filter(([q, b]) => storedQueries.has(q) && b.got >= 1000 && !b.hit).map(([q, b]) => ({ q, oldest: b.oldest }));
-const stats = { requests: reqs.length, errors, received, stored_before: stored.size, already_stored: already, too_old: tooOld, new_posts: posts.length, gaps };
+const stats = { source: '블로그', requests: reqs.length, errors, received, stored_before: stored.size, already_stored: already, too_old: tooOld, new_posts: posts.length, gaps };
 if (!posts.length) return [{ json: { stats } }];
 const out = [];
 for (let i = 0; i < posts.length; i += BATCH) {

@@ -54,26 +54,33 @@ for (const it of $('브랜드 추출').all()) {
   }
 }
 
-// 블로그: WF-F(매일 06:00)가 매일 모아 브랜드까지 뽑아 둔 blog_posts 탭에서 최근 4주 글만 센다 (12/12 승재 결정).
-// 월요일에 한 번 최신순으로 받으면 1~5일치뿐이라서. ① 수집은 이제 블로그를 받지 않음 (같은 URL이 있으면 한 번만 셈)
-let blogRows = [];
-try { blogRows = $('블로그 결과 읽기').all().map(i => i.json); } catch (e) { blogRows = []; }
+// 블로그·카페: WF-F·WF-G(매일 06:00·18:00, 월요일엔 이 워크플로가 세기 직전에 한 번 더 부름)가 모아 브랜드까지 뽑아 둔 탭에서
+// 지난 4주(posts_from ~ posts_to) 글만 센다 (12/12 승재 결정: 월요일에 한 번 받으면 블로그·카페 모두 최근 1~5일치뿐이라서).
+// 블로그는 글 날짜(published_at), 카페는 날짜가 없어 처음 본 날(first_seen)이고 첫날 받은 옛 글(date_known = false)은 세지 않음.
+// ① 수집은 이제 YouTube만 받음 (같은 URL이 있으면 한 번만 셈)
+const storeRows = name => { try { return $(name).all().map(i => i.json); } catch (e) { return []; } };
 const { posts_from, posts_to } = ctx.period;
 const seenUrls = new Set([...postMeta.values()].map(p => p.url).filter(Boolean));
-let blogPosts = 0, blogBad = 0;
-blogRows.forEach((r, i) => {
-  const url = String(r.url ?? '').trim();
-  const date = toDate(r.published_at);
-  if (!url || seenUrls.has(url) || !date || date < posts_from || date > posts_to) return;
-  let list;
-  try { list = JSON.parse(r.brands_json || '[]'); } catch (e) { blogBad++; return; }
-  if (!Array.isArray(list)) { blogBad++; return; }
-  seenUrls.add(url);
-  const pid = `b${i + 1}`;
-  postMeta.set(pid, { post_id: pid, source: 'naver_blog', url, title: String(r.title ?? '') });
-  blogPosts++;
-  for (const b of list) addMention(b, pid);
-});
+const storeStats = {};
+for (const [node, source, dateCol, prefix] of [['블로그 결과 읽기', 'naver_blog', 'published_at', 'b'], ['카페 결과 읽기', 'naver_cafe', 'first_seen', 'c']]) {
+  const st = storeStats[source] = { counted: 0, bad: 0, date_unknown: 0 };
+  storeRows(node).forEach((r, i) => {
+    const url = String(r.url ?? '').trim();
+    if (!url || seenUrls.has(url)) return;
+    if (source === 'naver_cafe' && !truthy(r.date_known)) { st.date_unknown++; return; }
+    if (String(r.status ?? '').trim() === 'llm_failed') { st.llm_failed = (st.llm_failed || 0) + 1; return; } // 브랜드를 아직 못 뽑은 글
+    const date = toDate(r[dateCol]);
+    if (!date || date < posts_from || date > posts_to) return;
+    let list;
+    try { list = JSON.parse(r.brands_json || '[]'); } catch (e) { st.bad++; return; }
+    if (!Array.isArray(list)) { st.bad++; return; }
+    seenUrls.add(url);
+    const pid = `${prefix}${i + 1}`;
+    postMeta.set(pid, { post_id: pid, source, url, title: String(r.title ?? '') });
+    st.counted++;
+    for (const b of list) addMention(b, pid);
+  });
+}
 
 // 묶기
 const groups = new Map();
@@ -154,5 +161,5 @@ rows.forEach((r, i) => {
   if (r.short_name) r.note = '이름이 짧아 일반 단어와 겹칠 수 있음: 제품명 붙은 검색어 권장';
 });
 
-const stats = { batches_ok: okBatches, batches_failed: failedBatches, blog_posts: blogPosts, blog_bad_rows: blogBad, brands: rows.length, excluded: excludedCount, selected: rows.filter(r => r.selected).length };
+const stats = { batches_ok: okBatches, batches_failed: failedBatches, blog_posts: storeStats.naver_blog.counted, blog_bad_rows: storeStats.naver_blog.bad, cafe_posts: storeStats.naver_cafe.counted, cafe_date_unknown: storeStats.naver_cafe.date_unknown, brands: rows.length, excluded: excludedCount, selected: rows.filter(r => r.selected).length };
 return rows.map(r => ({ json: { ...r, _stats: stats } }));

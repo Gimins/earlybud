@@ -247,16 +247,19 @@ return [{ json: { status: 'placeholder' } }];""", (880, 80))
 sheets_read(w, 'posts 읽기', 'posts', SHEET, (1100, 80))
 code(w, '게시물 고르기', js('a_pick_posts.js'), (1320, 80))
 llm_chain(w, '브랜드 추출', PROMPT_EXTRACT, SCHEMA_EXTRACT, (1540, 80), 'OpenAI 모델')
-code(w, '블로그 호출 준비', "// 블로그 마저 받기에 item 하나만 넘긴다 (브랜드 추출 묶음 수만큼 부르지 않게)\nreturn [{ json: { from: 'WF-A' } }];", (1700, -260), executeOnce=True)
+code(w, '블로그 호출 준비', "// 블로그·카페 마저 받기에 item 하나만 넘긴다 (브랜드 추출 묶음 수만큼 부르지 않게)\nreturn [{ json: { from: 'WF-A' } }];", (1700, -260), executeOnce=True)
 exec_wf(w, '블로그 마저 받기', 'WF-F 블로그 매일 수집', (1920, -260), onError='continueRegularOutput', alwaysOutputData=True)
-sheets_read(w, '블로그 결과 읽기', 'blog_posts', SHEET, (2140, -260))
+exec_wf(w, '카페 마저 받기', 'WF-G 카페 매일 수집', (2140, -260), onError='continueRegularOutput', alwaysOutputData=True)
+sheets_read(w, '블로그 결과 읽기', 'blog_posts', SHEET, (2360, -260))
+sheets_read(w, '카페 결과 읽기', 'cafe_posts', SHEET, (2580, -260))
 sheets_read(w, 'candidates 읽기', 'candidates', SHEET, (1840, 80))
 code(w, '브랜드 합치기', js('a_merge_brands.js'), (2060, 80))
 code(w, '칼럼 정리', js('a_rows_only.js', helpers=False), (2280, 80))
 sheets_write(w, 'candidates 쓰기', 'candidates', SHEET, (2500, 80), match='key')
 code(w, '③에 넘길 목록', js('a_to_sub3.js'), (2720, 80), executeOnce=True)
 exec_wf(w, '③ 재수집', 'SUB-3 재수집 (여은)', (2940, 80))
-w.chain('설정 정리', '① 카테고리 수집 (여은)', 'posts 읽기', '게시물 고르기', '브랜드 추출', '블로그 호출 준비', '블로그 마저 받기', '블로그 결과 읽기', 'candidates 읽기',
+# 블로그·카페는 YouTube(①)보다 먼저: YouTube가 비거나 실패해도 블로그·카페 결과는 항상 읽힘 (12/12 서버 시험)
+w.chain('설정 정리', '블로그 호출 준비', '블로그 마저 받기', '카페 마저 받기', '블로그 결과 읽기', '카페 결과 읽기', '① 카테고리 수집 (여은)', 'posts 읽기', '게시물 고르기', '브랜드 추출', 'candidates 읽기',
         '브랜드 합치기', '칼럼 정리', 'candidates 쓰기', '③에 넘길 목록', '③ 재수집')
 note(w, '안내', """## WF-A 수집 · 월 07:00
 ① 수집(여은) → **② 정제(승재)** → ③ 재수집(여은)
@@ -453,7 +456,7 @@ if_node(w, '새 글 있나', '={{ $json.posts_text }}', 'notEmpty', (1760, 80))
 llm_chain(w, '브랜드 추출', PROMPT_EXTRACT, SCHEMA_EXTRACT, (1980, 80), 'OpenAI 모델')
 code(w, '블로그 결과 만들기', js('f_blog_rows.js'), (2280, 80))
 sheets_write(w, 'blog_posts 쓰기', 'blog_posts', SHEET, (2500, 80))
-code(w, '빈틈 확인', js('f_blog_check.js'), (2720, 80))
+code(w, '빈틈 확인', js('f_gap_check.js'), (2720, 80))
 w.chain('설정 정리', '블로그 요청', '블로그 검색', 'blog_posts 읽기', '새 글 고르기', '새 글 있나')
 w.link('새 글 있나', '브랜드 추출', out=0)
 w.chain('브랜드 추출', '블로그 결과 만들기', 'blog_posts 쓰기', '빈틈 확인')
@@ -465,6 +468,42 @@ note(w, '안내', """## WF-F 블로그 매일 수집 · 매일 06:00·18:00 (+ �
 - LLM이 실패한 묶음은 저장하지 않음 → 다음 날 다시
 - 가져온 뒤: 상수에 시트 ID, 키(google_sheets·llm·naver_openapi), Error workflow: WF-E""", (200, -320), width=460, height=260)
 w.save('WF-F_blog_daily.json')
+
+# ═════════════ WF-G 카페 매일 수집 ═════════════
+w = WF('WF-G 카페 매일 수집')
+schedule_daily(w, '매일 06:00·18:00', [6, 18], (0, 0))
+manual(w, (0, 180))
+w.add('WF-A가 부름', 'n8n-nodes-base.executeWorkflowTrigger', 1.1, {'inputSource': 'passthrough'}, (0, 360))
+settings_block(w, 220, 80)
+w.link('매일 06:00·18:00', '상수')
+w.link('수동 실행', '상수')
+w.link('WF-A가 부름', '상수')
+code(w, '카페 요청', js('f_cafe_requests.js'), (880, 80))
+w.add('카페 검색', 'n8n-nodes-base.httpRequest', 4.2, {
+    'method': 'GET', 'url': 'https://naverapihub.apigw.ntruss.com/search/v1/cafearticle',
+    'authentication': 'genericCredentialType', 'genericAuthType': 'httpCustomAuth',
+    'sendQuery': True, 'queryParameters': {'parameters': [
+        {'name': 'query', 'value': '={{ $json.q }}'}, {'name': 'display', 'value': '100'},
+        {'name': 'start', 'value': '={{ $json.start }}'}, {'name': 'sort', 'value': 'date'}, {'name': 'format', 'value': 'json'}]},
+    'options': {'batching': {'batch': {'batchSize': 5, 'batchInterval': 1000}}}},
+    (1100, 80), credentials=CRED['naver'], onError='continueRegularOutput', **RETRY)
+sheets_read(w, 'cafe_posts 읽기', 'cafe_posts', SHEET, (1320, 80))
+code(w, '새 글 고르기', js('f_cafe_new.js'), (1540, 80))
+if_node(w, '새 글 있나', '={{ $json.posts_text }}', 'notEmpty', (1760, 80))
+llm_chain(w, '브랜드 추출', PROMPT_EXTRACT, SCHEMA_EXTRACT, (1980, 80), 'OpenAI 모델')
+code(w, '카페 결과 만들기', js('f_cafe_rows.js'), (2280, 80))
+sheets_write(w, 'cafe_posts 쓰기', 'cafe_posts', SHEET, (2500, 80), match='url')  # AI 실패 글을 다시 읽으면 같은 줄을 고침
+code(w, '빈틈 확인', js('f_gap_check.js'), (2720, 80))
+w.chain('설정 정리', '카페 요청', '카페 검색', 'cafe_posts 읽기', '새 글 고르기', '새 글 있나')
+w.link('새 글 있나', '브랜드 추출', out=0)
+w.chain('브랜드 추출', '카페 결과 만들기', 'cafe_posts 쓰기', '빈틈 확인')
+note(w, '안내', """## WF-G 카페 매일 수집 · 매일 06:00·18:00 (+ 월요일 WF-A가 후보 고르기 직전에 한 번 더 부름)
+카테고리 검색어마다 네이버 카페글 **최신 1,000개** → cafe_posts 탭에 없는 글만, 거래 카페 빼고 카페 한 곳당 검색어별 5개(cafe_cap) → LLM 브랜드 추출 → cafe_posts 탭.
+- 카페 결과에는 날짜가 없어 **처음 본 날**(지금 − 12시간)을 날짜로 씀. 첫날 받은 옛 글은 date_known = false라 세지 않음
+- LLM이 실패한 묶음은 저장하지 않음 → 다음 수집에서 다시
+- 빈틈 확인: 이번 1,000개가 지난번 저장분과 안 겹치면 오류 → WF-E 메일
+- 가져온 뒤: 상수에 시트 ID, 키(google_sheets·llm·naver_openapi), Error workflow: WF-E""", (200, -340), width=480, height=280)
+w.save('WF-G_cafe_daily.json')
 
 # ═════════════ WF-E 오류 알림 ═════════════
 w = WF('WF-E 오류 알림')

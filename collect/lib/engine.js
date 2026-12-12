@@ -161,9 +161,7 @@ async function collectCategory(ctx, http) {
   const nodes = { '설정 정리': [{ json: ctx }] };
   nodes['① YouTube 요청'] = runCode('c1_yt_requests.js', nodes);
   nodes['① YouTube 검색'] = await httpNode(nodes['① YouTube 요청'], (r, tok) => http.ytSearch(r, tok), { pages: 4 });
-  nodes['① 네이버 요청'] = runCode('c1_naver_requests.js', nodes);
-  nodes['① 네이버 검색'] = await httpNode(nodes['① 네이버 요청'], r => http.naverSearch(r, 100, r.start));
-  nodes['① posts 행 만들기'] = runCode('c1_posts.js', nodes, nodes['① 네이버 검색']);
+  nodes['① posts 행 만들기'] = runCode('c1_posts.js', nodes, nodes['① YouTube 검색']);  // 블로그·카페는 n8n WF-F·WF-G
   const posts = J(nodes['① posts 행 만들기']).filter(r => r.url);
   const summary = J(runCode('c1_summary.js', nodes))[0];
   return { posts, summary, nodes };
