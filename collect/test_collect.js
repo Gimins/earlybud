@@ -165,8 +165,15 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
     const prev = n => wk.map(w => ({ brand: '브랜드0', week_start: w, source: 'youtube', metric: 'mentions', value: n, count_method: E.COLLECT.yt_count_method }));
     const P3 = v => E.runCode('s3_prepare.js', { '받기': [{ json: { mode: 'live', weeks: wk, brands: [{ brand: '브랜드0', search_terms: Array.from({ length: 80 }, (_, k) => `브랜드0 제품${k}`) }] } }],
       'weekly 읽기 (지난 수집)': prev(v).map(json => ({ json })) }).length;
-    assert.equal(P3(5), budget); assert.equal(P3(40), budget - 2);
-    ok('최근 3주만 받는 브랜드: 언급이 적으면 몫 0, 3주 120개면 2페이지 남김');
+    assert.equal(P3(5), budget); assert.equal(P3(25), budget - 1); assert.equal(P3(40), budget);
+    ok('최근 3주만 받는 브랜드: 언급이 적으면 몫 0, 3주 75개면 1페이지 남김, 3주 120개(큰 브랜드 기준 초과, S2)면 첫 페이지로 끝나니 0');
+    // 4) ③ 예산 = min(7,000, 하루 한도 − 오늘 이미 쓴 유닛 − 여유) (12/13 은지 제안)
+    const P4 = used => E.runCode('s3_prepare.js', { '받기': [{ json: { mode: 'live', weeks: wk, yt_used_units: used, brands: br(30).map(b => ({ ...b, search_terms: [...b.search_terms, ...Array.from({ length: 5 }, (_, k) => `${b.brand} 제품${k}`)] })) } }] }).length;
+    // 첫 페이지 수 = 예산 − 다음 페이지 몫(브랜드명 검색 30개 × 1)
+    assert.equal(P4(undefined), budget - reserve30); assert.equal(P4(1200), budget - reserve30); // 평소 월요일(WF-H 12번): 예산 그대로 70번
+    assert.equal(P4(3000), 30);   // 메운 날이 있어 30번 쓴 월요일: 10,000 − 3,000 − 1,400 = 5,600 → 56번. 브랜드명 첫 페이지 30번, 남은 26번은 다음 페이지 몫
+    assert.equal(P4(9500), 0);                                               // 한도를 거의 다 쓴 날: 검색 안 함(브랜드 YouTube 실패로 처리)
+    ok('③ 예산: 오늘 이미 쓴 YouTube(collect_log)만큼 줄임 — 평소 월요일 70번 그대로, 30번 쓴 날 56번, 한도 근처면 0');
   }
 
   // 은지님 점수 코드에 그대로 넣기

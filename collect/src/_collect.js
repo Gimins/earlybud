@@ -4,7 +4,7 @@
 // 수집 기본값. 바꾸고 싶으면 여기 숫자만 고치고 build를 다시 돌린다.
 const COLLECT = {
   yt_window_weeks: 16,
-  // ③ 라이브 YouTube 검색 예산(유닛). 하루 무료 한도 10,000 − ① 카테고리 최대 1,600(검색어 4개 × 4페이지)
+  // ③ 라이브 YouTube 검색 예산(유닛). 하루 무료 한도 10,000 − 카테고리 수집 몫(12/12부터 WF-H 매일 약 1,200, 예전 ① 최대 1,600)
   // − videos.list·추가 페이지 여유 1,400. 검색 1번 = 100유닛으로 세고, 모든 브랜드의 첫 검색어 → 둘째 검색어 → …
   // 순서로 예산이 닿을 때까지 검색한다. 후보 30개면 브랜드당 2~3개, 후보가 적으면 검색어 전부.
   // 백테스트는 검색어를 다 검색(브랜드별로 따로 돌림). 일치 판정은 언제나 검색어 전부로
@@ -18,6 +18,8 @@ const COLLECT = {
   //    (12/9 은지·여은: 첫 페이지가 예산을 다 쓰면 브랜드명 검색이 50개만 넘어도 '예산 부족'으로 그 브랜드 YouTube가 실패).
   //    최근 3주만 받는 브랜드(Y7)는 지난 기록의 최근 3주 언급 수로 필요한 만큼(s3_prepare.js). 둘째 검색어부터의 첫 페이지는 이 몫을 넘지 않게
   yt_next_reserve_per_full: 1,
+  yt_daily_quota: 10000,     // YouTube Data API 하루 무료 한도
+  yt_quota_margin: 1400,     // videos.list·추가 페이지 여유 (위 예산 계산과 같은 값)
   yt_recent_weeks: 3,
   yt_big_per_16w: 500,
   yt_max_pages: 10,
@@ -129,6 +131,13 @@ function ytEstimate(req, page) {
   const covered = Math.max(864e5, t1 - Math.max(ds.length ? old : t0, t0));
   return Math.ceil(its.length * (t1 - t0) / covered);
 }
+// ③ 라이브 YouTube 검색 예산(유닛) (12/13 은지 제안): yt_live_budget_units와 (하루 한도 − 오늘 이미 쓴 유닛 − 여유) 중 작은 값.
+// 오늘 쓴 유닛은 WF-A가 collect_log(WF-H 매일 수집 기록)로 세어 inp.yt_used_units로 넘김. 평소 월요일은 WF-H 약 1,200이라 그대로 7,000,
+// WF-H가 빠진 날을 메운 월요일엔 줄어서 하루 한도를 넘지 않음(넘으면 ③ YouTube 전체가 할당량 오류로 멈춤). 값이 없으면(WF-D 등) 그대로
+const ytLiveBudget = inp => {
+  const used = Math.max(0, num(inp && inp.yt_used_units, 0) || 0);
+  return Math.max(0, Math.min(COLLECT.yt_live_budget_units, COLLECT.yt_daily_quota - used - COLLECT.yt_quota_margin));
+};
 // Y4 기준: 16주에 yt_big_per_16w개를 넘는 속도 (검색 기간 길이에 맞춰)
 const ytBigLimit = req => COLLECT.yt_big_per_16w * (req.win_weeks || 16) / 16;
 // 추정치가 기준을 넘으면 더 받지 않고 바로 큰 브랜드 (12/12 승재 제안 S2: 예전엔 2배 기준이라 500~1,000개 브랜드에 9페이지씩 배정하느라

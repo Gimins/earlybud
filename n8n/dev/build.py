@@ -284,6 +284,9 @@ sheets_read(w, '블로그 결과 읽기', 'blog_posts', SHEET, (1760, 80))
 sheets_read(w, '카페 결과 읽기', 'cafe_posts', SHEET, (1980, 80))
 sheets_read(w, 'YouTube 결과 읽기', 'youtube_posts', SHEET, (2200, 80))
 sheets_read(w, 'candidates 읽기', 'candidates', SHEET, (2420, 80))
+# 12/13 은지 제안: ② 순위 전에 올영 '이미 큰 브랜드'를 미리 빼고(b_big.js ①과 같은 규칙), ③ YouTube 예산은 오늘 이미 쓴 만큼 뺌
+sheets_read(w, 'oy_ranking 읽기', 'oy_ranking', SHEET, (2310, 300))
+sheets_read(w, 'collect_log 읽기', 'collect_log', SHEET, (3300, 300))
 code(w, '브랜드 합치기', js('a_merge_brands.js'), (2640, 80))
 code(w, '칼럼 정리', js('a_rows_only.js', helpers=False), (2860, 80))
 sheets_write(w, 'candidates 쓰기', 'candidates', SHEET, (3080, 80), match='key')
@@ -292,7 +295,8 @@ exec_wf(w, '③ 재수집', 'SUB-3 재수집 (여은)', (3520, 80))
 # 12/12: 블로그·카페·YouTube 모두 매일 쌓은 탭을 센다 (월요일에 직접 받으면 블로그·카페는 1~5일치, YouTube 마스크팩은 4일치뿐).
 # 세기 직전에 세 수집을 한 번 더 불러 일요일 밤 글까지 채운다 (실패해도 쌓인 만큼으로 계속)
 w.chain('설정 정리', '블로그 호출 준비', '블로그 마저 받기', '카페 마저 받기', 'YouTube 마저 받기', '블로그 결과 읽기', '카페 결과 읽기',
-        'YouTube 결과 읽기', 'candidates 읽기', '브랜드 합치기', '칼럼 정리', 'candidates 쓰기', '③에 넘길 목록', '③ 재수집')
+        'YouTube 결과 읽기', 'oy_ranking 읽기', 'candidates 읽기', '브랜드 합치기', '칼럼 정리', 'candidates 쓰기', 'collect_log 읽기',
+        '③에 넘길 목록', '③ 재수집')
 note(w, '안내', """## WF-A 수집 · 월 07:00
 블로그·카페·YouTube 마저 받기(WF-F·G·H) → **② 정제(승재)**: 쌓인 탭의 지난 4주를 세서 후보 30개 → ③ 재수집(여은)
 

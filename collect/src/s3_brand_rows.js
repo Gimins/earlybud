@@ -49,7 +49,7 @@ ytReq.forEach((req, ri) => {
   if (!ps.length && !unpaired.length) { b.errs.youtube.push(`${req.window}: 응답 없음`); return; }
   const bad = ps.find(p => isErr(p));
   if (bad) { b.errs.youtube.push(`${req.window}: ${errText(bad)}`); return; }
-  if (live && ytBigEarly(req, ps[0])) { b.big = Math.max(b.big || 0, ytEstimate(req, ps[0])); return; } // Y4: 첫 페이지로 이미 기준 2배
+  if (live && ytBigEarly(req, ps[0])) { b.big = Math.max(b.big || 0, ytEstimate(req, ps[0])); return; } // Y4: 첫 페이지로 이미 기준 초과(S2)
   const last = ps[ps.length - 1];
   const items = ps.flatMap(p => p.items || []);
   const capped = ps.length >= COLLECT.yt_max_pages && last && last.nextPageToken;

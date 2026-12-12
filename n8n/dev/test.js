@@ -288,6 +288,40 @@ assert.deepEqual([mw.post_count, mw.cafe_count, mw.slot_count], [3, 2, 2], '글 
 assert.equal(mc[0]._stats.cafe_posts, 3); assert.equal(mc[0]._stats.cafe_date_unknown, 1);
 ok('cafe_posts 행 → ② 브랜드 합치기: 날짜 모름·4주 밖 제외, 카페 수로 셈');
 
+// ② 순위: 채널별 비율 합(share, 기본) vs 예전 합산(sum), 올영 이미 큰 브랜드 미리 빼기 (12/13 은지 제안)
+{
+  const bj = b => JSON.stringify([{ brand: b, as_written: b, product: '' }]);
+  const blogRows = [], ytRows = [], cafeRows = [];
+  for (let i = 0; i < 60; i++) blogRows.push({ url: `https://blog/k${i}`, published_at: '2026-12-03', brands_json: bj('블로그왕') });
+  for (let i = 0; i < 20; i++) blogRows.push({ url: `https://blog/m${i}`, published_at: '2026-12-03', brands_json: bj('보통팩') });
+  for (let i = 0; i < 2; i++) blogRows.push({ url: `https://blog/n${i}`, published_at: '2026-12-03', brands_json: bj('영상신상') });
+  for (let i = 0; i < 10; i++) ytRows.push({ url: `https://yt/n${i}`, published_at: '2026-12-03', brands_json: bj('영상신상') });
+  for (let i = 0; i < 2; i++) ytRows.push({ url: `https://yt/m${i}`, published_at: '2026-12-03', brands_json: bj('보통팩') });
+  for (const c of ['x', 'y', 'z']) cafeRows.push({ url: `https://cafe.naver.com/${c}/1`, first_seen: '2026-12-03', date_known: true, brands_json: bj('영상신상') });
+  const addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const oyRows = Array.from({ length: 20 }, (_, i) => ({ week_start: addD(ctx.period.last_week_start, -7 * i), rank: 10, brand: '블로그왕' }));
+  const R = (rank, skip, oy) => {
+    const c = JSON.parse(JSON.stringify(ctx)); c.settings.candidate_cap = 2; c.settings.candidate_rank = rank; c.settings.skip_oy_big = skip;
+    return run('a_merge_brands.js', { '설정 정리': [c], '블로그 결과 읽기': blogRows, 'YouTube 결과 읽기': ytRows, '카페 결과 읽기': cafeRows, 'oy_ranking 읽기': oy || [] }, []);
+  };
+  const sel = rows => rows.filter(r => r.selected).map(r => r.brand);
+  assert.deepEqual(sel(R('sum', false)), ['블로그왕', '보통팩'], '예전 합산: 블로그 많은 브랜드가 30칸을 먼저');
+  const sh = R('share', false);
+  assert.deepEqual(sh.map(r => r.brand), ['영상신상', '블로그왕', '보통팩'], '채널별 비율 합: YouTube·카페에서 먼저 뜬 브랜드가 위로');
+  assert.deepEqual([sh[0].blog_count, sh[0].youtube_count, sh[0].cafe_count], [2, 10, 3]);
+  assert(Math.abs(sh[0].rank_score - (2 / 82 + 10 / 12 + 3 / 3)) < 0.001);
+  const big = R('share', true, oyRows);
+  assert.deepEqual(sel(big), ['영상신상', '보통팩'], '올영 큰 브랜드는 ③으로 안 보내고 다음 브랜드가 칸을 채움');
+  const bk = big.find(r => r.brand === '블로그왕');
+  assert(!bk.selected && bk.big_reason.includes('8주 중 8주') && bk.note.includes('③ 안 함'));
+  assert.equal(big[0]._stats.oy_big_skipped, 1); assert.equal(big[0]._stats.rank_method, 'share');
+  assert.deepEqual(sel(R('share', false, oyRows)), ['영상신상', '블로그왕'], 'skip_oy_big = false면 예전처럼 ④에서만 뺌');
+  // b_big.js ①과 같은 판정인지
+  const bb = run('b_big.js', { '설정 정리': [ctx], 'oy_ranking 읽기': oyRows, 'weekly 읽기': [] }, [])[0];
+  assert.equal(bb.big[0].reason, bk.big_reason, 'b_big.js ① 이유와 같은 문구');
+  ok('② 순위: 채널별 비율 합(블로그·YouTube·카페 같은 무게), 올영 이미 큰 브랜드는 미리 빼고 다음 브랜드가 칸을 채움 (b_big ①과 같은 규칙)');
+}
+
 // WF-H YouTube 매일 수집
 console.log('WF-H YouTube 매일 수집');
 const yFirst = runReq('f_yt_requests.js', 'YouTube', { '설정 정리': [ctx], 'youtube_posts 읽기': [{}] });
@@ -401,6 +435,15 @@ ok('별칭 설정 없이도 as_written으로 같은 브랜드 묶음');
 const rowsOnly = run('a_rows_only.js', {}, merged);
 assert(!Object.keys(rowsOnly[0]).some(k => k.startsWith('_')));
 const sub3 = run('a_to_sub3.js', { '설정 정리': [ctx], '브랜드 합치기': merged }, rowsOnly)[0];
+{ // ③ 예산용: 오늘(YouTube 할당량 하루, 16:00부터) 이미 쓴 YouTube 검색 유닛 (12/13 은지 제안)
+  const nowK = new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z', '+09:00');
+  const old = new Date(Date.now() + 9 * 3600e3 - 2 * 864e5).toISOString().replace('Z', '+09:00');
+  const log = [{ run_at: nowK, source: 'YouTube', query: '마스크팩', searches: 18 }, { run_at: nowK, source: 'YouTube', query: '시트마스크', requests: 12 },
+               { run_at: nowK, source: '블로그', query: '마스크팩', searches: 10 }, { run_at: old, source: 'YouTube', query: '마스크팩', searches: 40 }];
+  const s3 = run('a_to_sub3.js', { '설정 정리': [ctx], '브랜드 합치기': merged, 'collect_log 읽기': log }, rowsOnly)[0];
+  assert.equal(s3.yt_used_units, 3000, 'YouTube 행만, 오늘 할당량 하루 것만 (searches 없으면 requests)');
+  assert.equal(sub3.yt_used_units, 0, 'collect_log 읽기가 없으면 0');
+}
 assert.equal(sub3.brands.length, merged.length);
 assert(Array.isArray(sub3.brands[0].search_terms));
 assert.equal(sub3.start_date, '2026-08-17');

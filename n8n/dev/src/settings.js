@@ -15,6 +15,8 @@ const DEF = {
   brand_aliases: '',
   min_mentions_4w: 5,
   candidate_cap: 30,
+  candidate_rank: 'share',
+  skip_oy_big: 'true',
   cafe_cap: '',
   top_n: 5,
   ad_flag_ratio: 0.5,
@@ -42,6 +44,10 @@ const settings = {
   brand_aliases: String(v('brand_aliases')),
   min_mentions_4w: num(v('min_mentions_4w'), 5),
   candidate_cap: num(v('candidate_cap'), 30),
+  // ② 후보 순위 (12/13 은지 제안): share = 블로그·YouTube·카페 채널별 비율 합(세 채널 같은 무게), sum = 예전 방식(글 수 + 카페 수 그냥 더함)
+  candidate_rank: String(v('candidate_rank')).trim().toLowerCase() === 'sum' ? 'sum' : 'share',
+  // ② 올영 이미 큰 브랜드(b_big.js ① 규칙)는 ③으로 보내지 않음 (12/13 은지 제안). false면 예전처럼 ④에서만 뺌
+  skip_oy_big: truthy(v('skip_oy_big')),
   // ① 카페 거르기 (결정 6, 여은 collect/src/_collect.js가 읽음): 비우면 수집 코드 기본값(상한 5, 거래 카페 4곳)
   cafe_cap: String(v('cafe_cap')),
   cafe_exclude: raw.cafe_exclude ? list(raw.cafe_exclude) : null,

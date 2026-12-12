@@ -1,5 +1,11 @@
 // ② 정제 3/3 — 브랜드 합치기: 묶음별 LLM 결과를 합쳐 표기를 통일하고, 언급으로 줄 세워 candidates 행을 만든다.
 // 언급(slot_count) = 블로그·YouTube 글 수 + 서로 다른 카페 수 (결정 1, 12/9 승인: 몇몇 카페가 몰아 올린 브랜드가 자리를 차지하지 않게)
+// 순위 (12/13 은지 제안, settings candidate_rank): share(기본) = 채널별 비율 합 = 블로그 글 수 ÷ 블로그 전체 + YouTube 글 수 ÷ YouTube 전체
+//   + 카페 수 ÷ 카페 전체 (세 채널 같은 무게). 매일 수집으로 블로그 4주가 다 차면 마스크팩만 약 1만 4천 개(YouTube 약 1,600)라
+//   글 수를 그냥 더하면(sum, 예전 방식) 순위가 사실상 블로그로 정해져 체험단 많은 큰 브랜드가 30칸을 먼저 채움.
+// 올영 이미 큰 브랜드 미리 빼기 (12/13 은지 제안, settings skip_oy_big, 기본 켬): b_big.js ①과 같은 규칙(올영 페이셜팩 Top100 최근 8주 중
+//   6주 이상 + 처음 들어온 지 8주 지남)에 걸리는 브랜드는 ③으로 보내지 않음(selected = false, big_reason에 이유). 어차피 ④에서 Top에서
+//   빠지는 브랜드라 후보 칸과 ③ YouTube 예산을 아끼려는 것. candidates 탭에는 남김
 // 표기 통일 3단계: ① 규칙(대소문자·공백·기호 무시) → ② 같은 글에서 LLM이 묶은 표기(as_written) + settings의 brand_aliases → ③ 같은 키끼리 합침
 const ctx = $('설정 정리').first().json;
 const S = ctx.settings;
@@ -117,6 +123,32 @@ for (const it of $input.all()) {
   if (d && (!firstSeen.has(k) || d < firstSeen.get(k))) firstSeen.set(k, d);
 }
 
+// 올영 이미 큰 브랜드 (b_big.js ①과 같은 규칙 — 바꾸면 둘 다). oy_ranking 읽기가 없거나 비면 건너뜀
+const OY_WIN = 8, OY_MIN = 6, OY_NEW = 8;
+const oyBig = new Map(); // brandKey → 이유
+if (S.skip_oy_big !== false) {
+  const oyW = new Map(); // brandKey → Map(week → best rank)
+  let latest = '';
+  for (const r of storeRows('oy_ranking 읽기')) {
+    const w = toDate(r.week_start), k = keyOf(r.brand), rank = num(r.rank);
+    if (!w || !k || rank == null || w > ctx.period.last_week_start) continue;
+    if (!oyW.has(k)) oyW.set(k, new Map());
+    const m = oyW.get(k);
+    if (!m.has(w) || rank < m.get(w)) m.set(w, rank);
+    if (w > latest) latest = w;
+  }
+  if (latest) {
+    const win = Array.from({ length: OY_WIN }, (_, i) => addDays(latest, -7 * i));
+    const newLimit = addDays(latest, -7 * OY_NEW);
+    for (const [k, m] of oyW) {
+      const inWin = win.filter(w => m.has(w));
+      const first = [...m.keys()].sort()[0];
+      if (inWin.length >= OY_MIN && first <= newLimit)
+        oyBig.set(k, `올영 페이셜팩 Top100 최근 ${OY_WIN}주 중 ${inWin.length}주 (최고 ${Math.min(...inWin.map(w => m.get(w)))}위)`);
+    }
+  }
+}
+
 let excludedCount = 0;
 const rows = [];
 for (const g of groups.values()) {
@@ -138,6 +170,9 @@ for (const g of groups.values()) {
   const knownFirst = [...g.keys].map(k => firstSeen.get(k)).filter(Boolean).sort()[0];
   const cafes = new Set(postIds.map(p => postMeta.get(p)).filter(m => m && m.source === 'naver_cafe').map(m => cafeId(m.url)));
   const nonCafe = postIds.filter(p => postMeta.get(p)?.source !== 'naver_cafe').length;
+  const blogN = postIds.filter(p => postMeta.get(p)?.source === 'naver_blog').length;
+  const ytN = postIds.filter(p => postMeta.get(p)?.source === 'youtube').length;
+  const bigWhy = [...g.keys].map(k => oyBig.get(k)).find(Boolean) || '';
   const first_seen = knownFirst && knownFirst < run_date ? knownFirst : run_date;
   rows.push({
     key: `${run_date}|${brand}`,
@@ -148,6 +183,10 @@ for (const g of groups.values()) {
     post_count: postIds.length,
     cafe_count: cafes.size,
     slot_count: nonCafe + cafes.size,
+    blog_count: blogN,
+    youtube_count: ytN,
+    rank_score: 0,
+    big_reason: bigWhy,
     sources: sources.join(', '),
     sample_urls: sample_urls.join(' '),
     first_seen,
@@ -159,12 +198,22 @@ for (const g of groups.values()) {
     _search_terms: search_terms,
   });
 }
-rows.sort((a, b) => b.slot_count - a.slot_count || b.post_count - a.post_count || a.brand.localeCompare(b.brand, 'ko'));
+// 순위 점수: share = 채널별 비율 합 (채널 전체 = 모든 브랜드의 그 채널 언급 합), sum = 예전 방식(slot_count)
+const byShare = S.candidate_rank !== 'sum';
+const tot = { blog: 0, yt: 0, cafe: 0 };
+for (const r of rows) { tot.blog += r.blog_count; tot.yt += r.youtube_count; tot.cafe += r.cafe_count; }
+const share = (n, t) => t > 0 ? n / t : 0;
+for (const r of rows) r.rank_score = byShare ? round2(1000 * (share(r.blog_count, tot.blog) + share(r.youtube_count, tot.yt) + share(r.cafe_count, tot.cafe))) / 1000 : r.slot_count;
+const rawScore = r => byShare ? share(r.blog_count, tot.blog) + share(r.youtube_count, tot.yt) + share(r.cafe_count, tot.cafe) : r.slot_count;
+rows.sort((a, b) => rawScore(b) - rawScore(a) || b.slot_count - a.slot_count || b.post_count - a.post_count || a.brand.localeCompare(b.brand, 'ko'));
+let picked = 0;
 rows.forEach((r, i) => {
   r.rank = i + 1;
-  r.selected = i < S.candidate_cap;
+  if (r.big_reason) { r.selected = false; r.note = `이미 큰 브랜드라 ③ 안 함: ${r.big_reason}`; return; }
+  r.selected = picked < S.candidate_cap;
+  if (r.selected) picked++;
   if (r.short_name) r.note = '이름이 짧아 일반 단어와 겹칠 수 있음: 제품명 붙은 검색어 권장';
 });
 
-const stats = { batches_ok: okBatches, batches_failed: failedBatches, blog_posts: storeStats.naver_blog.counted, blog_bad_rows: storeStats.naver_blog.bad, cafe_posts: storeStats.naver_cafe.counted, cafe_date_unknown: storeStats.naver_cafe.date_unknown, youtube_posts: storeStats.youtube.counted, brands: rows.length, excluded: excludedCount, selected: rows.filter(r => r.selected).length };
+const stats = { batches_ok: okBatches, batches_failed: failedBatches, blog_posts: storeStats.naver_blog.counted, blog_bad_rows: storeStats.naver_blog.bad, cafe_posts: storeStats.naver_cafe.counted, cafe_date_unknown: storeStats.naver_cafe.date_unknown, youtube_posts: storeStats.youtube.counted, brands: rows.length, excluded: excludedCount, oy_big_skipped: rows.filter(r => r.big_reason).length, rank_method: byShare ? 'share' : 'sum', selected: rows.filter(r => r.selected).length };
 return rows.map(r => ({ json: { ...r, _stats: stats } }));
