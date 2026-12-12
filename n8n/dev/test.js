@@ -101,6 +101,65 @@ assert.equal(byName['메노킨'].is_new, true);
 assert.equal(merged[0]._stats.batches_failed, 1);
 assert.equal(merged[0].brand, '메노킨'); // 글 수 1위
 ok('표기 통일(MENOKIN→메노킨), 일반어·제외·없는 글 번호 제거, first_seen, 실패 묶음 집계');
+// 블로그는 WF-F가 매일 쌓은 blog_posts 탭에서 최근 4주만 센다 (12/12 승재 결정)
+const blogStore = [
+  { url: 'https://blog/b1', published_at: '2026-12-05', title: '리터니티 율무팩', brands_json: JSON.stringify([{ brand: '리터니티', as_written: '리터니티', product: '율무팩' }]) },
+  { url: 'https://blog/b2', published_at: '2026-12-06', title: '샤르드', brands_json: JSON.stringify([{ brand: '샤르드', as_written: 'SHARD', product: '' }]) },
+  { url: 'https://blog/old', published_at: '2026-10-01', brands_json: JSON.stringify([{ brand: '옛브랜드', as_written: '옛브랜드', product: '' }]) },
+  { url: 'https://blog/after', published_at: '2026-12-08', brands_json: JSON.stringify([{ brand: '미래브랜드', as_written: '미래브랜드', product: '' }]) },
+  { url: 'https://blog/bad', published_at: '2026-12-01', brands_json: '{깨짐' },
+  { url: 'https://blog/none', published_at: '2026-12-01', brands_json: '[]' },
+  {},
+];
+const withBlog = run('a_merge_brands.js', { '설정 정리': [ctxAlias], '게시물 고르기': batches, '브랜드 추출': llmOut, '블로그 결과 읽기': blogStore }, prevCands);
+const wb = Object.fromEntries(withBlog.map(r => [r.brand, r]));
+assert.equal(wb['리터니티'].post_count, byName['리터니티'].post_count + 1);
+assert(wb['리터니티'].sources.includes('naver_blog'));
+assert.equal(wb['샤르드'].post_count, 1);
+assert(!wb['옛브랜드'] && !wb['미래브랜드'], '4주 밖 블로그 글은 세지 않음');
+assert.equal(withBlog[0]._stats.blog_posts, 3);
+assert.equal(withBlog[0]._stats.blog_bad_rows, 1);
+const p3url = batches.flatMap(b => b.posts).find(p => p.post_id === 'p3').url;
+const wd = Object.fromEntries(run('a_merge_brands.js', { '설정 정리': [ctxAlias], '게시물 고르기': batches, '브랜드 추출': llmOut,
+  '블로그 결과 읽기': [{ url: p3url, published_at: '2026-12-01', brands_json: JSON.stringify([{ brand: '리터니티', as_written: '리터니티', product: '' }]) }] }, prevCands).map(r => [r.brand, r]));
+assert.equal(wd['리터니티'].post_count, byName['리터니티'].post_count, '①과 같은 URL은 한 번만');
+ok('블로그: blog_posts 탭의 최근 4주 글을 함께 셈, 4주 밖·깨진 행 제외, ①과 같은 URL은 한 번만');
+
+// WF-F 블로그 매일 수집
+console.log('WF-F 블로그 매일 수집');
+const freq = run('f_blog_requests.js', { '설정 정리': [ctx] }, []);
+assert.equal(freq.length, ctx.settings.category_queries.length * 10);
+assert.deepEqual([...new Set(freq.map(r => r.start))], [1, 101, 201, 301, 401, 501, 601, 701, 801, 901]);
+ok(`요청 ${freq.length}개: 검색어마다 최신순 1,000개 (100 × 10쪽)`);
+const fresp = [
+  { items: [{ link: 'https://b/1', postdate: '20261206', title: '<b>메노킨</b> 버블팩', description: '좋아요 😀' },
+            { link: 'https://b/stored', postdate: '20261205', title: '이미 저장' },
+            { link: 'https://b/old', postdate: '20261001', title: '35일보다 오래됨' },
+            { link: 'https://b/future', postdate: '20261208', title: '기준일 뒤' }] },
+  { items: [{ link: 'https://b/1', postdate: '20261206', title: '다른 검색어에서 또' }, { link: 'https://b/2', postdate: '20261203', title: '리터니티 율무팩' }] },
+  { error: { message: '429 Too Many Requests' } },
+];
+const fnew = run('f_blog_new.js', { '설정 정리': [ctx], '블로그 요청': freq.slice(0, 3), '블로그 검색': fresp }, [{ url: 'https://b/stored' }]);
+assert.equal(fnew.length, 1);
+assert.deepEqual(fnew[0].posts.map(p => p.url), ['https://b/1', 'https://b/2']);
+assert(fnew[0].posts_text.startsWith('[p1] (naver_blog) 제목: 메노킨 버블팩 | 설명: 좋아요'));
+assert.deepEqual([fnew[0].stats.errors, fnew[0].stats.already_stored, fnew[0].stats.too_old, fnew[0].stats.new_posts], [1, 1, 2, 2]);
+assert.equal(fnew[0].posts[0].query, freq[0].q);
+const fnone = run('f_blog_new.js', { '설정 정리': [ctx], '블로그 요청': freq.slice(0, 1), '블로그 검색': [{ items: [] }] }, [{}]);
+assert.equal(fnone.length, 1); assert(!fnone[0].posts_text, '새 글이 없으면 묶음 없음 → IF가 건너뜀');
+assert.throws(() => run('f_blog_new.js', { '설정 정리': [ctx], '블로그 요청': freq.slice(0, 2), '블로그 검색': [{ error: 'x' }, { error: 'y' }] }, [{}]), /모두 실패/);
+ok('새 글 고르기: 저장된 글·같은 URL·35일 밖·기준일 뒤 제외, 50개씩 묶음, 검색 전부 실패면 멈춤');
+const fb = [{ posts: [{ post_id: 'p1', url: 'u1', title: 't1', date: '2026-12-01', query: '마스크팩' }, { post_id: 'p2', url: 'u2', title: 't2', date: '2026-12-02', query: '마스크팩' }] },
+            { posts: [{ post_id: 'p3', url: 'u3', title: 't3', date: '2026-12-03', query: '겔마스크' }] }];
+const frows = run('f_blog_rows.js', { '새 글 고르기': fb }, [
+  { output: { items: [{ post_id: 'p1', brands: [{ brand: '메노킨', as_written: 'MENOKIN', product: '버블팩' }, { brand: '', as_written: '', product: '' }] }] } },
+  { error: 'timeout' }]);
+assert.deepEqual(frows.map(r => r.url), ['u1', 'u2'], 'LLM 실패 묶음은 저장하지 않음 (다음 날 다시)');
+assert.equal(frows[0].brands, '메노킨'); assert.deepEqual(JSON.parse(frows[1].brands_json), []);
+assert.throws(() => run('f_blog_rows.js', { '새 글 고르기': fb }, [{ error: 'a' }, { error: 'b' }]), /모든 묶음에서 실패/);
+const e2e = Object.fromEntries(run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 고르기': [], '브랜드 추출': [], '블로그 결과 읽기': frows }, []).map(r => [r.brand, r]));
+assert.equal(e2e['메노킨'].post_count, 1); assert.equal(e2e['메노킨'].sources, 'naver_blog');
+ok('blog_posts 행: 글마다 브랜드(없어도 저장), 실패 묶음 제외 → ② 브랜드 합치기가 그대로 읽음');
 const noAlias = run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 고르기': batches, '브랜드 추출': [{ output: { items: [
   { post_id: 'p1', brands: [{ brand: '메노킨', as_written: 'MENOKIN', product: '' }] },
   { post_id: 'p2', brands: [{ brand: 'MENOKIN', as_written: 'MENOKIN', product: '' }] } ] } }] }, []);

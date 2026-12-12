@@ -32,6 +32,16 @@ const postMeta = new Map();
 for (const b of $('게시물 고르기').all()) for (const p of b.json.posts) postMeta.set(p.post_id, p);
 
 const mentions = []; // {key, brand, as_written, product, post_id}
+const addMention = (b, pid) => {
+  const brand = String(b.brand ?? '').normalize('NFKC').trim();
+  const k = keyOf(brand);
+  if (k.length < 2 || STOP.has(k)) return;
+  add(k);
+  const aw = String(b.as_written ?? '').normalize('NFKC').trim();
+  const ak = keyOf(aw);
+  if (ak.length >= 2 && !STOP.has(ak)) union(k, ak);
+  mentions.push({ k, brand, as_written: aw, product: String(b.product ?? '').normalize('NFKC').trim(), post_id: pid });
+};
 let failedBatches = 0, okBatches = 0;
 for (const it of $('브랜드 추출').all()) {
   const o = it.json.output;
@@ -40,18 +50,30 @@ for (const it of $('브랜드 추출').all()) {
   for (const row of (o.items || [])) {
     const pid = String(row.post_id ?? '').trim();
     if (!postMeta.has(pid)) continue; // 묶음에 없는 번호는 버림
-    for (const b of (row.brands || [])) {
-      const brand = String(b.brand ?? '').normalize('NFKC').trim();
-      const k = keyOf(brand);
-      if (k.length < 2 || STOP.has(k)) continue;
-      add(k);
-      const aw = String(b.as_written ?? '').normalize('NFKC').trim();
-      const ak = keyOf(aw);
-      if (ak.length >= 2 && !STOP.has(ak)) union(k, ak);
-      mentions.push({ k, brand, as_written: aw, product: String(b.product ?? '').normalize('NFKC').trim(), post_id: pid });
-    }
+    for (const b of (row.brands || [])) addMention(b, pid);
   }
 }
+
+// 블로그: WF-F(매일 06:00)가 매일 모아 브랜드까지 뽑아 둔 blog_posts 탭에서 최근 4주 글만 센다 (12/12 승재 결정).
+// 월요일에 한 번 최신순으로 받으면 1~5일치뿐이라서. ① 수집은 이제 블로그를 받지 않음 (같은 URL이 있으면 한 번만 셈)
+let blogRows = [];
+try { blogRows = $('블로그 결과 읽기').all().map(i => i.json); } catch (e) { blogRows = []; }
+const { posts_from, posts_to } = ctx.period;
+const seenUrls = new Set([...postMeta.values()].map(p => p.url).filter(Boolean));
+let blogPosts = 0, blogBad = 0;
+blogRows.forEach((r, i) => {
+  const url = String(r.url ?? '').trim();
+  const date = toDate(r.published_at);
+  if (!url || seenUrls.has(url) || !date || date < posts_from || date > posts_to) return;
+  let list;
+  try { list = JSON.parse(r.brands_json || '[]'); } catch (e) { blogBad++; return; }
+  if (!Array.isArray(list)) { blogBad++; return; }
+  seenUrls.add(url);
+  const pid = `b${i + 1}`;
+  postMeta.set(pid, { post_id: pid, source: 'naver_blog', url, title: String(r.title ?? '') });
+  blogPosts++;
+  for (const b of list) addMention(b, pid);
+});
 
 // 묶기
 const groups = new Map();
@@ -132,5 +154,5 @@ rows.forEach((r, i) => {
   if (r.short_name) r.note = '이름이 짧아 일반 단어와 겹칠 수 있음: 제품명 붙은 검색어 권장';
 });
 
-const stats = { batches_ok: okBatches, batches_failed: failedBatches, brands: rows.length, excluded: excludedCount, selected: rows.filter(r => r.selected).length };
+const stats = { batches_ok: okBatches, batches_failed: failedBatches, blog_posts: blogPosts, blog_bad_rows: blogBad, brands: rows.length, excluded: excludedCount, selected: rows.filter(r => r.selected).length };
 return rows.map(r => ({ json: { ...r, _stats: stats } }));

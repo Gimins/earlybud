@@ -101,7 +101,7 @@ function realHttp(sources = ['youtube', 'naver']) {
       skip('naver');
       usage.naver_search += 1;
       await sleep(120);
-      return get(`${HUB}/search/v1/${r.endpoint}?` + qs({ query: r.q, display, start, sort: 'date', format: 'json' }), naverHeaders);
+      return get(`${HUB}/search/v1/${r.endpoint}?` + qs({ query: r.q, display, start, sort: r.sort || 'date', format: 'json' }), naverHeaders);
     },
     // 올영 랭킹 페이지 (뷰틱스랩). 키 필요 없음. 사이트 부담을 줄이려고 요청 사이 2.5초, 받은 주는 cacheDir에 저장해 다시 안 받음
     async page(r, { cacheDir } = {}) {

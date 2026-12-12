@@ -18,6 +18,7 @@ CRED = {
     'sheets': {'googleSheetsOAuth2Api': {'id': '', 'name': 'google_sheets'}},
     'llm': {'openAiApi': {'id': '', 'name': 'llm'}},
     'relay': {'httpQueryAuth': {'id': '', 'name': 'mail_relay'}},  # 메일 중계 비밀값 (Query Auth, 이름 secret)
+    'naver': {'httpCustomAuth': {'id': '', 'name': 'naver_openapi'}},  # WF-F 블로그 검색 (NAVER API HUB 헤더)
 }
 RETRY = {'retryOnFail': True, 'maxTries': 3, 'waitBetweenTries': 5000}
 
@@ -157,6 +158,11 @@ def schedule(w, name, hour, pos):
         'rule': {'interval': [{'field': 'weeks', 'weeksInterval': 1, 'triggerAtDay': [1], 'triggerAtHour': hour}]}}, pos)
 
 
+def schedule_daily(w, name, hour, pos):
+    return w.add(name, 'n8n-nodes-base.scheduleTrigger', 1.2, {
+        'rule': {'interval': [{'field': 'days', 'daysInterval': 1, 'triggerAtHour': hour}]}}, pos)
+
+
 def manual(w, pos, name='수동 실행'):
     return w.add(name, 'n8n-nodes-base.manualTrigger', 1, {}, pos)
 
@@ -241,13 +247,14 @@ return [{ json: { status: 'placeholder' } }];""", (880, 80))
 sheets_read(w, 'posts 읽기', 'posts', SHEET, (1100, 80))
 code(w, '게시물 고르기', js('a_pick_posts.js'), (1320, 80))
 llm_chain(w, '브랜드 추출', PROMPT_EXTRACT, SCHEMA_EXTRACT, (1540, 80), 'OpenAI 모델')
+sheets_read(w, '블로그 결과 읽기', 'blog_posts', SHEET, (1760, -100))
 sheets_read(w, 'candidates 읽기', 'candidates', SHEET, (1840, 80))
 code(w, '브랜드 합치기', js('a_merge_brands.js'), (2060, 80))
 code(w, '칼럼 정리', js('a_rows_only.js', helpers=False), (2280, 80))
 sheets_write(w, 'candidates 쓰기', 'candidates', SHEET, (2500, 80), match='key')
 code(w, '③에 넘길 목록', js('a_to_sub3.js'), (2720, 80), executeOnce=True)
 exec_wf(w, '③ 재수집', 'SUB-3 재수집 (여은)', (2940, 80))
-w.chain('설정 정리', '① 카테고리 수집 (여은)', 'posts 읽기', '게시물 고르기', '브랜드 추출', 'candidates 읽기',
+w.chain('설정 정리', '① 카테고리 수집 (여은)', 'posts 읽기', '게시물 고르기', '브랜드 추출', '블로그 결과 읽기', 'candidates 읽기',
         '브랜드 합치기', '칼럼 정리', 'candidates 쓰기', '③에 넘길 목록', '③ 재수집')
 note(w, '안내', """## WF-A 수집 · 월 07:00
 ① 수집(여은) → **② 정제(승재)** → ③ 재수집(여은)
@@ -419,6 +426,39 @@ SPEC 7장 브랜드 4개 × (앞 28주 + 뒤 4주). ③·④를 라이브와 **�
 - 이미 수집했으면 backtest_skip_collect = true (점수만 다시)
 결과: N주 먼저 노드 (포착 주, 결과 주, 주간 G·S)""", (200, -320), width=480, height=240)
 w.save('WF-D_backtest.json')
+
+# ═════════════ WF-F 블로그 매일 수집 ═════════════
+w = WF('WF-F 블로그 매일 수집')
+schedule_daily(w, '매일 06:00', 6, (0, 0))
+manual(w, (0, 180))
+settings_block(w, 220, 80)
+w.link('매일 06:00', '상수')
+w.link('수동 실행', '상수')
+code(w, '블로그 요청', js('f_blog_requests.js'), (880, 80))
+w.add('블로그 검색', 'n8n-nodes-base.httpRequest', 4.2, {
+    'method': 'GET', 'url': 'https://naverapihub.apigw.ntruss.com/search/v1/blog',
+    'authentication': 'genericCredentialType', 'genericAuthType': 'httpCustomAuth',
+    'sendQuery': True, 'queryParameters': {'parameters': [
+        {'name': 'query', 'value': '={{ $json.q }}'}, {'name': 'display', 'value': '100'},
+        {'name': 'start', 'value': '={{ $json.start }}'}, {'name': 'sort', 'value': 'date'}, {'name': 'format', 'value': 'json'}]},
+    'options': {'batching': {'batch': {'batchSize': 5, 'batchInterval': 1000}}}},
+    (1100, 80), credentials=CRED['naver'], onError='continueRegularOutput', **RETRY)
+sheets_read(w, 'blog_posts 읽기', 'blog_posts', SHEET, (1320, 80))
+code(w, '새 글 고르기', js('f_blog_new.js'), (1540, 80))
+if_node(w, '새 글 있나', '={{ $json.posts_text }}', 'notEmpty', (1760, 80))
+llm_chain(w, '브랜드 추출', PROMPT_EXTRACT, SCHEMA_EXTRACT, (1980, 80), 'OpenAI 모델')
+code(w, '블로그 결과 만들기', js('f_blog_rows.js'), (2280, 80))
+sheets_write(w, 'blog_posts 쓰기', 'blog_posts', SHEET, (2500, 80))
+w.chain('설정 정리', '블로그 요청', '블로그 검색', 'blog_posts 읽기', '새 글 고르기', '새 글 있나')
+w.link('새 글 있나', '브랜드 추출', out=0)
+w.chain('브랜드 추출', '블로그 결과 만들기', 'blog_posts 쓰기')
+note(w, '안내', """## WF-F 블로그 매일 수집 · 매일 06:00
+카테고리 검색어마다 네이버 블로그 **최신 1,000개** → blog_posts 탭에 없는 글만 → LLM이 브랜드 추출(WF-A와 같은 프롬프트) → blog_posts 탭에 쌓음.
+월요일 WF-A ②가 이 탭의 최근 4주를 세어 후보를 고름 (① 수집은 블로그를 받지 않음).
+- 같은 글은 한 번만 읽음 (URL)
+- LLM이 실패한 묶음은 저장하지 않음 → 다음 날 다시
+- 가져온 뒤: 상수에 시트 ID, 키(google_sheets·llm·naver_openapi), Error workflow: WF-E""", (200, -320), width=460, height=240)
+w.save('WF-F_blog_daily.json')
 
 # ═════════════ WF-E 오류 알림 ═════════════
 w = WF('WF-E 오류 알림')

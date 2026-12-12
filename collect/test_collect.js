@@ -327,10 +327,17 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
     'naver_cafe|마스크팩': [{ title: '카페 글', link: 'https://cafe/1', description: '', cafename: 'c' }],
   };
   const C = await E.collectCategory(ctx, fakeHttp({ videos: cv, naver: cn }));
-  assert.deepEqual(C.posts.map(p => p.url).sort(), ['https://blog/1', 'https://cafe/1', ...['c1', 'c2', 'c3'].map(i => `https://www.youtube.com/watch?v=${i}`)].sort());
+  assert.deepEqual(C.posts.map(p => p.url).sort(), ['https://cafe/1', ...['c1', 'c2', 'c3'].map(i => `https://www.youtube.com/watch?v=${i}`)].sort()); // 블로그는 ①에서 안 받음
   assert.equal(C.posts.find(p => p.url.endsWith('c1')).title, '이번 달 마스크팩 & 추천');
   assert.equal(C.summary.status, 'ok');
   ok(`posts ${C.posts.length}개: 4주 밖 글 제외, 같은 URL 하나만, 카페 날짜 비움, 태그 제거`);
+  // ①은 카페만 받는다 (블로그는 WF-F가 매일 받아 blog_posts 탭에 쌓음, 12/12 승재 결정)
+  const nreq = E.runCode('c1_naver_requests.js', { '설정 정리': [{ json: ctx }] }).map(x => x.json);
+  const nq = ctx.settings.category_queries.length;
+  assert.equal(nreq.length, nq * 3);
+  assert(nreq.every(r => r.source === 'naver_cafe' && r.sort === 'date'));
+  assert.deepEqual([...new Set(nreq.map(r => r.start))], [1, 101, 201]);
+  ok(`네이버 요청 ${nreq.length}개: 카페만 최신순 300개 (블로그는 WF-F)`);
   const batches = E.runTeam('a_pick_posts.js', { '설정 정리': [ctx] }, C.posts);
   assert.equal(batches[0].posts.length, C.posts.length);
   ok('승재님 a_pick_posts.js가 posts 행을 그대로 읽음');

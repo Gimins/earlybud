@@ -209,7 +209,7 @@ http_get(w, '① YouTube 검색', YT_SEARCH, qs(
     publishedAfter='={{ $json.publishedAfter }}', publishedBefore='={{ $json.publishedBefore }}',
     regionCode='KR', relevanceLanguage='ko', maxResults=50), 'youtube', (x0, y), pages=4)
 code(w, '① 네이버 요청', 'c1_naver_requests.js', (x0 + 220, y), executeOnce=True)
-http_get(w, '① 네이버 검색', NAVER_SEARCH, qs(query='={{ $json.q }}', display=100, start='={{ $json.start }}', sort='date', format='json'),
+http_get(w, '① 네이버 검색', NAVER_SEARCH, qs(query='={{ $json.q }}', display=100, start='={{ $json.start }}', sort='={{ $json.sort }}', format='json'),
          'naver', (x0 + 440, y), batch=5)
 code(w, '① posts 행 만들기', 'c1_posts.js', (x0 + 660, y))
 if_not_empty(w, '① 글 있나', '={{ $json.url }}', (x0 + 880, y))
