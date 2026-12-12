@@ -223,6 +223,52 @@
     },
     {
       "parameters": {
+        "jsCode": "// 블로그 마저 받기에 item 하나만 넘긴다 (브랜드 추출 묶음 수만큼 부르지 않게)\nreturn [{ json: { from: 'WF-A' } }];"
+      },
+      "id": "52702a3c-3416-57a5-98eb-a891f9c39232",
+      "name": "블로그 호출 준비",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1700,
+        -260
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "WF-F 블로그 매일 수집"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "7ce8c219-c883-5c66-af73-80c705a7c997",
+      "name": "블로그 마저 받기",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1920,
+        -260
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
         "authentication": "oAuth2",
         "operation": "read",
         "documentId": {
@@ -242,8 +288,8 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        1760,
-        -100
+        2140,
+        -260
       ],
       "credentials": {
         "googleSheetsOAuth2Api": {
@@ -1046,6 +1092,28 @@
       ]
     },
     "브랜드 추출": {
+      "main": [
+        [
+          {
+            "node": "블로그 호출 준비",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "블로그 호출 준비": {
+      "main": [
+        [
+          {
+            "node": "블로그 마저 받기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "블로그 마저 받기": {
       "main": [
         [
           {

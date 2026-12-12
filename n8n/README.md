@@ -13,7 +13,7 @@ SPEC 9장 구성 그대로 만든 n8n 워크플로입니다. 각자 만든 코�
 | `SUB-3_recollect.json` | ③ 브랜드별 재수집 (하위 워크플로) | WF-A, WF-D가 부름 | **여은**(완성, **`collect/n8n/` 버전을 씀**) |
 | `SUB-4_score.json` | ④ 점수 (하위 워크플로) | WF-B, WF-D가 부름 | **은지**(완성: 최소 언급·반짝 의심 반영) |
 | `WF-E_error_alert.json` | 실패하면 메일로 `[얼리버드 오류] 워크플로` (본문: 노드 · 메시지) | 오류 날 때 | – |
-| `WF-F_blog_daily.json` | 블로그 최신 1,000개(검색어마다) → blog_posts 탭에 없는 글만 LLM 브랜드 추출 → blog_posts 탭에 쌓음. WF-A ②가 최근 4주를 셈 | 매일 06:00 | 승재 |
+| `WF-F_blog_daily.json` | 블로그 최신 1,000개(검색어마다) → blog_posts 탭에 없는 글만 LLM 브랜드 추출 → blog_posts 탭에 쌓음 → 빈틈 확인. WF-A ②가 최근 4주를 셈 | 매일 06:00·18:00, 월요일 WF-A가 부름 | 승재 |
 | `samples/` | settings 탭 예시, posts 탭 테스트용 게시물 | | |
 | `dev/` | Code 노드 원본, 로컬 테스트, JSON 생성 스크립트 | | |
 

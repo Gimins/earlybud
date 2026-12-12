@@ -160,6 +160,22 @@ assert.throws(() => run('f_blog_rows.js', { '새 글 고르기': fb }, [{ error:
 const e2e = Object.fromEntries(run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 고르기': [], '브랜드 추출': [], '블로그 결과 읽기': frows }, []).map(r => [r.brand, r]));
 assert.equal(e2e['메노킨'].post_count, 1); assert.equal(e2e['메노킨'].sources, 'naver_blog');
 ok('blog_posts 행: 글마다 브랜드(없어도 저장), 실패 묶음 제외 → ② 브랜드 합치기가 그대로 읽음');
+// 빈틈 확인: 검색어마다 받은 1,000개 중 이미 저장된 글이 하나도 없으면 지난번과 이어지지 않은 것 (그 사이 글을 못 받음)
+const reqQ = q => Array.from({ length: 10 }, (_, p) => ({ q, start: 1 + 100 * p }));
+const page = (q, from, d) => ({ items: Array.from({ length: 100 }, (_, i) => ({ link: `https://b/${q}/${from + i}`, postdate: d, title: `${q} ${from + i}` })) });
+const gReq = [...reqQ('마스크팩'), ...reqQ('겔마스크')];
+const gRes = [...Array.from({ length: 10 }, (_, p) => page('마스크팩', p * 100, '20261206')), ...Array.from({ length: 10 }, (_, p) => page('겔마스크', p * 100, '20261205'))];
+const storedRows = [{ url: 'https://b/겔마스크/999', query: '겔마스크', published_at: '2026-12-05' }, { url: 'https://b/old/1', query: '마스크팩', published_at: '2026-12-01' }];
+const gNew = run('f_blog_new.js', { '설정 정리': [ctx], '블로그 요청': gReq, '블로그 검색': gRes }, storedRows);
+assert.deepEqual(gNew[0].stats.gaps.map(g => g.q), ['마스크팩'], '마스크팩만 빈틈 (겔마스크는 저장된 글과 겹침)');
+assert.equal(gNew[0].stats.gaps[0].oldest, '2026-12-06');
+const gFirst = run('f_blog_new.js', { '설정 정리': [ctx], '블로그 요청': gReq, '블로그 검색': gRes }, [{}]);
+assert.deepEqual(gFirst[0].stats.gaps, [], '처음 받는 날(저장분 없음)은 빈틈 아님');
+const gFew = run('f_blog_new.js', { '설정 정리': [ctx], '블로그 요청': reqQ('워시오프팩').slice(0, 1), '블로그 검색': [{ items: [{ link: 'https://b/w/1', postdate: '20261206' }] }] }, [{ url: 'x', query: '워시오프팩' }]);
+assert.deepEqual(gFew[0].stats.gaps, [], '1,000개를 다 못 채운 검색어(글이 적음)는 빈틈 아님');
+assert.throws(() => run('f_blog_check.js', { '새 글 고르기': gNew }, [{}]), /블로그 빈틈: 마스크팩/);
+assert.deepEqual(run('f_blog_check.js', { '새 글 고르기': gFirst }, [{}, {}]).map(r => r.ok), [true]);
+ok('빈틈 확인: 1,000개가 지난번 저장분과 안 겹치면 오류(→ 오류 메일), 첫날·글 적은 검색어는 제외');
 const noAlias = run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 고르기': batches, '브랜드 추출': [{ output: { items: [
   { post_id: 'p1', brands: [{ brand: '메노킨', as_written: 'MENOKIN', product: '' }] },
   { post_id: 'p2', brands: [{ brand: 'MENOKIN', as_written: 'MENOKIN', product: '' }] } ] } }] }, []);

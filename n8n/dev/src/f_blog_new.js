@@ -2,13 +2,17 @@
 // 입력($input): blog_posts 탭 (이미 저장된 글. 탭이 비어 있으면 빈 item 하나)
 // - 같은 글은 한 번만 읽는다 (URL 기준). 월요일 WF-A는 저장된 결과를 세기만 함
 // - 기준 날짜(run_date, 비우면 오늘)에서 35일보다 오래된 글은 받지 않음 (후보 고르기는 최근 4주만 씀)
+// - 빈틈 확인: 검색어마다 이번에 받은 글이 지난번 저장분과 겹치는지 (stats.gaps → '빈틈 확인'이 오류 메일)
 // - 묶음 형식은 WF-A '게시물 고르기'와 같음 → 같은 프롬프트·형식으로 브랜드를 뽑는다
 const cut = (s, n) => Array.from(clean(s).replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')).slice(0, n).join('');
 const ctx = $('설정 정리').first().json;
 const BATCH = ctx.settings.extract_batch_size;
 const oldest = addDays(ctx.run_date, -35);
 const reqs = $('블로그 요청').all().map(i => i.json);
-const stored = new Set($input.all().map(i => String(i.json.url ?? '').trim()).filter(Boolean));
+const storedRows = $input.all().map(i => i.json);
+const stored = new Set(storedRows.map(r => String(r.url ?? '').trim()).filter(Boolean));
+const storedQueries = new Set(storedRows.map(r => String(r.query ?? '').trim()).filter(Boolean));
+const byQuery = new Map(); // 검색어 → { got, hit, oldest }: 빈틈 확인용
 
 const posts = [];
 const seen = new Set();
@@ -17,9 +21,15 @@ $('블로그 검색').all().forEach((it, k) => {
   const j = it.json || {};
   if (j.error) { errors++; return; }
   const q = (reqs[(it.pairedItem && it.pairedItem.item) ?? k] || {}).q || '';
+  const bq = byQuery.get(q) || { got: 0, hit: false, oldest: '' };
+  byQuery.set(q, bq);
   for (const p of j.items || []) {
     received++;
     const url = String(p.link ?? '').trim();
+    bq.got++;
+    if (stored.has(url)) bq.hit = true;
+    const pd = toDate(p.postdate);
+    if (pd && (!bq.oldest || pd < bq.oldest)) bq.oldest = pd;
     if (!url || seen.has(url)) continue;
     seen.add(url);
     if (stored.has(url)) { already++; continue; }
@@ -30,7 +40,10 @@ $('블로그 검색').all().forEach((it, k) => {
 });
 if (reqs.length && errors === reqs.length) throw new Error(`블로그 검색이 모두 실패 (${errors}번): 네이버 키·한도 확인`);
 
-const stats = { requests: reqs.length, errors, received, stored_before: stored.size, already_stored: already, too_old: tooOld, new_posts: posts.length };
+// 빈틈: 지난번에 받은 적 있는 검색어인데, 이번 최신 1,000개(10쪽을 다 채움) 중 저장된 글이 하나도 없으면
+// 지난번 저장분과 이어지지 않은 것 → 그 사이 글을 못 받음 (하루 글이 1,000개를 넘거나 수집이 한동안 멈춘 경우)
+const gaps = [...byQuery].filter(([q, b]) => storedQueries.has(q) && b.got >= 1000 && !b.hit).map(([q, b]) => ({ q, oldest: b.oldest }));
+const stats = { requests: reqs.length, errors, received, stored_before: stored.size, already_stored: already, too_old: tooOld, new_posts: posts.length, gaps };
 if (!posts.length) return [{ json: { stats } }];
 const out = [];
 for (let i = 0; i < posts.length; i += BATCH) {
