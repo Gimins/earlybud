@@ -3,6 +3,14 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 const J = f => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
+// 수집 요청 코드는 앞에 수집 기록 확인(f_log_check.js)이 붙어 돈다 (build.py req_with_log와 같게)
+const runReq = (file, source, nodes, input = []) => {
+  const wrap = items => ({ all: () => items.map(j => ({ json: j })), first: () => (items.length ? { json: items[0] } : undefined) });
+  const $ = name => { if (!(name in nodes)) throw new Error(`unexecuted node: ${name}`); return wrap(nodes[name]); };
+  return new Function('$', '$input', HELP + `\nconst SOURCE = '${source}';\n` + J('f_log_check.js') + '\n' + J(file))($, wrap(input)).map(o => o.json);
+};
+const todayK = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+const P = (bs, rs) => bs.map((b, i) => ({ posts: b.posts, ...(rs[i] || {}) })); // 묶음 + AI 결과 → 'AI 결과 모으기' 형식
 const HELP = J('_helpers.js');
 
 function run(file, nodes, input) {
@@ -61,9 +69,19 @@ assert(!batches[0].posts_text.includes('<b>'));
 assert(!batches[0].posts_text.includes('</게시물>'));
 assert(!batches[0].posts_text.includes('`'));
 ok('4주 밖 1건·중복 1건 제외, 태그·구분자 탈출 문자 제거');
+const emojiPosts = [{ source: 'naver_blog', query: '마스크팩', url: 'https://blog/e', title: '이모지 \uD83D', description: '다'.repeat(299) + '😀', published_at: '20261203' }];
+const bE = run('a_pick_posts.js', { '설정 정리': [ctx] }, emojiPosts)[0];
+assert(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(bE.posts_text), '게시물에 반쪽 이모지 없음');
+ok('게시물 자르기: 이모지를 반으로 자르지 않음');
 const many = Array.from({ length: 120 }, (_, i) => ({ source: 'youtube', url: `u${i}`, title: `t${i}`, published_at: '2026-12-01' }));
 assert.equal(run('a_pick_posts.js', { '설정 정리': [ctx] }, many).length, 3);
 ok('120개 → 50개씩 3묶음');
+// YouTube 글이 하나도 없어도(한도 바닥 등) 빈 묶음 하나를 넘겨 다음 단계가 돌게 → 블로그·카페만으로 후보를 고름 (12/12 서버 시험에서 멈춤 발견)
+const emptyPick = run('a_pick_posts.js', { '설정 정리': [ctx] }, [{}]);
+assert.equal(emptyPick.length, 1); assert.deepEqual(emptyPick[0].posts, []); assert.equal(emptyPick[0].stats.total_posts, 0);
+const mEmpty = run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 고르기': emptyPick, '브랜드 추출': [{ output: { items: [] } }], '블로그 결과 읽기': [{ url: 'https://blog/e1', published_at: '2026-12-05', brands_json: JSON.stringify([{ brand: '샤르드', as_written: '샤르드', product: '' }]) }] }, []);
+assert(mEmpty.some(r => r.brand === '샤르드'), 'YouTube가 비어도 블로그로 후보');
+ok('YouTube 글 0개여도 빈 묶음 하나 → 블로그·카페만으로 후보');
 
 // 3. 브랜드 합치기
 console.log('브랜드 합치기');
@@ -97,6 +115,253 @@ assert.equal(byName['메노킨'].is_new, true);
 assert.equal(merged[0]._stats.batches_failed, 1);
 assert.equal(merged[0].brand, '메노킨'); // 글 수 1위
 ok('표기 통일(MENOKIN→메노킨), 일반어·제외·없는 글 번호 제거, first_seen, 실패 묶음 집계');
+// 블로그는 WF-F가 매일 쌓은 blog_posts 탭에서 최근 4주만 센다 (12/12 승재 결정)
+const blogStore = [
+  { url: 'https://blog/b1', published_at: '2026-12-05', title: '리터니티 율무팩', brands_json: JSON.stringify([{ brand: '리터니티', as_written: '리터니티', product: '율무팩' }]) },
+  { url: 'https://blog/b2', published_at: '2026-12-06', title: '샤르드', brands_json: JSON.stringify([{ brand: '샤르드', as_written: 'SHARD', product: '' }]) },
+  { url: 'https://blog/old', published_at: '2026-10-01', brands_json: JSON.stringify([{ brand: '옛브랜드', as_written: '옛브랜드', product: '' }]) },
+  { url: 'https://blog/after', published_at: '2026-12-08', brands_json: JSON.stringify([{ brand: '미래브랜드', as_written: '미래브랜드', product: '' }]) },
+  { url: 'https://blog/bad', published_at: '2026-12-01', brands_json: '{깨짐' },
+  { url: 'https://blog/none', published_at: '2026-12-01', brands_json: '[]' },
+  {},
+];
+const withBlog = run('a_merge_brands.js', { '설정 정리': [ctxAlias], '게시물 고르기': batches, '브랜드 추출': llmOut, '블로그 결과 읽기': blogStore }, prevCands);
+const wb = Object.fromEntries(withBlog.map(r => [r.brand, r]));
+assert.equal(wb['리터니티'].post_count, byName['리터니티'].post_count + 1);
+assert(wb['리터니티'].sources.includes('naver_blog'));
+assert.equal(wb['샤르드'].post_count, 1);
+assert(!wb['옛브랜드'] && !wb['미래브랜드'], '4주 밖 블로그 글은 세지 않음');
+assert.equal(withBlog[0]._stats.blog_posts, 3);
+assert.equal(withBlog[0]._stats.blog_bad_rows, 1);
+const p3url = batches.flatMap(b => b.posts).find(p => p.post_id === 'p3').url;
+const wd = Object.fromEntries(run('a_merge_brands.js', { '설정 정리': [ctxAlias], '게시물 고르기': batches, '브랜드 추출': llmOut,
+  '블로그 결과 읽기': [{ url: p3url, published_at: '2026-12-01', brands_json: JSON.stringify([{ brand: '리터니티', as_written: '리터니티', product: '' }]) }] }, prevCands).map(r => [r.brand, r]));
+assert.equal(wd['리터니티'].post_count, byName['리터니티'].post_count, '①과 같은 URL은 한 번만');
+ok('블로그: blog_posts 탭의 최근 4주 글을 함께 셈, 4주 밖·깨진 행 제외, ①과 같은 URL은 한 번만');
+
+// WF-F 블로그 매일 수집
+console.log('WF-F 블로그 매일 수집');
+const freq = runReq('f_blog_requests.js', '블로그', { '설정 정리': [ctx] });
+assert.equal(freq.length, ctx.settings.category_queries.length * 10);
+assert.deepEqual([...new Set(freq.map(r => r.start))], [1, 101, 201, 301, 401, 501, 601, 701, 801, 901]);
+ok(`요청 ${freq.length}개: 검색어마다 최신순 1,000개 (100 × 10쪽)`);
+const fresp = [
+  { items: [{ link: 'https://b/1', postdate: '20261206', title: '<b>메노킨</b> 버블팩', description: '좋아요 😀' },
+            { link: 'https://b/stored', postdate: '20261205', title: '이미 저장' },
+            { link: 'https://b/old', postdate: '20261001', title: '35일보다 오래됨' },
+            { link: 'https://b/future', postdate: '20261208', title: '기준일 뒤' }] },
+  { items: [{ link: 'https://b/1', postdate: '20261206', title: '다른 검색어에서 또' }, { link: 'https://b/2', postdate: '20261203', title: '리터니티 율무팩' }] },
+  { error: { message: '429 Too Many Requests' } },
+];
+const fnew = run('f_blog_new.js', { '설정 정리': [ctx], '블로그 요청': freq.slice(0, 3), '블로그 검색': fresp }, [{ url: 'https://b/stored' }]);
+assert.equal(fnew.length, 1);
+assert.deepEqual(fnew[0].posts.map(p => p.url), ['https://b/1', 'https://b/2']);
+assert(fnew[0].posts_text.startsWith('[p1] (naver_blog) 제목: 메노킨 버블팩 | 설명: 좋아요'));
+assert.deepEqual([fnew[0].stats.errors, fnew[0].stats.already_stored, fnew[0].stats.too_old, fnew[0].stats.new_posts], [1, 1, 2, 2]);
+assert.equal(fnew[0].posts[0].query, freq[0].q);
+const fnone = run('f_blog_new.js', { '설정 정리': [ctx], '블로그 요청': freq.slice(0, 1), '블로그 검색': [{ items: [] }] }, [{}]);
+assert.equal(fnone.length, 1); assert(!fnone[0].posts_text, '새 글이 없으면 묶음 없음 → IF가 건너뜀');
+assert.throws(() => run('f_blog_new.js', { '설정 정리': [ctx], '블로그 요청': freq.slice(0, 2), '블로그 검색': [{ error: 'x' }, { error: 'y' }] }, [{}]), /모두 실패/);
+ok('새 글 고르기: 저장된 글·같은 URL·35일 밖·기준일 뒤 제외, 50개씩 묶음, 검색 전부 실패면 멈춤');
+const bRetry = run('f_blog_new.js', { '설정 정리': [ctx], '블로그 요청': freq.slice(0, 1), '블로그 검색': [{ items: [] }] },
+  [{ url: 'https://b/f1', status: 'llm_failed', tries: 1, title: '다시', published_at: '2026-12-05', query: '마스크팩' }, { url: 'https://b/f2', status: 'llm_failed', tries: 3, published_at: '2026-12-05' }])[0];
+assert.deepEqual(bRetry.posts.map(p => [p.url, p.date, p.tries]), [['https://b/f1', '2026-12-05', 1]], 'AI 실패 글만 다시 (3번 실패하면 포기), 날짜 그대로');
+assert.equal(bRetry.stats.retry, 1);
+ok('블로그도 AI 실패 글은 저장해 두고 다음 수집에서 다시 (세 채널 같은 규칙)');
+const fb = [{ posts: [{ post_id: 'p1', url: 'u1', title: 't1', date: '2026-12-01', query: '마스크팩' }, { post_id: 'p2', url: 'u2', title: 't2', date: '2026-12-02', query: '마스크팩' }] },
+            { posts: [{ post_id: 'p3', url: 'u3', title: 't3', date: '2026-12-03', query: '겔마스크' }] }];
+const frows = run('f_blog_rows.js', {}, P(fb, [
+  { output: { items: [{ post_id: 'p1', brands: [{ brand: '메노킨', as_written: 'MENOKIN', product: '버블팩' }, { brand: '', as_written: '', product: '' }] }] } },
+  { error: 'timeout' }]));
+assert.deepEqual(frows.map(r => [r.url, r.status]), [['u1', 'ok'], ['u2', 'ok'], ['u3', 'llm_failed']], 'AI 실패 묶음도 llm_failed로 저장 → 다음 수집에서 다시 (카페·YouTube와 같게, 12/12)');
+assert.equal(frows[0].brands, '메노킨'); assert.deepEqual(JSON.parse(frows[1].brands_json), []);
+assert.throws(() => run('f_blog_rows.js', {}, P(fb, [{ error: 'a' }, { error: 'b' }])), /모든 묶음에서 실패/);
+const e2e = Object.fromEntries(run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 고르기': [], '브랜드 추출': [], '블로그 결과 읽기': frows }, []).map(r => [r.brand, r]));
+assert.equal(e2e['메노킨'].post_count, 1); assert.equal(e2e['메노킨'].sources, 'naver_blog');
+ok('blog_posts 행: 글마다 브랜드(없어도 저장), 실패 묶음 제외 → ② 브랜드 합치기가 그대로 읽음');
+// AI 다시 묻기: 실패한 50개 묶음은 10개씩, 그래도 실패하면 5개씩 쪼개 그 자리에서 다시 (12/12: 50개 2묶음 실패 → 10개씩 10묶음 모두 성공)
+const rt_runPre = (pre, file, nodes, input) => {
+  const wrap = items => ({ all: () => items.map(j => ({ json: j })), first: () => ({ json: items[0] }) });
+  const $ = name => { if (!(name in nodes)) throw new Error(`unexecuted node: ${name}`); return wrap(nodes[name]); };
+  return new Function('$', '$input', HELP + '\n' + pre + '\n' + J(file))($, wrap(input)).map(o => o.json);
+};
+const rt_mkB = (no, n, from) => { const posts = Array.from({ length: n }, (_, k) => ({ post_id: `p${from + k}`, url: `u${from + k}` }));
+  return { batch_no: no, posts, posts_text: posts.map(p => `[${p.post_id}] (naver_blog) 제목: ${p.url}`).join('\n') }; };
+const rt_orig = [rt_mkB(1, 3, 1), rt_mkB(2, 12, 4)];
+const rt_okOut = ids => ({ output: { items: ids.map(id => ({ post_id: id, brands: [{ brand: `B${id}`, as_written: `B${id}`, product: '' }] })) } });
+const rt_llm0 = [rt_okOut(['p1', 'p2', 'p3']), { error: "Model output doesn't fit required format" }];
+const rt_s1 = rt_runPre("const BATCHES = '새 글 고르기'; const SIZE = 10;", 'f_retry_split.js', { '새 글 고르기': rt_orig }, rt_llm0);
+assert.deepEqual(rt_s1.map(b => b.posts.length), [10, 2], '실패한 12개 → 10개 + 2개');
+assert(rt_s1[0].posts_text.startsWith('[p4] (naver_blog)') && rt_s1[0].posts_text.split('\n').length === 10, '글 번호·글 내용 그대로');
+const rt_llm1 = [{ error: 'format' }, rt_okOut(['p14', 'p15'])];
+const rt_s2 = rt_runPre("const BATCHES = '다시 물을 묶음 1'; const SIZE = 5;", 'f_retry_split.js', { '다시 물을 묶음 1': rt_s1 }, rt_llm1);
+assert.deepEqual(rt_s2.map(b => b.posts.length), [5, 5]);
+const rt_llm2 = [rt_okOut(['p4', 'p5', 'p6', 'p7', 'p8']), { error: 'format' }];
+const rt_coll = rt_runPre("const ORIG = '새 글 고르기';", 'f_llm_collect.js',
+  { '새 글 고르기': rt_orig, '브랜드 추출': rt_llm0, '다시 물을 묶음 1': rt_s1, '브랜드 추출 (다시 1)': rt_llm1, '다시 물을 묶음 2': rt_s2, '브랜드 추출 (다시 2)': rt_llm2 }, []);
+assert.deepEqual(rt_coll.map(c => [c.posts.length, !!c.output]), [[3, true], [2, true], [5, true], [5, false]], '성공 15개 + 끝까지 실패 5개만 실패로');
+assert.deepEqual(rt_coll[0].llm_stats, { first_batches: 2, first_failed: 1, retry1: 2, retry1_failed: 1, retry2: 2, final_failed: 1 });
+const rt_none = rt_runPre("const BATCHES = '새 글 고르기'; const SIZE = 10;", 'f_retry_split.js', { '새 글 고르기': rt_orig }, [rt_okOut(['p1']), rt_okOut(['p4'])]);
+assert.deepEqual(rt_none, [{ retry: 0 }], '실패 없으면 다시 묻기 건너뜀');
+const rt_collNone = rt_runPre("const ORIG = '새 글 고르기';", 'f_llm_collect.js', { '새 글 고르기': rt_orig, '브랜드 추출': [rt_okOut(['p1']), rt_okOut(['p4'])], '다시 물을 묶음 1': rt_none }, []);
+assert.deepEqual(rt_collNone.map(c => c.posts.length), [3, 12]);
+const rt_rowsAfter = run('f_blog_rows.js', {}, rt_coll.map(c => ({ ...c, posts: c.posts.map(p => ({ ...p, date: '2026-12-01', title: 't', query: 'q' })) })));
+assert.equal(rt_rowsAfter.length, 15); assert.equal(rt_rowsAfter.filter(r => r.status === 'llm_failed').length, 5, '끝까지 실패한 5개는 llm_failed로 저장');
+const rt_mergeAfter = run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 고르기': rt_orig, 'AI 결과 모으기': rt_coll }, []);
+assert.equal(rt_mergeAfter[0]._stats.batches_failed, 1); assert(rt_mergeAfter.some(r => r.brand === 'Bp14'), '다시 묻기로 얻은 브랜드도 합치기에 들어감');
+ok('AI 다시 묻기: 실패 묶음 10개씩 → 5개씩 쪼개 그 자리에서, 결과 모으기 → 저장·합치기 (실패 없으면 건너뜀)');
+// YouTube 글 0개(빈 묶음 하나)여도 결과 모으기가 빈 결과 하나를 넘겨 다음 단계가 돈다 (12/12 서버 시험에서 멈춤 발견)
+const rt_empty = rt_runPre("const ORIG = '게시물 고르기';", 'f_llm_collect.js', { '게시물 고르기': [{ batch_no: 0, posts_text: '(게시물 없음)', posts: [] }], '브랜드 추출': [{ output: { items: [] } }], '다시 물을 묶음 1': [{ retry: 0 }] }, []);
+assert.equal(rt_empty.length, 1); assert.deepEqual(rt_empty[0].posts, []);
+ok('결과 모으기: 글이 없어도 빈 결과 하나 → 블로그·카페만으로 후보');
+// 빈틈 확인: 검색어마다 받은 1,000개 중 이미 저장된 글이 하나도 없으면 지난번과 이어지지 않은 것 (그 사이 글을 못 받음)
+const reqQ = q => Array.from({ length: 10 }, (_, p) => ({ q, start: 1 + 100 * p }));
+const page = (q, from, d) => ({ items: Array.from({ length: 100 }, (_, i) => ({ link: `https://b/${q}/${from + i}`, postdate: d, title: `${q} ${from + i}` })) });
+const gReq = [...reqQ('마스크팩'), ...reqQ('겔마스크')];
+const gRes = [...Array.from({ length: 10 }, (_, p) => page('마스크팩', p * 100, '20261206')), ...Array.from({ length: 10 }, (_, p) => page('겔마스크', p * 100, '20261205'))];
+const storedRows = [{ url: 'https://b/겔마스크/999', query: '겔마스크', published_at: '2026-12-05' }, { url: 'https://b/old/1', query: '마스크팩', published_at: '2026-12-01' }];
+const gNew = run('f_blog_new.js', { '설정 정리': [ctx], '블로그 요청': gReq, '블로그 검색': gRes }, storedRows);
+assert.deepEqual(gNew[0].stats.gaps.map(g => g.q), ['마스크팩'], '마스크팩만 빈틈 (겔마스크는 저장된 글과 겹침)');
+assert.equal(gNew[0].stats.gaps[0].oldest, '2026-12-06');
+const gFirst = run('f_blog_new.js', { '설정 정리': [ctx], '블로그 요청': gReq, '블로그 검색': gRes }, [{}]);
+assert.deepEqual(gFirst[0].stats.gaps, [], '처음 받는 날(저장분 없음)은 빈틈 아님');
+const gFew = run('f_blog_new.js', { '설정 정리': [ctx], '블로그 요청': reqQ('워시오프팩').slice(0, 1), '블로그 검색': [{ items: [{ link: 'https://b/w/1', postdate: '20261206' }] }] }, [{ url: 'x', query: '워시오프팩' }]);
+assert.deepEqual(gFew[0].stats.gaps, [], '1,000개를 다 못 채운 검색어(글이 적음)는 빈틈 아님');
+assert.throws(() => run('f_gap_check.js', { '새 글 고르기': gNew }, [{}]), /블로그 빈틈: 마스크팩/);
+assert.deepEqual(run('f_gap_check.js', { '새 글 고르기': gFirst }, [{}, {}]).map(r => r.ok), [true]);
+ok('빈틈 확인: 1,000개가 지난번 저장분과 안 겹치면 오류(→ 오류 메일), 첫날·글 적은 검색어는 제외');
+
+// WF-G 카페 매일 수집
+console.log('WF-G 카페 매일 수집');
+const creq = runReq('f_cafe_requests.js', '카페', { '설정 정리': [ctx] });
+assert.equal(creq.length, ctx.settings.category_queries.length * 10);
+ok(`요청 ${creq.length}개: 검색어마다 최신순 1,000개`);
+const ci = (cid, name, n) => ({ title: `${name} 글 ${n}`, link: `https://cafe.naver.com/${cid}/${1000 - n}`, description: '', cafename: name, cafeurl: `https://cafe.naver.com/${cid}` });
+const cRes = [{ items: [...Array.from({ length: 7 }, (_, n) => ci('gsbdirb', '웨딩로그', n)), ci('joonggonara', '중고나라', 0), ci('abc', '화장품 거래 카페', 0),
+                        ci('cosmania', '파우더룸', 0), ci('cosmania', '파우더룸', 0), ci('stored', '저장됨', 0)] }];
+const cFirst = run('f_cafe_new.js', { '설정 정리': [ctx], '카페 요청': creq.slice(0, 1), '카페 검색': cRes }, [{}])[0];
+assert.equal(cFirst.posts.filter(p => p.cafe_id === 'gsbdirb').length, 5, '카페 한 곳은 검색어당 5개까지');
+assert(!cFirst.posts.some(p => p.cafe_id === 'joonggonara' || p.cafename.includes('거래')), '거래 카페 제외');
+assert.equal(cFirst.posts.filter(p => p.cafe_id === 'cosmania').length, 1, '같은 URL은 한 번만');
+assert(cFirst.posts.every(p => p.date_known === false), '처음 받는 날의 글은 날짜 모름');
+assert(/^\d{4}-\d{2}-\d{2}$/.test(cFirst.posts[0].first_seen));
+const cNext = run('f_cafe_new.js', { '설정 정리': [ctx], '카페 요청': creq.slice(0, 1), '카페 검색': cRes }, [{ url: 'https://cafe.naver.com/stored/1000', query: creq[0].q }])[0];
+assert(cNext.posts.every(p => p.date_known === true) && !cNext.posts.some(p => p.cafe_id === 'stored'), '이후엔 날짜 앎, 저장된 글은 뺌');
+assert.equal(cNext.stats.source, '카페'); assert.deepEqual(cNext.stats.gaps, []);
+const cGapRes = Array.from({ length: 10 }, (_, pg) => ({ items: Array.from({ length: 100 }, (_, n) => ci(`c${pg}_${n}`, `카페${pg}_${n}`, n)) }));
+const cGap = run('f_cafe_new.js', { '설정 정리': [ctx], '카페 요청': creq.slice(0, 10), '카페 검색': cGapRes }, [{ url: 'https://cafe.naver.com/old/1', query: creq[0].q }])[0];
+assert.deepEqual(cGap.stats.gaps.map(g => g.q), [creq[0].q]);
+assert.throws(() => run('f_gap_check.js', { '새 글 고르기': [cGap] }, [{}]), /카페 빈틈/);
+ok('새 글 고르기: 거래 카페 제외, 카페당 5개, 같은 URL 한 번, 첫날은 날짜 모름, 빈틈 확인');
+// 저장된 글을 처음 만난 아래는 지난번보다 옛 글(첫날 AI 실패·카페당 상한으로 빠진 글) → 새 글로 받지 않음 (날짜가 '처음 본 날'로 잘못 찍히지 않게)
+const cOrder = [{ items: [ci('new1', '새카페', 0), ci('new2', '새카페2', 0), ci('stored', '저장됨', 0), ci('oldmiss', '빠졌던 옛 글', 0), ci('new3', '아래', 0)] }];
+const cBelow = run('f_cafe_new.js', { '설정 정리': [ctx], '카페 요청': creq.slice(0, 1), '카페 검색': cOrder }, [{ url: 'https://cafe.naver.com/stored/1000', query: creq[0].q }])[0];
+assert.deepEqual(cBelow.posts.map(p => p.cafe_id), ['new1', 'new2']);
+assert.equal(cBelow.stats.below_last, 2);
+ok('저장된 글 아래(지난번보다 옛 글)는 받지 않음 → 처음 본 날이 정확한 새 글만');
+const cRows = run('f_cafe_rows.js', {}, P([cNext], [{ output: { items: [{ post_id: 'p1', brands: [{ brand: '모우랩', as_written: '모우랩', product: '요일팩' }] }] } }]));
+assert.equal(cRows.length, cNext.posts.length); assert.equal(cRows[0].brands, '모우랩'); assert.equal(cRows[0].date_known, true);
+// AI가 실패한 묶음도 'llm_failed'로 저장 → 다음 수집에서 그 글만 다시 AI에 (저장된 글 아래는 안 받는 규칙 때문에 저장 안 하면 영영 빠짐)
+const cFailRows = run('f_cafe_rows.js', {}, P([cNext, { ...cNext, posts: [{ post_id: 'p99', url: 'https://cafe.naver.com/zz/1', title: 't', query: 'q', cafe_id: 'zz', cafename: 'z', first_seen: '2026-12-12', date_known: true }] }],
+  [{ output: { items: [] } }, { error: "Model output doesn't fit required format" }]));
+const fr = cFailRows.find(r => r.url === 'https://cafe.naver.com/zz/1');
+assert.deepEqual([fr.status, fr.tries, fr.brands_json], ['llm_failed', 1, '']);
+assert(cFailRows.filter(r => r.url !== fr.url).every(r => r.status === 'ok'));
+const cRetry = run('f_cafe_new.js', { '설정 정리': [ctx], '카페 요청': creq.slice(0, 1), '카페 검색': [{ items: [ci('stored', '저장됨', 0)] }] },
+  [{ url: 'https://cafe.naver.com/stored/1000', query: creq[0].q, status: 'ok' }, { ...fr }, { ...fr, url: 'https://cafe.naver.com/gaveup/1', tries: 3 }])[0];
+assert.deepEqual(cRetry.posts.map(p => p.url), ['https://cafe.naver.com/zz/1'], 'AI 실패 글만 다시 (3번 실패하면 포기)');
+assert.deepEqual([cRetry.posts[0].first_seen, cRetry.posts[0].date_known, cRetry.posts[0].tries], ['2026-12-12', true, 1], '처음 본 날은 그대로');
+assert.equal(cRetry.stats.retry, 1);
+ok('AI 실패 글은 llm_failed로 저장 → 다음 수집에서 그 글만 다시 (처음 본 날 유지, 3번까지)');
+// ② 브랜드 합치기: 카페는 날짜를 아는 글 중 처음 본 날이 지난 4주 안인 것만, 카페 수로 셈
+const cafeStore = [
+  { url: 'https://cafe.naver.com/a/1', first_seen: '2026-12-05', date_known: true, brands_json: JSON.stringify([{ brand: '모우랩', as_written: '모우랩', product: '' }]) },
+  { url: 'https://cafe.naver.com/a/2', first_seen: '2026-12-06', date_known: 'true', brands_json: JSON.stringify([{ brand: '모우랩', as_written: '모우랩', product: '' }]) },
+  { url: 'https://cafe.naver.com/b/1', first_seen: '2026-12-01', date_known: true, brands_json: JSON.stringify([{ brand: '모우랩', as_written: '모우랩', product: '' }]) },
+  { url: 'https://cafe.naver.com/c/1', first_seen: '2026-12-05', date_known: false, brands_json: JSON.stringify([{ brand: '모우랩', as_written: '모우랩', product: '' }]) },
+  { url: 'https://cafe.naver.com/d/1', first_seen: '2026-12-08', date_known: true, brands_json: JSON.stringify([{ brand: '모우랩', as_written: '모우랩', product: '' }]) },
+  { url: 'https://cafe.naver.com/e/1', first_seen: '2026-12-05', date_known: true, status: 'llm_failed', brands_json: '' },
+];
+const mc = run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 고르기': [], '브랜드 추출': [], '카페 결과 읽기': cafeStore }, []);
+const mw = mc.find(r => r.brand === '모우랩');
+assert.deepEqual([mw.post_count, mw.cafe_count, mw.slot_count], [3, 2, 2], '글 3개, 카페 2곳 (날짜 모름·기간 밖 제외)');
+assert.equal(mc[0]._stats.cafe_posts, 3); assert.equal(mc[0]._stats.cafe_date_unknown, 1);
+ok('cafe_posts 행 → ② 브랜드 합치기: 날짜 모름·4주 밖 제외, 카페 수로 셈');
+
+// WF-H YouTube 매일 수집
+console.log('WF-H YouTube 매일 수집');
+const yFirst = runReq('f_yt_requests.js', 'YouTube', { '설정 정리': [ctx], 'youtube_posts 읽기': [{}] });
+assert.equal(yFirst.length, ctx.settings.category_queries.length * 4, '첫날: 검색어마다 최근 4주를 1주씩');
+assert.deepEqual([yFirst[0].publishedAfter, yFirst[3].publishedBefore], ['2026-11-08T15:00:00Z', '2026-12-06T15:00:00Z'], '한국 시간 11/9 0시 ~ 12/7 0시');
+const yDaily = runReq('f_yt_requests.js', 'YouTube', { '설정 정리': [ctx], 'youtube_posts 읽기': [{ url: 'https://www.youtube.com/watch?v=x' }] });
+assert.equal(yDaily.length, ctx.settings.category_queries.length);
+assert.deepEqual([yDaily[0].publishedAfter, yDaily[0].publishedBefore], ['2026-12-04T15:00:00Z', '2026-12-06T15:00:00Z'], '평소: 그제 0시 ~ 오늘 0시 (한국 시간 12/5 ~ 12/7)');
+ok('요청: 첫날 4주를 1주씩, 평소 이틀치(하루 겹침)');
+const vid = (id, title, date, desc = '') => ({ id: { videoId: id }, snippet: { title, description: desc, publishedAt: `${date}T03:00:00Z`, channelTitle: 'ch' } });
+const yPages = [
+  { json: { items: [vid('a', '메노킨 버블팩 후기', '2026-12-05'), vid('b', 'Best sheet mask', '2026-12-05', 'korean skincare'), vid('stored', '저장된 영상', '2026-12-05')], nextPageToken: 't' }, pairedItem: { item: 0 } },
+  { json: { items: [vid('a', '메노킨 버블팩 후기', '2026-12-05'), vid('c', '설명만 한글', '2026-12-06')] }, pairedItem: { item: 0 } },
+  { json: { error: { message: '403 quotaExceeded' } }, pairedItem: { item: 1 } },
+];
+const yRun = (pages, stored, reqN = 2) => {
+  const wrap = items => ({ all: () => items, first: () => items[0] });
+  const nodes = { '설정 정리': [{ json: ctx }], 'YouTube 요청': yDaily.slice(0, reqN).map(json => ({ json })), 'youtube_posts 읽기': stored.map(json => ({ json })) };
+  const $ = n => { if (!(n in nodes)) throw new Error(`unexecuted node: ${n}`); return wrap(nodes[n]); };
+  return new Function('$', '$input', HELP + '\n' + J('f_yt_new.js'))($, wrap(pages)).map(o => o.json);
+};
+const yNew = yRun(yPages, [{ url: 'https://www.youtube.com/watch?v=stored' }, { url: 'https://www.youtube.com/watch?v=fail1', status: 'llm_failed', tries: 1, title: '다시', published_at: '2026-12-04', query: '마스크팩' }])[0];
+assert.deepEqual(yNew.posts.map(p => p.url.split('=')[1]), ['a', 'c', 'fail1'], '한글 없는 영상 제외, 같은 영상 한 번, 저장된 영상 제외, AI 실패 영상 다시');
+assert.deepEqual([yNew.stats.searches, yNew.stats.errors, yNew.stats.not_korean, yNew.stats.retry, yNew.stats.new_posts], [3, 1, 1, 1, 2]);
+assert.equal(yNew.posts[0].date, '2026-12-05');
+const yTrunc = yRun(Array.from({ length: 10 }, () => ({ json: { items: [], nextPageToken: 't' }, pairedItem: { item: 0 } })), [{}], 1)[0];
+assert.equal(yTrunc.stats.gaps.length, 1, '10쪽을 받고도 남으면 잘림 → 빈틈');
+assert.throws(() => yRun([{ json: { error: 'x' }, pairedItem: { item: 0 } }, { json: { error: 'y' }, pairedItem: { item: 1 } }], [{}]), /모두 실패/);
+ok('새 영상 고르기: 한글 영상만, 같은 영상 한 번, 저장분 제외, AI 실패 영상 다시, 검색 횟수 집계, 500개 잘림 확인');
+const yRows = run('f_yt_rows.js', {}, P([yNew], [{ output: { items: [{ post_id: 'p1', brands: [{ brand: '메노킨', as_written: '메노킨', product: '버블팩' }] }] } }]));
+assert.equal(yRows.length, 3); assert.equal(yRows[0].brands, '메노킨'); assert.equal(yRows[0].published_at, '2026-12-05'); assert.equal(yRows[0].status, 'ok');
+const yFail = run('f_yt_rows.js', {}, P([yNew], [{ error: 'format' }]).concat(P([{ posts: [] }], [{ output: { items: [] } }])));
+assert(yFail.every(r => r.status === 'llm_failed' && r.tries >= 1));
+const yMerge = run('a_merge_brands.js', { '설정 정리': [ctx], 'YouTube 결과 읽기': yRows.concat([{ url: 'x', published_at: '2026-12-05', status: 'llm_failed', brands_json: '' }]) }, []);
+assert.equal(yMerge.find(r => r.brand === '메노킨').sources, 'youtube'); assert.equal(yMerge[0]._stats.youtube_posts, 3);
+ok('youtube_posts 행 → ② 브랜드 합치기 (AI 실패 행은 세지 않음, 게시물 고르기 없이도 동작)');
+
+// 수집 기록(collect_log): 세 채널 같은 규칙 (12/12 승재 결정)
+console.log('수집 기록');
+const qs4 = ctx.settings.category_queries;
+const logOk = (source, q, extra = {}) => ({ run_at: `${todayK}T06:00:00+09:00`, run_date: todayK, source, query: q, status: 'ok', ...extra });
+// ① 월요일 WF-A 호출: 오늘 성공한 키워드는 건너뜀, 실패한 키워드만 다시
+const bLog = [logOk('블로그', qs4[0]), logOk('블로그', qs4[1]), logOk('블로그', qs4[2], { status: 'failed' }), logOk('카페', qs4[3])];
+const bWFA = runReq('f_blog_requests.js', '블로그', { '설정 정리': [ctx], 'collect_log 읽기': bLog, 'WF-A가 부름': [{ from: 'WF-A' }] });
+assert.deepEqual([...new Set(bWFA.map(r => r.q))], [qs4[2], qs4[3]], 'WF-A 호출: 오늘 성공한 키워드(0·1)는 건너뛰고, 실패(2)·다른 채널 기록(3)은 받음');
+const bAllOk = runReq('f_blog_requests.js', '블로그', { '설정 정리': [ctx], 'collect_log 읽기': qs4.map(q => logOk('블로그', q)), 'WF-A가 부름': [{}] });
+assert.equal(bAllOk.length, 0, '오늘 모두 성공 → WF-A 호출은 아무것도 안 받음');
+const bSched = runReq('f_blog_requests.js', '블로그', { '설정 정리': [ctx], 'collect_log 읽기': qs4.map(q => logOk('블로그', q)) });
+assert.equal(bSched.length, qs4.length * 10, '정해진 시간 실행은 기록과 상관없이 다 받음');
+const cWFA = runReq('f_cafe_requests.js', '카페', { '설정 정리': [ctx], 'collect_log 읽기': [logOk('카페', qs4[0])], 'WF-A가 부름': [{}] });
+assert(!cWFA.some(r => r.q === qs4[0]) && cWFA.length === 30);
+const yWFA = runReq('f_yt_requests.js', 'YouTube', { '설정 정리': [ctx], 'youtube_posts 읽기': [{ url: 'x' }], 'collect_log 읽기': qs4.map(q => logOk('YouTube', q, { window_to: '2026-12-07' })), 'WF-A가 부름': [{}] });
+assert.equal(yWFA.length, 0, 'YouTube도 오늘 성공했으면 7시에 검색 안 씀');
+ok('월요일 WF-A 호출: 오늘 성공한 키워드는 건너뜀 (세 채널 같음), 정해진 시간 실행은 다 받음');
+// ② YouTube 빠진 날 메우기: 마지막 성공의 끝 날짜(window_to) 하루 전부터, 이틀씩
+const yLog = [logOk('YouTube', qs4[0], { window_to: '2026-12-05', run_date: '2026-12-05' }), logOk('YouTube', qs4[0], { window_to: '2026-12-04', run_date: '2026-12-04' }),
+              logOk('YouTube', qs4[1], { window_to: '2026-12-06', run_date: '2026-12-06' }), logOk('YouTube', qs4[2], { window_to: '2026-12-06', status: 'failed' }), logOk('YouTube', qs4[2], { window_to: '2026-12-03' })];
+const yFill = runReq('f_yt_requests.js', 'YouTube', { '설정 정리': [ctx], 'youtube_posts 읽기': [{ url: 'x' }], 'collect_log 읽기': yLog });
+const win = q => yFill.filter(r => r.q === q).map(r => `${toKst(r.publishedAfter)}~${toKst(r.publishedBefore)}`);
+function toKst(iso) { return new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(5, 10); }
+assert.deepEqual(win(qs4[0]), ['12-04~12-06', '12-06~12-07'], '12/6 수집이 실패 → 12/4부터 (이틀씩)');
+assert.deepEqual(win(qs4[1]), ['12-05~12-07'], '평소: 그제부터');
+assert.deepEqual(win(qs4[2]), ['12-02~12-04', '12-04~12-06', '12-06~12-07'], '실패 기록은 무시, 마지막 성공(12/3까지)의 하루 전부터');
+assert.deepEqual(win(qs4[3]), ['12-05~12-07'], '기록이 없으면 평소처럼');
+ok('YouTube 빠진 날 메우기: 키워드마다 마지막 성공의 하루 전부터 이틀씩, 기록 없으면 그제부터');
+// ③ 기록 남기기: 새 글 고르기의 키워드별 결과 → collect_log 행
+const lRows = run('f_log_rows.js', { '새 글 고르기': [{ stats: { source: 'YouTube', gaps: [{ q: 'b' }], by_query: [
+  { q: 'a', requests: 2, errors: 0, searches: 3, received: 40, new_posts: 30, window_from: '2026-12-04', window_to: '2026-12-07' },
+  { q: 'b', requests: 1, errors: 0, received: 500, new_posts: 400 }, { q: 'c', requests: 1, errors: 1, received: 0, new_posts: 0 }] } }] }, []);
+assert.deepEqual(lRows.map(r => [r.query, r.status]), [['a', 'ok'], ['b', 'gap'], ['c', 'failed']]);
+assert.deepEqual([lRows[0].window_to, lRows[0].trigger, lRows[0].run_date], ['2026-12-07', 'schedule', todayK]);
+const yStats = yNew.stats.by_query;
+assert(yStats.length >= 1 && 'window_to' in yStats[0] && yStats.find(b => b.errors === 1), 'YouTube 새 글 고르기가 키워드별 결과·기간을 남김');
+ok('기록 남기기: 키워드별 성공(ok)·실패(failed)·빈틈(gap), 받은 기간, 언제·누가 불렀는지');
 const noAlias = run('a_merge_brands.js', { '설정 정리': [ctx], '게시물 고르기': batches, '브랜드 추출': [{ output: { items: [
   { post_id: 'p1', brands: [{ brand: '메노킨', as_written: 'MENOKIN', product: '' }] },
   { post_id: 'p2', brands: [{ brand: 'MENOKIN', as_written: 'MENOKIN', product: '' }] } ] } }] }, []);
@@ -221,6 +486,16 @@ const evFlash = run('b_evidence.js', { '설정 정리': [ctx], '④ 점수': [{ 
 assert(evFlash[0].risks.includes('반짝 의심'));
 assert(!evFlash[1].risks.includes('반짝 의심'));
 ok('④의 flash_suspect → 리스크 "반짝 의심" (탈락 없이 표시만)');
+// 이모지가 자르는 자리에 걸리면 반쪽 글자(짝 없는 서로게이트)가 남아 LLM 요청이 400으로 거절됨 (12/12 서버: 1위 베러해빗 '판정 없음')
+const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const emojiLinks = [
+  { link_id: 'L101', brand: '메노킨', source: 'naver_blog', url: 'https://b/e1', title: '가'.repeat(119) + '😀끝', description: '나'.repeat(199) + '🧴 촉촉', published_at: '2026-11-30' },
+  { link_id: 'L102', brand: '메노킨', source: 'naver_blog', url: 'https://b/e2', title: '이미 깨진 글 \uD83D', description: '반쪽 \uDE00 글자', published_at: '2026-11-29' },
+];
+const evEmoji = run('b_evidence.js', { '설정 정리': [ctx], '④ 점수': [top[0]] }, emojiLinks)[0];
+assert(!lone.test(JSON.stringify(evEmoji.link_map, null, 0).replace(/\\u[dD][89a-fA-F][0-9a-fA-F]{2}/g, m => String.fromCharCode(parseInt(m.slice(2), 16)))) && !lone.test(evEmoji.evidence_text), '근거에 반쪽 이모지 없음');
+assert(evEmoji.evidence_text.includes('나'.repeat(199) + '🧴'), '이모지는 통째로 남기거나 빼기, 글자 수는 그대로');
+ok('근거 글 자르기: 이모지를 반으로 자르지 않고, 이미 깨진 반쪽 글자는 지움');
 const llm2 = [
   { output: { brand: '메노킨', verdict: '주목', one_line: '버블팩 리뷰가 늘고 검색도 오름', reasons: [
     { text: '유튜브 리뷰 연달아', link_ids: ['L001', 'L002'] },

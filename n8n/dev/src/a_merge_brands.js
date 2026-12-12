@@ -28,29 +28,63 @@ for (const pair of S.brand_aliases.split(/[;\n]/)) {
 }
 
 // 글 정보
+// 월요일에 직접 받는 게시물은 이제 없음(블로그·카페·YouTube 모두 매일 쌓은 탭을 셈). 예전 구조·테스트를 위해 있으면 읽음
+const safeNode = n => { try { return $(n).all(); } catch (e) { return []; } };
 const postMeta = new Map();
-for (const b of $('게시물 고르기').all()) for (const p of b.json.posts) postMeta.set(p.post_id, p);
+for (const b of safeNode('게시물 고르기')) for (const p of b.json.posts || []) postMeta.set(p.post_id, p);
 
 const mentions = []; // {key, brand, as_written, product, post_id}
+const addMention = (b, pid) => {
+  const brand = String(b.brand ?? '').normalize('NFKC').trim();
+  const k = keyOf(brand);
+  if (k.length < 2 || STOP.has(k)) return;
+  add(k);
+  const aw = String(b.as_written ?? '').normalize('NFKC').trim();
+  const ak = keyOf(aw);
+  if (ak.length >= 2 && !STOP.has(ak)) union(k, ak);
+  mentions.push({ k, brand, as_written: aw, product: String(b.product ?? '').normalize('NFKC').trim(), post_id: pid });
+};
 let failedBatches = 0, okBatches = 0;
-for (const it of $('브랜드 추출').all()) {
+// AI 결과: 'AI 결과 모으기'(실패 묶음을 쪼개 다시 물은 뒤)가 있으면 그것, 없으면 '브랜드 추출' 그대로
+let llmItems = safeNode('AI 결과 모으기');
+if (!llmItems.length) llmItems = safeNode('브랜드 추출');
+for (const it of llmItems) {
   const o = it.json.output;
   if (!o || it.json.error) { failedBatches++; continue; }
   okBatches++;
   for (const row of (o.items || [])) {
     const pid = String(row.post_id ?? '').trim();
     if (!postMeta.has(pid)) continue; // 묶음에 없는 번호는 버림
-    for (const b of (row.brands || [])) {
-      const brand = String(b.brand ?? '').normalize('NFKC').trim();
-      const k = keyOf(brand);
-      if (k.length < 2 || STOP.has(k)) continue;
-      add(k);
-      const aw = String(b.as_written ?? '').normalize('NFKC').trim();
-      const ak = keyOf(aw);
-      if (ak.length >= 2 && !STOP.has(ak)) union(k, ak);
-      mentions.push({ k, brand, as_written: aw, product: String(b.product ?? '').normalize('NFKC').trim(), post_id: pid });
-    }
+    for (const b of (row.brands || [])) addMention(b, pid);
   }
+}
+
+// 블로그·카페: WF-F·WF-G(매일 06:00·18:00, 월요일엔 이 워크플로가 세기 직전에 한 번 더 부름)가 모아 브랜드까지 뽑아 둔 탭에서
+// 지난 4주(posts_from ~ posts_to) 글만 센다 (12/12 승재 결정: 월요일에 한 번 받으면 블로그·카페 모두 최근 1~5일치뿐이라서).
+// 블로그는 글 날짜(published_at), 카페는 날짜가 없어 처음 본 날(first_seen)이고 첫날 받은 옛 글(date_known = false)은 세지 않음.
+// YouTube도 WF-H가 매일 쌓음 (12/12 승재 결정: 하루 검색 한도 안에서 4주 전부). 같은 URL은 한 번만 셈
+const storeRows = name => { try { return $(name).all().map(i => i.json); } catch (e) { return []; } };
+const { posts_from, posts_to } = ctx.period;
+const seenUrls = new Set([...postMeta.values()].map(p => p.url).filter(Boolean));
+const storeStats = {};
+for (const [node, source, dateCol, prefix] of [['블로그 결과 읽기', 'naver_blog', 'published_at', 'b'], ['카페 결과 읽기', 'naver_cafe', 'first_seen', 'c'], ['YouTube 결과 읽기', 'youtube', 'published_at', 'y']]) {
+  const st = storeStats[source] = { counted: 0, bad: 0, date_unknown: 0 };
+  storeRows(node).forEach((r, i) => {
+    const url = String(r.url ?? '').trim();
+    if (!url || seenUrls.has(url)) return;
+    if (source === 'naver_cafe' && !truthy(r.date_known)) { st.date_unknown++; return; }
+    if (String(r.status ?? '').trim() === 'llm_failed') { st.llm_failed = (st.llm_failed || 0) + 1; return; } // 브랜드를 아직 못 뽑은 글
+    const date = toDate(r[dateCol]);
+    if (!date || date < posts_from || date > posts_to) return;
+    let list;
+    try { list = JSON.parse(r.brands_json || '[]'); } catch (e) { st.bad++; return; }
+    if (!Array.isArray(list)) { st.bad++; return; }
+    seenUrls.add(url);
+    const pid = `${prefix}${i + 1}`;
+    postMeta.set(pid, { post_id: pid, source, url, title: String(r.title ?? '') });
+    st.counted++;
+    for (const b of list) addMention(b, pid);
+  });
 }
 
 // 묶기
@@ -132,5 +166,5 @@ rows.forEach((r, i) => {
   if (r.short_name) r.note = '이름이 짧아 일반 단어와 겹칠 수 있음: 제품명 붙은 검색어 권장';
 });
 
-const stats = { batches_ok: okBatches, batches_failed: failedBatches, brands: rows.length, excluded: excludedCount, selected: rows.filter(r => r.selected).length };
+const stats = { batches_ok: okBatches, batches_failed: failedBatches, blog_posts: storeStats.naver_blog.counted, blog_bad_rows: storeStats.naver_blog.bad, cafe_posts: storeStats.naver_cafe.counted, cafe_date_unknown: storeStats.naver_cafe.date_unknown, youtube_posts: storeStats.youtube.counted, brands: rows.length, excluded: excludedCount, selected: rows.filter(r => r.selected).length };
 return rows.map(r => ({ json: { ...r, _stats: stats } }));

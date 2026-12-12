@@ -4,6 +4,8 @@
 // - 근거가 하나도 남지 않은 이유는 버린다. 이유가 3개가 안 되면 status = incomplete
 // - "근거 부족" 플래그가 있으면 verdict를 "지켜볼 것"으로 고정 (settings: force_watch_on_thin_evidence)
 // - LLM이 실패하면 판정 없이 숫자만 담은 행 (status = llm_failed)
+// 글자 단위로 자르기: .slice는 이모지를 반으로 잘라 반쪽 글자를 남기고, 그게 LLM 요청에 들어가면 400으로 거절됨 (12/12)
+const cut = (s, n) => Array.from(clean(s).replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')).slice(0, n).join('');
 const ctx = $('설정 정리').first().json;
 const S = ctx.settings;
 const ev = $('근거 고르기').all().map(i => i.json);
@@ -20,12 +22,12 @@ return ev.map((e, i) => {
     if (o.brand && keyOf(o.brand) !== keyOf(e.brand)) status = 'brand_mismatch';
     const v = String(o.verdict || '').replace(/\s+/g, ' ').trim();
     verdict = v === '주목' ? '주목' : '지켜볼 것';
-    one_line = clean(o.one_line).slice(0, 80);
+    one_line = cut(o.one_line, 80);
     const allowed = new Set(e.allowed_ids);
     const raw = Array.isArray(o.reasons) ? o.reasons : [];
     for (const x of raw) {
       const ids = [...new Set((Array.isArray(x.link_ids) ? x.link_ids : [x.link_ids]).map(s => String(s ?? '').trim()).filter(id => allowed.has(id)))];
-      const text = clean(x.text).slice(0, 160);
+      const text = cut(x.text, 160);
       if (text && ids.length) reasons.push({ text, link_ids: ids });
       else dropped++;
     }

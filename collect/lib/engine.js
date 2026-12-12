@@ -101,7 +101,7 @@ function realHttp(sources = ['youtube', 'naver']) {
       skip('naver');
       usage.naver_search += 1;
       await sleep(120);
-      return get(`${HUB}/search/v1/${r.endpoint}?` + qs({ query: r.q, display, start, sort: 'date', format: 'json' }), naverHeaders);
+      return get(`${HUB}/search/v1/${r.endpoint}?` + qs({ query: r.q, display, start, sort: r.sort || 'date', format: 'json' }), naverHeaders);
     },
     // 올영 랭킹 페이지 (뷰틱스랩). 키 필요 없음. 사이트 부담을 줄이려고 요청 사이 2.5초, 받은 주는 cacheDir에 저장해 다시 안 받음
     async page(r, { cacheDir } = {}) {
@@ -161,9 +161,7 @@ async function collectCategory(ctx, http) {
   const nodes = { '설정 정리': [{ json: ctx }] };
   nodes['① YouTube 요청'] = runCode('c1_yt_requests.js', nodes);
   nodes['① YouTube 검색'] = await httpNode(nodes['① YouTube 요청'], (r, tok) => http.ytSearch(r, tok), { pages: 4 });
-  nodes['① 네이버 요청'] = runCode('c1_naver_requests.js', nodes);
-  nodes['① 네이버 검색'] = await httpNode(nodes['① 네이버 요청'], r => http.naverSearch(r, 100, r.start));
-  nodes['① posts 행 만들기'] = runCode('c1_posts.js', nodes, nodes['① 네이버 검색']);
+  nodes['① posts 행 만들기'] = runCode('c1_posts.js', nodes, nodes['① YouTube 검색']);  // 블로그·카페는 n8n WF-F·WF-G
   const posts = J(nodes['① posts 행 만들기']).filter(r => r.url);
   const summary = J(runCode('c1_summary.js', nodes))[0];
   return { posts, summary, nodes };

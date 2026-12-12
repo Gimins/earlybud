@@ -1,5 +1,7 @@
 // ⑤ 판정 1/3 — 근거 고르기 + 리스크 플래그(코드 규칙, SPEC 5장)
 // Top N 브랜드마다 links 탭([4])에서 근거를 골라 LLM 입력을 만든다. LLM은 여기 적힌 link_id만 고를 수 있다.
+// 글자 단위로 자르기: .slice는 이모지를 반으로 잘라 반쪽 글자를 남기고, 그게 LLM 요청에 들어가면 400으로 거절됨 (12/12)
+const cut = (s, n) => Array.from(clean(s).replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')).slice(0, n).join('');
 const ctx = $('설정 정리').first().json;
 const S = ctx.settings;
 const P = ctx.period;
@@ -20,7 +22,7 @@ for (const t of top) {
     if (date && date > P.last_week_end) continue; // 기준 날짜 이후 글은 쓰지 않음 (과거 날짜로 다시 돌릴 때 미래 정보 차단)
     L.push({
       link_id: String(l.link_id).trim(), source: String(l.source || '').trim(), url: u,
-      title: clean(l.title).slice(0, 120), desc: clean(l.description).slice(0, 200),
+      title: cut(l.title, 120), desc: cut(l.description, 200),
       date, views: num(l.views), comments: num(l.comments), has_utm: truthy(l.has_utm),
     });
   }
