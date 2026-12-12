@@ -211,6 +211,29 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   assert(hr.yt_big > 1000); assert(!fh.nodes['③ 다음 쪽 계획'].some(i => i.json.fetch && i.json.brand === '대형'));
   assert.equal(hb.usage.youtube_units, 300 + 1, '첫 페이지 3번(대형·대형 팩·메노킨) + videos.list 1번만, 다음 페이지 안 받음');
   ok('Y4: 첫 페이지 날짜로 본 추정이 기준의 2배를 넘으면 더 받지 않고 바로 큰 브랜드 (한도 절약)');
+  // 12/12 S2: 추정이 기준(16주 500개)만 넘어도 바로 큰 브랜드 (예전 2배 기준이면 500~1,000개 브랜드에 9페이지씩 쓰느라 다른 브랜드가 실패)
+  const mid = Array.from({ length: 700 }, (_, i) => ({ id: `m${i}`, brandText: '중대형', date: addDays('2026-08-17', Math.floor(i * 111 / 700)), title: '중대형 팩', desc: '' }));
+  const mb = fakeHttp({ videos: mid, datalab: { '중대형': {}, '메노킨': {} } });
+  const fm = await E.collectBrands({ ...live, brands: [{ brand: '중대형', search_terms: ['중대형'] }, live.brands[1]] }, mb);
+  const mr = fm.results.find(x => x.brand === '중대형');
+  assert.equal(mr.status, 'ok'); assert(mr.yt_big > 500 && mr.yt_big < 1000, mr.yt_big);
+  assert(!fm.nodes['③ 다음 쪽 계획'].some(i => i.json.fetch && i.json.brand === '중대형'));
+  assert.equal(mb.usage.youtube_units, 200 + 1, '첫 페이지 2번(중대형·메노킨) + videos.list 1번만');
+  ok('S2 (12/12): 추정이 16주 500개를 넘으면(1,000 미만이어도) 다음 페이지 없이 바로 큰 브랜드');
+  // 12/12 추정 수정: YouTube가 최신순 첫 페이지에 옛 영상을 몇 개 섞어 줘도 추정이 작아지지 않게 (5번째로 오래된 날짜)
+  {
+    const tools = new Function(fs.readFileSync(path.join(E.ROOT, 'n8n', 'dev', 'src', '_helpers.js'), 'utf8') + '\n'
+      + fs.readFileSync(path.join(__dirname, 'src', '_collect.js'), 'utf8') + '\nreturn { ytEstimate };')();
+    const req = { publishedAfter: '2026-08-16T15:00:00Z', publishedBefore: '2026-12-06T15:00:00Z' };
+    const day = d => ({ snippet: { publishedAt: `${d}T03:00:00Z` } });
+    // 최근 4주(11/8~12/6)에 46개 + 섞여 온 옛 영상 4개 (린제이 12/12 실측과 비슷한 모양)
+    const recent = Array.from({ length: 46 }, (_, k) => day(addDays('2026-11-08', Math.floor(k * 28 / 46))));
+    const page = { nextPageToken: 'x', items: [...recent.slice(0, 24), ...['2026-08-21', '2026-08-30', '2026-10-16', '2026-10-20'].map(day), ...recent.slice(24)] };
+    const est = tools.ytEstimate(req, page);
+    assert(est >= 180, `옛 영상 4개를 무시하면 4주 46개 속도 → 16주 약 200개 (가장 오래된 날짜로 보면 약 50): ${est}`);
+    assert.equal(tools.ytEstimate(req, { items: page.items.slice(0, 30) }), 30, '다음 페이지가 없으면 받은 개수 그대로');
+    ok(`추정 수정 (12/12): 첫 페이지에 섞인 옛 영상 4개는 무시하고 추정 (${est}개, 예전 방식이면 약 50개)`);
+  }
 
   console.log('③ 품질·한도 (12/9 승인 Y2·Y5·Y7)');
   const kr = [
