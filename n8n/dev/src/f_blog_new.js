@@ -39,6 +39,9 @@ $('블로그 검색').all().forEach((it, k) => {
   }
 });
 if (reqs.length && errors === reqs.length) throw new Error(`블로그 검색이 모두 실패 (${errors}번): 네이버 키·한도 확인`);
+// 지난번 AI가 실패한 글(status = llm_failed, 3번 미만)은 그 글만 다시 (12/12: 세 채널 같은 규칙)
+const retry = storedRows.filter(r => String(r.status ?? '').trim() === 'llm_failed' && (Number(r.tries) || 0) < 3 && r.url);
+for (const r of retry) posts.push({ post_id: `p${posts.length + 1}`, source: 'naver_blog', url: String(r.url).trim(), title: cut(r.title, 1000), desc: '', date: toDate(r.published_at), query: String(r.query ?? ''), tries: Number(r.tries) || 0 });
 
 // 빈틈: 지난번에 받은 적 있는 검색어인데, 이번 최신 1,000개(10쪽을 다 채움) 중 저장된 글이 하나도 없으면
 // 지난번 저장분과 이어지지 않은 것 → 그 사이 글을 못 받음 (하루 글이 1,000개를 넘거나 수집이 한동안 멈춘 경우)
@@ -48,7 +51,7 @@ const by_query = [...new Set(reqs.map(r => r.q))].map(q => {
   const b = byQuery.get(q) || { got: 0, err: 0 };
   return { q, requests: reqs.filter(r => r.q === q).length, errors: b.err || 0, received: b.got, new_posts: posts.filter(p => p.query === q && !p.tries).length };
 });
-const stats = { source: '블로그', by_query, requests: reqs.length, errors, received, stored_before: stored.size, already_stored: already, too_old: tooOld, new_posts: posts.length, gaps };
+const stats = { source: '블로그', by_query, requests: reqs.length, errors, received, stored_before: stored.size, already_stored: already, too_old: tooOld, retry: retry.length, new_posts: posts.length - retry.length, gaps };
 if (!posts.length) return [{ json: { stats } }];
 const out = [];
 for (let i = 0; i < posts.length; i += BATCH) {
@@ -56,7 +59,7 @@ for (let i = 0; i < posts.length; i += BATCH) {
   out.push({ json: {
     batch_no: out.length + 1,
     posts_text: chunk.map(p => `[${p.post_id}] (${p.source}) 제목: ${p.title}${p.desc ? ` | 설명: ${p.desc}` : ''}`).join('\n'),
-    posts: chunk.map(({ post_id, url, title, date, query }) => ({ post_id, url, title, date, query })),
+    posts: chunk.map(({ post_id, url, title, date, query, tries }) => ({ post_id, url, title, date, query, tries: tries || 0 })),
     stats,
   } });
 }

@@ -64,8 +64,8 @@ node n8n/dev/test.js && node collect/test_collect.js
 | 탭 | 칼럼 | 쓰는 곳 |
 | --- | --- | --- |
 | settings | `key`, `value` (아래 표) | 사람 |
-| posts | (12/12부터 쓰지 않음 — blog_posts·cafe_posts·youtube_posts) | – |
-| blog_posts | url, published_at, query, title, brands, brands_json, collected_at | WF-F (매일) |
+| ~~posts~~ | (12/12 삭제 — blog_posts·cafe_posts·youtube_posts) | – |
+| blog_posts | url, published_at, query, title, brands, brands_json, status, tries, collected_at | WF-F (매일) |
 | cafe_posts | url, first_seen, date_known, query, cafe_id, cafename, title, brands, brands_json, status, tries, collected_at | WF-G (매일) |
 | youtube_posts | url, published_at, query, channel, title, brands, brands_json, status, tries, collected_at | WF-H (매일) |
 | collect_log | key, run_at, run_date, source, query, trigger, window_from, window_to, requests, searches, errors, received, new_posts, status | WF-F·G·H (검색 직후 키워드별) |

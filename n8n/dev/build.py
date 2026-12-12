@@ -488,7 +488,7 @@ code(w, '새 글 고르기', js('f_blog_new.js'), (1540, 80))
 if_node(w, '새 글 있나', '={{ $json.posts_text }}', 'notEmpty', (1760, 80))
 llm_with_retry(w, '새 글 고르기', (1980, 80))
 code(w, '블로그 결과 만들기', js('f_blog_rows.js'), (4000, 80))
-sheets_write(w, 'blog_posts 쓰기', 'blog_posts', SHEET, (4220, 80))
+sheets_write(w, 'blog_posts 쓰기', 'blog_posts', SHEET, (4220, 80), match='url')  # AI 실패 글을 다시 읽으면 같은 줄을 고침
 code(w, '빈틈 확인', js('f_gap_check.js'), (4440, 80))
 w.chain('설정 정리', 'collect_log 읽기', '블로그 요청', '블로그 검색', 'blog_posts 읽기', '새 글 고르기')
 log_after_pick(w, (1540, 80))
@@ -499,7 +499,7 @@ note(w, '안내', """## WF-F 블로그 매일 수집 · 매일 06:00·18:00 (+ �
 월요일 WF-A ②가 이 탭의 최근 4주를 세어 후보를 고름 (① 수집은 블로그를 받지 않음).
 - 같은 글은 한 번만 읽음 (URL)
 - 빈틈 확인: 이번 1,000개가 지난번 저장분과 안 겹치면 오류 → WF-E 메일
-- AI가 실패한 묶음은 그 자리에서 10개씩 → 5개씩 쪼개 다시 묻고, 그래도 실패하면 저장하지 않음 → 다음 수집에서 다시
+- AI가 실패한 묶음은 그 자리에서 10개씩 → 5개씩 쪼개 다시 묻고, 그래도 실패하면 llm_failed로 저장 → 다음 수집에서 다시
 - 가져온 뒤: 상수에 시트 ID, 키(google_sheets·llm·naver_openapi), Error workflow: WF-E""", (200, -320), width=460, height=260)
 w.save('WF-F_blog_daily.json')
 

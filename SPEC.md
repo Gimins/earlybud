@@ -339,13 +339,13 @@ Top5 브랜드마다 LLM이 아래 형식으로 답합니다. 이 형식이 곧 
 | 탭 | 내용 | 쓰는 단계 | 읽는 단계 |
 | --- | --- | --- | --- |
 | settings | 카테고리 검색어, 브랜드 목록, run_date, 제외 목록, 조정할 값(10장 표) | 사람이 입력 | 전체 |
-| posts | [2] 카테고리 게시물 — **12/12부터 쓰지 않음** (블로그·카페·YouTube는 blog_posts·cafe_posts·youtube_posts) | – | – |
+| ~~posts~~ | **12/12 삭제** (예전 [2] 카테고리 게시물, 월요일 한 번 수집용). 마지막 내용(12/7 기준 1,298줄)은 승재 Drive에 백업. 블로그·카페·YouTube는 blog_posts·cafe_posts·youtube_posts | – | – |
 | candidates | ②에서 정제한 후보 브랜드와 검색어 | ② | ③ |
 | weekly | [3] 점수용 주간 데이터 (백테스트 포함) | ③ | ④ |
 | links | [4] 근거 링크 | ③ | ⑤, 카드 |
 | scores | 주별 G, S, 조건 통과 여부, Top5, 이미 큰 브랜드 이유(`big_reason`) | ④ | ⑤, 리포트 |
 | oy_ranking | 올리브영 페이셜팩 주간 Top100 (뷰틱스랩 공개 랭킹, 2026-03-09 주부터, 과제·비상업 용도·출처 표기). key = `week_start\|rank` | WF-A (매주 지난주·그 전 주) | WF-B 이미 큰 브랜드, 은지님 올영 모니터링 |
-| blog_posts | 블로그 글과 글별 브랜드. 칼럼 url · published_at · query · title · brands · brands_json(`[{brand, as_written, product}]`) · collected_at. 브랜드가 없는 글도 저장(다시 읽지 않게), LLM이 실패한 묶음은 저장하지 않음(다음 날 다시) | WF-F (매일) | WF-A ② 브랜드 합치기(최근 4주) |
+| blog_posts | 블로그 글과 글별 브랜드. 칼럼 url · published_at · query · title · brands · brands_json(`[{brand, as_written, product}]`) · status(ok / llm_failed) · tries · collected_at. url 기준 덮어쓰기. 브랜드가 없는 글도 저장(다시 읽지 않게), AI가 끝까지 실패한 글은 llm_failed로 저장해 다음 수집에서 다시 | WF-F (매일) | WF-A ② 브랜드 합치기(최근 4주) |
 | cafe_posts | 카페 글과 글별 브랜드. 칼럼 url · first_seen(처음 본 날) · date_known · query · cafe_id · cafename · title · brands · brands_json · status(ok / llm_failed) · tries · collected_at. url 기준 덮어쓰기. 첫날 받은 옛 글은 date_known = false(세지 않음) | WF-G (매일) | WF-A ② 브랜드 합치기(지난 4주, 날짜 아는 글) |
 | youtube_posts | YouTube 영상(한글 있는 것만)과 영상별 브랜드. 칼럼 url · published_at · query · channel · title · brands · brands_json · status(ok / llm_failed) · tries · collected_at. url 기준 덮어쓰기 | WF-H (매일) | WF-A ② 브랜드 합치기(지난 4주) |
 | verdicts | 판정 출력 (5장 형식) | ⑤ | 리포트, 카드, 메일 |
@@ -399,7 +399,7 @@ Top5 브랜드마다 LLM이 아래 형식으로 답합니다. 이 형식이 곧 
 
 ### AI 브랜드 추출 다시 묻기 (12/12 승재 승인)
 
-블로그(WF-F)·카페(WF-G)·월요일 YouTube 글(WF-A ②)에서 AI에게 글 50개씩 브랜드를 묻습니다. 형식이 틀린 답이 오면(12/12 카페 첫 수집 44묶음 중 2개) **그 자리에서** 실패한 묶음만 10개씩 쪼개 다시 묻고, 그래도 실패한 것만 5개씩 한 번 더 묻습니다(`다시 물을 묶음 1·2` → `AI 결과 모으기`). 실패가 없으면 건너뜁니다. 끝까지 실패한 글은 카페는 `llm_failed`로 저장해 다음 수집에서, 블로그는 저장하지 않고 다음 수집에서 다시 읽습니다. 12/12 시험: 실패했던 50개 2묶음을 10개씩 쪼개니 10묶음 모두 성공. 그 전에 연결 오류는 같은 요청을 2번 더, 형식 오류는 AI에게 한 번 고쳐 쓰게(Auto-Fix) 합니다.
+블로그(WF-F)·카페(WF-G)·월요일 YouTube 글(WF-A ②)에서 AI에게 글 50개씩 브랜드를 묻습니다. 형식이 틀린 답이 오면(12/12 카페 첫 수집 44묶음 중 2개) **그 자리에서** 실패한 묶음만 10개씩 쪼개 다시 묻고, 그래도 실패한 것만 5개씩 한 번 더 묻습니다(`다시 물을 묶음 1·2` → `AI 결과 모으기`). 실패가 없으면 건너뜁니다. 끝까지 실패한 글은 세 채널 모두 `llm_failed`로 저장해 다음 수집에서 그 글만 다시 읽습니다(최대 3번, 12/12 세 채널 같은 규칙). 12/12 시험: 실패했던 50개 2묶음을 10개씩 쪼개니 10묶음 모두 성공. 그 전에 연결 오류는 같은 요청을 2번 더, 형식 오류는 AI에게 한 번 고쳐 쓰게(Auto-Fix) 합니다.
 
 ### API 호출
 
@@ -547,3 +547,4 @@ YouTube 예산(`yt_live_budget_units` 7,000)과 다음 페이지 몫(`yt_next_re
 | 2026-12-12 | 승재 | **YouTube 카테고리 영상 매일 수집 (WF-H, 승재 결정)**: 3장 6·8·9장. 월요일 200개는 마스크팩 4일치뿐 → 매일 06:00 그제~오늘 0시, 한글 영상만, `youtube_posts` 탭. WF-A는 ① 직접 수집 없이 블로그·카페·YouTube 세 탭을 셈(posts 탭은 안 씀). 월요일 YouTube 검색이 16번 → 약 6번으로 줄어 ③에 여유 |
 | 2026-12-12 | 승재 | WF-H 서버 반영: 첫 수집(4주를 1주씩) 검색 61번·영상 1,649개(외국 영상 410 제외), 평소 이틀치 검색 12번(예상 5~6번보다 많음 — 기간이 좁을수록 영상이 더 나와서). 월요일 순서 시험: 블로그 3,510·카페 8·YouTube 1,684로 후보 30개 |
 | 2026-12-12 | 승재 | 9장 수집 기록(`collect_log`): 세 채널이 검색 직후 키워드별 결과를 남기고, 시작할 때 읽음. 월요일 WF-A 호출은 오늘 성공한 키워드 건너뜀, YouTube는 마지막 성공 이후 빠진 날짜부터 받음. 서버 시험 통과 |
+| 2026-12-12 | 승재 | 블로그도 AI 실패 글을 llm_failed로 저장해 다시 읽음(세 채널 같은 규칙). `posts` 탭 삭제(승재 Drive 백업 후, 정식 워크플로는 안 씀) |
