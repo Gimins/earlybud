@@ -152,6 +152,8 @@ backtest일 때는 `"mode": "backtest"`, `"eval_dates": ["2025-02-10", "..."]`, 
 
 ## 리포트 데이터 (지민)
 
+> 화면 설계와 MD 결정 흐름(리포트에서 브랜드마다 승인 / 보류 / 탈락)은 [`card/DESIGN.md`](../card/DESIGN.md)에 있습니다.
+
 `GET {webhook_base_url}/report?run_date=2026-12-07`(`run_date`를 빼면 최신 주)은 지금 임시 화면을 돌려줍니다. 화면에 필요한 데이터는 페이지 안 `window.REPORT` 하나에 모두 들어 있습니다. "최근 5주"는 시트 요약 탭 없이 **리포트 만들기** 노드가 verdicts·scores·approvals로 계산합니다.
 
 ```js
@@ -201,7 +203,7 @@ window.CARD = {
 }
 ```
 
-MD 버튼은 `approve_url`로 `brand, run_date, decision(관심|보류|제외), who, memo`를 폼(POST)으로 보내면 approvals 탭에 기록됩니다.
+MD 버튼은 `approve_url`로 `brand, run_date, decision(관심|보류|제외), who, memo`를 폼(POST)으로 보내면 approvals 탭에 기록됩니다. 성공은 200, 입력이 틀리면 400입니다. **12/13 팀 결정으로 결정 이름을 승인 / 보류 / 탈락으로 바꿀 예정**입니다(SPEC 6장·10장, 아직 코드는 관심 / 보류 / 제외).
 
 ## 테스트하는 법
 
