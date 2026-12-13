@@ -347,6 +347,9 @@ body { word-break:keep-all; overflow-wrap:anywhere; letter-spacing:-.015em }
 .brand-data b { font-size:17px; letter-spacing:-.03em }
 .brand-data small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:400; color:#526175 }
 .brand-data .risk { color:#925409 }
+.spark { display:block; width:min(100%,104px); height:30px; margin:4px 0 0 auto; font:400 12px/30px var(--font); color:#526175 }
+.spark svg { display:block; width:100%; height:100% }
+@media(max-width:740px) { .spark { height:23px; line-height:23px } }
 .metric { font-size:18px; font-weight:600 }
 .mentions { color:#08785e }
 .search { color:#275fa9 }
@@ -422,7 +425,7 @@ body { word-break:keep-all; overflow-wrap:anywhere; letter-spacing:-.015em }
       </div>
       <div class="progress" role="progressbar" aria-labelledby="list-h" aria-valuemin="0" id="progress"><span></span></div>
       <table class="compare" aria-labelledby="list-h">
-        <caption style="caption-side:bottom;text-align:left;padding:12px 16px;font-size:12px;color:#526175">YouTube 언급·네이버 검색은 직전 12주 대비 배수입니다.</caption>
+        <caption style="caption-side:bottom;text-align:left;padding:12px 16px;font-size:12px;color:#526175">YouTube 언급·네이버 검색은 직전 12주 대비 배수입니다. 미니 차트는 각 브랜드·지표의 16주 최댓값을 기준으로 표시합니다.</caption>
         <thead><tr><th scope="col">순위 · 브랜드</th><th scope="col" class="wide">AI 판정</th>
           <th scope="col">언급<span class="wide"> 성장</span></th><th scope="col">검색<span class="wide"> 성장</span></th>
           <th scope="col"><span class="wide">최근 </span>4주 영상</th><th scope="col" class="wide">결정</th></tr></thead>
@@ -514,7 +517,7 @@ function h(tag, attrs, ...kids) {
   return el;
 }
 const icon = (name, cls) => h('span', { class: 'ms' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true', text: name });
-const times = v => (v == null || v === '' || isNaN(v)) ? '-' : Number(v).toFixed(1) + '×';
+const times = v => (v == null || v === '' || isNaN(v)) ? '-' : Number(v).toFixed(1) + '배';
 const md = s => { if (!s) return ''; const [, m, d] = String(s).split('-'); return `${Number(m)}/${Number(d)}`; };
 const safeUrl = u => /^https:\/\//.test(String(u || '')) ? u : null;
 const SRC = { youtube: ['smart_display', 'YouTube'], naver_blog: ['article', '블로그'], naver_cafe: ['forum', '카페'] };
@@ -554,6 +557,54 @@ function counts() {
 const verdictChip = v => v === '주목'
   ? h('span', { class: 'chip verdict-hot' }, icon('trending_up'), '주목')
   : h('span', { class: 'chip verdict-watch' }, icon('visibility'), v || '판정 없음');
+// Match the detail chart: weekly videos as bars, search index as a line.
+function sparkline(series, key) {
+  const slot = h('span', { class:'spark' });
+  const raw = series?.[key];
+  if (!Array.isArray(raw) || raw.length !== 16) {
+    slot.textContent = '—';
+    slot.title = '16주 데이터 없음';
+    return slot;
+  }
+  const values = raw.map(v => v == null || String(v).trim() === '' || !Number.isFinite(+v) || +v < 0 ? null : +v);
+  const valid = values.filter(v => v !== null);
+  if (valid.length < 2) {
+    slot.textContent = '—';
+    slot.title = '주별 데이터 부족';
+    return slot;
+  }
+  const bars = key === 'youtube';
+  const label = (bars ? '주별 영상 수' : '주별 검색 지수') + ' · ' + values.map(v => v ?? '없음').join(', ');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 112 30');
+  svg.setAttribute('preserveAspectRatio','none');
+  svg.setAttribute('role','img');
+  svg.setAttribute('aria-label',label);
+  function draw(tag,attrs) {
+    const node = document.createElementNS(svg.namespaceURI,tag);
+    for (const [k,v] of Object.entries(attrs)) node.setAttribute(k,v);
+    svg.append(node);
+  }
+  const peak = Math.max(...valid) || 1;
+  const color = bars ? 'var(--md-sys-color-tertiary)' : 'var(--eb-data-2)';
+  draw('rect',{x:84,y:0,width:28,height:30,rx:3,fill:color,opacity:.09});
+  draw('path',{d:'M0 27H112',stroke:'#c3d1d8'});
+  let path = '';
+  values.forEach((v,i) => {
+    if (v === null) return;
+    const x = 3.5 + 7*i, y = 27 - 24*v/peak;
+    if (bars) {
+      draw('rect',{x:x-2.5,y,width:5,height:27-y,rx:1,fill:color,opacity:i < 12 ? .5 : 1});
+    } else {
+      path += (values[i-1] == null ? 'M' : 'L') + x + ' ' + y;
+      if (values[i+1] == null) draw('circle',{cx:x,cy:y,r:2.5,fill:color});
+    }
+  });
+  if (path) draw('path',{d:path,fill:'none',stroke:color,'stroke-width':1.7,'stroke-linejoin':'round','vector-effect':'non-scaling-stroke'});
+  slot.append(svg);
+  return slot;
+}
+
 function renderList() {
   const c = counts(), n = R.top.length, done = n - c.미정;
   $('left-count').textContent = n ? (c.미정 ? `남은 결정 ${c.미정}개` : '모두 결정했어요') : '';
@@ -568,6 +619,18 @@ function renderList() {
     const d = decided.get(t.brand).decision;
     const st = VALUES.includes(d) ? h('span', { class: 'status ' + KIND[d] }, d) : h('span', { class: 'status none' }, '미정');
     const verdict = t.verdict || '판정 없음';
+    const mentions = h('td',{class:'metric mentions'},times(t.G));
+    const searches = h('td',{class:'metric search'},times(t.S));
+    function showTrends(card) {
+      mentions.replaceChildren(times(t.G), sparkline(card?.series,'youtube'));
+      searches.replaceChildren(times(t.S), sparkline(card?.series,'datalab'));
+    }
+    if (t.series || cardCache.has(t.brand)) showTrends(t.series ? t : cardCache.get(t.brand));
+    else {
+      mentions.append(h('span',{class:'spark',text:'…'}));
+      searches.append(h('span',{class:'spark',text:'…'}));
+      loadCard(t).then(showTrends);
+    }
     const mobile = h('small',{class:'compact'}, verdict, ' · ', st.cloneNode(true));
     return h('tr',{class:i===sel?'selected':''},
       h('th',{scope:'row'},h('button',{type:'button','aria-controls':'detail','aria-current':String(i===sel),onclick:()=>select(i,{focus:true})},
@@ -576,16 +639,22 @@ function renderList() {
           t.one_line ? h('small',{class:'wide',text:t.one_line}) : null,
           t.risks?.length ? h('small',{class:'risk',text:t.risks.join(' · ')}) : null))),
       h('td',{class:'wide'},h('span',{class:verdict==='주목'?'vd hot':'vd',text:verdict})),
-      h('td',{class:'metric mentions',text:times(t.G)}),
-      h('td',{class:'metric search',text:times(t.S)}),
+      mentions, searches,
       h('td',{text:t.mentions_4w == null ? '–' : t.mentions_4w+'개'}),
       h('td',{class:'wide'},st));
   }));
 }
 
 /* ---------- detail pane ---------- */
+const pendingCards = new Map();
 async function loadCard(t) {
   if (cardCache.has(t.brand)) return cardCache.get(t.brand);
+  if (!pendingCards.has(t.brand)) {
+    pendingCards.set(t.brand, fetchCard(t).finally(() => pendingCards.delete(t.brand)));
+  }
+  return pendingCards.get(t.brand);
+}
+async function fetchCard(t) {
   let c = null;
   if (IS_SAMPLE) c = SAMPLE.cards[t.brand] || null;
   else if (safeUrl(t.card_url) || (t.card_url || '').startsWith('/')) {
@@ -595,7 +664,7 @@ async function loadCard(t) {
       if (m) c = JSON.parse(m[1]);
     } catch (e) { c = null; }
   }
-  cardCache.set(t.brand, c);
+  if (c) cardCache.set(t.brand, c);
   return c;
 }
 function skeleton() {
