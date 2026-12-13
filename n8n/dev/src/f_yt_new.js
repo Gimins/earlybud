@@ -15,9 +15,19 @@ const perReq = new Map(); // 요청 번호 → { pages, lastNext }
 const posts = [];
 const seen = new Set();
 let received = 0, errors = 0, already = 0, foreign = 0;
+// 쪽 → 요청 짝짓기: Code 노드에는 HTTP 노드의 '어느 요청에서 나온 쪽인지' 표시(pairedItem)가 넘어오지 않는다(12/13 확인 —
+// 표시 대신 순번을 써서 검색어가 밀려 적혔음). 그래서 순서로 묶는다: 쪽들은 요청 순서대로 오고, 요청마다 첫 쪽에는
+// '앞 쪽 표시(prevPageToken)'가 없다. 검색이 실패한 요청은 쪽 대신 오류 한 줄이 오므로 그것도 새 요청의 시작으로 본다.
+let ri = -1;
+const pageReq = $input.all().map((it, k) => {
+  const j = it.json || {};
+  if (k === 0 || j.error || !j.prevPageToken) ri++;
+  return ri;
+});
+const pairMismatch = ri + 1 !== reqs.length;
 $input.all().forEach((it, k) => {
   const j = it.json || {};
-  const ri = (it.pairedItem && it.pairedItem.item) ?? k;
+  const ri = pageReq[k];
   const pr = perReq.get(ri) || { pages: 0, lastNext: false, err: false };
   perReq.set(ri, pr);
   pr.pages++;
@@ -45,6 +55,8 @@ for (const r of retry) {
                date: toDate(r.published_at), query: String(r.query ?? ''), channel: String(r.channel ?? ''), tries: Number(r.tries) || 0 });
 }
 const gaps = [...perReq].filter(([, p]) => p.pages >= 10 && p.lastNext).map(([ri]) => ({ q: (reqs[ri] || {}).q, oldest: `${(reqs[ri] || {}).publishedAfter} ~ ${(reqs[ri] || {}).publishedBefore} 기간이 500개를 넘어 잘림` }));
+// 묶은 요청 수가 보낸 요청 수와 다르면 검색어 표시를 믿을 수 없음 → 저장은 하되 '빈틈 확인'이 오류 메일로 알림
+if (pairMismatch) gaps.push({ q: '(전체)', oldest: `요청 ${reqs.length}개인데 결과가 ${ri + 1}묶음으로 와서 영상의 검색어 표시가 틀릴 수 있음` });
 // 키워드별 결과 → 수집 기록(collect_log). YouTube는 받은 기간도 남겨 다음 수집이 빠진 날짜부터 받게 함
 const by_query = [...new Set(reqs.map(r => r.q))].map(q => {
   const idx = reqs.map((r, i) => r.q === q ? i : -1).filter(i => i >= 0);
