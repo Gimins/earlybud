@@ -123,8 +123,8 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   const L3 = await E.collectBrands({ ...wIn, brands: [{ brand: '메노킨', search_terms: ['메노킨', 'MENOKIN', '메노킨 버블팩', '메노킨 마스크'] }] },
     fakeHttp({ videos: wv, datalab: { '메노킨': {} } }));
   assert.equal(L3.nodes['③ 준비'].length, 1);
-  assert.equal(L3.nodes['③ 다음 쪽 계획'].filter(x => x.json.first).length, 3);
-  ok('라이브도 후보가 적으면 검색어 전부 검색 (브랜드명은 ③ 준비, 나머지 3개는 ③ 다음 쪽 계획이 남은 예산으로 첫 페이지부터)');
+  assert.equal(L3.nodes['③ 이어 받기 계획'].filter(x => x.json.first).length, 3);
+  ok('라이브도 후보가 적으면 검색어 전부 검색 (브랜드명은 ③ 준비, 나머지 3개는 ③ 이어 받기 계획이 남은 예산으로 첫 페이지부터)');
   const thirty = Array.from({ length: 30 }, (_, i) => ({ brand: `브랜드${i}`, search_terms: [`브랜드${i}`, `B${i}x`, `브랜드${i} 팩`, `브랜드${i} 마스크`, `브랜드${i} 크림`] }));
   const P = E.runCode('s3_prepare.js', { '받기': [{ json: { ...wIn, weeks: Array.from({ length: 16 }, (_, i) => addDays('2026-08-17', i * 7)), brands: thirty } }] });
   const budget = E.COLLECT.yt_live_budget_units / 100;
@@ -159,7 +159,7 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
     const h2 = pageHttp([180], true);
     const R2 = await E.collectBrands({ mode: 'live', weeks: wk, brands: br(1) }, h2);
     assert.equal(ytFail(R2), 0);
-    assert(R2.nodes['③ 다음 쪽 계획'].some(i => i.json.term_rank === 0 && i.json.pages > Math.ceil(i.json.est / 50) - 1));
+    assert(R2.nodes['③ 이어 받기 계획'].some(i => i.json.cont && i.json.term_rank === 0), '1차에서 추정만큼 받고도 남은 페이지는 이어 받기로');
     ok('첫 페이지 추정이 실제보다 작아도 여유·남는 예산 페이지로 끝까지 받음 (넘버즈인 경우)');
     // 3) 12/14 순서: 브랜드명 검색 다음 페이지를 먼저 다 배정하고 남은 예산으로 제품명 검색.
     //    후보 30개 중 10개가 영상 200개(첫 페이지 뒤 3장, 추정으로는 4장), 18개는 30개. 예전엔 제품명 첫 페이지가 먼저 예산을 써서 중간 브랜드가 빠졌음
@@ -168,14 +168,32 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
     const R3 = await E.collectBrands({ mode: 'live', weeks: wk, brands: br(30) }, h3);
     assert.equal(ytFail(R3), 0, R3.results.filter(r => /youtube/.test(r.failed_sources)).map(r => r.brand).join());
     assert(h3.calls <= budget, h3.calls);
-    const fr = R3.nodes['③ 다음 쪽 계획'].filter(i => i.json.first);
+    const fr = R3.nodes['③ 이어 받기 계획'].filter(i => i.json.first);
     assert(fr.length > 0 && fr.every(i => i.json.term_rank > 0));
     ok(`브랜드명 검색 다음 페이지가 먼저: 중간 브랜드 10개(영상 200개)도 여유 1장까지 끝까지, 남은 예산으로 제품명 검색 첫 페이지 ${fr.length}번 (검색 ${h3.calls}번)`);
+    // 12/14 저녁 실제 모양: 추정이 많게 나온 브랜드(영상이 최근에 몰림)와 적게 나온 브랜드(옛날에 몰림)가 섞임.
+    //   예전엔 받기 전에 한 번 나눠서 많이 추정한 쪽 페이지가 남고(15번) 적게 추정한 4개가 실패. 이제 남은 만큼 이어 받기
+    {
+      const shape = [...Array(6).fill([150, 2.5]), ...Array(6).fill([200, 0.45]), ...Array(18).fill([30, 1])]; // [영상 수, 몰림(>1 최근, <1 옛날)]
+      const VV = shape.map(([n, g], i) => Array.from({ length: n }, (_, k) => ({ id: { videoId: `s${i}_${k}` },
+        snippet: { title: `브랜드${i} 마스크팩`, description: '좋아요', publishedAt: new Date(t0 + span - Math.pow((k + 0.5) / n, g) * span).toISOString() } })));
+      const hs = { calls: 0,
+        async ytSearch(r, tok) { hs.calls++; const i = +r.q.match(/\d+/)[0], a = Date.parse(r.publishedAfter), z = Date.parse(r.publishedBefore);
+          const all = VV[i].filter(v => { const t = Date.parse(v.snippet.publishedAt); return t >= a && t < z; }); const st = tok ? +tok : 0;
+          return { items: all.slice(st, st + 50), nextPageToken: st + 50 < all.length ? String(st + 50) : undefined }; },
+        async ytVideos() { return { items: [] }; }, async datalab() { return { results: [] }; }, async naverSearch() { return { items: [] }; } };
+      const RS = await E.collectBrands({ mode: 'live', weeks: wk, brands: br(30) }, hs);
+      const p1 = RS.nodes['③ 다음 쪽 계획'].filter(i => i.json.fetch), c2 = RS.nodes['③ 이어 받기 계획'].filter(i => i.json.cont);
+      assert(c2.length > 0, '1차 추정이 모자란 검색은 이어 받기');
+      assert.equal(ytFail(RS), 0, RS.results.filter(r => /youtube/.test(r.failed_sources)).map(r => `${r.brand} ${r.errors}`).join(' | '));
+      assert(hs.calls <= budget, hs.calls);
+      ok(`추정이 많은 브랜드·적은 브랜드가 섞여도 1차(${p1.length}개 검색) 뒤 남은 예산으로 ${c2.length}개를 이어 받아 실패 0 (검색 ${hs.calls}번)`);
+    }
     // 큰 브랜드(바로 판정)는 제품명 검색을 하지 않음
     const h3b = pageHttp([3000, 20]);
     const R3b = await E.collectBrands({ mode: 'live', weeks: wk, brands: br(2) }, h3b);
-    assert(!R3b.nodes['③ 다음 쪽 계획'].some(i => i.json.first && i.json.brand === '브랜드0'));
-    assert(R3b.nodes['③ 다음 쪽 계획'].some(i => i.json.first && i.json.brand === '브랜드1'));
+    assert(!R3b.nodes['③ 이어 받기 계획'].some(i => i.json.first && i.json.brand === '브랜드0'));
+    assert(R3b.nodes['③ 이어 받기 계획'].some(i => i.json.first && i.json.brand === '브랜드1'));
     ok('바로 큰 브랜드로 판정된 브랜드는 제품명 검색에 예산을 쓰지 않음');
     // 4) ③ 예산 = min(8,500, 하루 한도 − 오늘 이미 쓴 유닛 − 여유 300) (12/13 은지 제안, 12/14 7,000·1,400 → 8,500·300)
     const P4 = used => E.runCode('s3_prepare.js', { '받기': [{ json: { mode: 'live', weeks: wk, yt_used_units: used, brands: br(30) } }] }).length;
@@ -225,7 +243,7 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   const hb = fakeHttp({ videos: huge, datalab: { '대형': {}, '메노킨': {} } });
   const fh = await E.collectBrands({ ...live, brands: [{ brand: '대형', search_terms: ['대형', '대형 팩'] }, live.brands[1]] }, hb);
   const hr = fh.results.find(x => x.brand === '대형');
-  assert(hr.yt_big > 1000); assert(!fh.nodes['③ 다음 쪽 계획'].some(i => i.json.fetch && i.json.brand === '대형'));
+  assert(hr.yt_big > 1000); assert(![...fh.nodes['③ 다음 쪽 계획'], ...fh.nodes['③ 이어 받기 계획']].some(i => i.json.fetch && i.json.brand === '대형'));
   assert.equal(hb.usage.youtube_units, 200 + 1, '첫 페이지 2번(대형·메노킨) + videos.list 1번만. 다음 페이지도, 큰 브랜드의 제품명 검색(대형 팩)도 안 받음 (12/14)');
   ok('Y4: 첫 페이지 날짜로 본 추정이 기준을 크게 넘으면 더 받지 않고 바로 큰 브랜드 (한도 절약)');
   // 12/12 S2: 추정이 기준(16주 500개)만 넘어도 바로 큰 브랜드 (예전 2배 기준이면 500~1,000개 브랜드에 9페이지씩 쓰느라 다른 브랜드가 실패)
@@ -234,7 +252,7 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   const fm = await E.collectBrands({ ...live, brands: [{ brand: '중대형', search_terms: ['중대형'] }, live.brands[1]] }, mb);
   const mr = fm.results.find(x => x.brand === '중대형');
   assert.equal(mr.status, 'ok'); assert(mr.yt_big > 500 && mr.yt_big < 1000, mr.yt_big);
-  assert(!fm.nodes['③ 다음 쪽 계획'].some(i => i.json.fetch && i.json.brand === '중대형'));
+  assert(![...fm.nodes['③ 다음 쪽 계획'], ...fm.nodes['③ 이어 받기 계획']].some(i => i.json.fetch && i.json.brand === '중대형'));
   assert.equal(mb.usage.youtube_units, 200 + 1, '첫 페이지 2번(중대형·메노킨) + videos.list 1번만');
   ok('S2 (12/12): 추정이 16주 500개를 넘으면(1,000 미만이어도) 다음 페이지 없이 바로 큰 브랜드');
   // 12/14 여은: 최근 3주만 받는 검색은 2배 기준 — 막 뜨는 브랜드는 영상이 최근에 몰려 추정이 부풀어서

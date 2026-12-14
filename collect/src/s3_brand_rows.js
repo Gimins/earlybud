@@ -26,23 +26,7 @@ const brands = inp.brands.map((b, bi) => {
 const byName = new Map(brands.map(b => [keyOf(b.name), b]));
 
 // ── YouTube 검색 결과: 첫 페이지(③ YouTube 1쪽) + 다음 페이지(③ YouTube 다음 쪽) ──
-const ytReq = $('③ 준비').all().map(i => i.json);
-const pages = new Map();
-const unpaired = [];
-$('③ YouTube 1쪽').all().forEach(it => {
-  const ri = pairedIndex(it);
-  if (ri == null || !ytReq[ri]) { unpaired.push(it.json); return; }
-  pages.set(ri, [it.json]);
-});
-const fetchPlan = $('③ 다음 쪽 계획').all().map(i => i.json).filter(p => p.fetch);
-safeAll('③ YouTube 다음 쪽').forEach(it => {
-  const pi = pairedIndex(it), pl = pi == null ? null : fetchPlan[pi];
-  if (!pl) { unpaired.push(it.json); return; }
-  if (!pages.has(pl.req_index)) pages.set(pl.req_index, []);
-  pages.get(pl.req_index).push(it.json);
-});
-// 12/14: 다른 표기·제품명 검색은 '③ 다음 쪽 계획'이 남은 예산으로 첫 페이지부터 받음(first) → ③ 준비 뒤 순번으로 붙임
-fetchPlan.forEach(p => { if (p.first) ytReq[p.req_index] = p; });
+const { ytReq, pages, unpaired } = ytGather(); // 첫 페이지 + 다음 쪽 + 이어 받기 (12/14)
 ytReq.forEach((req, ri) => {
   const b = brands[req.brand_no];
   if (req.term_rank === 0) b.rank0 = true;
@@ -61,6 +45,10 @@ ytReq.forEach((req, ri) => {
   if (capped || (live && ytOverBig(req, inWin))) {
     if (live) { b.big = Math.max(b.big || 0, num(req.prev_count, 0) + inWin); return; } // Y4 (최근 3주만 세면 16주 합계)
     b.errs.youtube.push(`${req.window}: 500개를 넘어 잘림 (yt_window_weeks를 줄여 다시)`); return;
+  }
+  // 이어 받기까지 했는데도 덜 받은 브랜드명 검색: 받은 페이지 전부로 다시 낸 추정이 큰 브랜드 기준을 넘으면 큰 브랜드 (12/14)
+  if (!done && live && req.term_rank === 0 && ytOverBig(req, ytEstimateAll(req, ps))) {
+    b.big = Math.max(b.big || 0, num(req.prev_count, 0) + ytEstimateAll(req, ps)); return;
   }
   if (!done) { // Y5: 예산 때문에 다음 페이지를 다 못 받음 → 이 검색은 버림
     if (req.term_rank === 0) b.errs.youtube.push(`${req.window}: 예산이 모자라 브랜드명 검색을 끝까지 못 받음`);

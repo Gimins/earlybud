@@ -174,6 +174,36 @@ const ytOverBig = (req, n, mult = 1) => req.count_from
   : n > ytBigLimit(req) * mult;
 // 첫 페이지 추정만으로 바로 큰 브랜드: 16주 검색은 500 초과(S2), 최근 3주만 세는 검색은 16주 합계 1,000 초과(여은 12/14 2배 여유 유지)
 const ytBigEarly = (req, page) => req.term_rank === 0 && ytOverBig(req, ytEstimate(req, page), req.count_from || (req.win_weeks || 16) < 16 ? 2 : 1);
+// 지금까지 받은 페이지 전부로 다시 낸 결과 수 추정 (③ 이어 받기 계획·③ 브랜드 행, 12/14). 첫 페이지 하나보다 정확함
+function ytEstimateAll(req, ps) {
+  const last = ps[ps.length - 1];
+  const its = ps.flatMap(p => (p && p.items) || []);
+  if (!last || ytDone(req, last)) return its.length;
+  return ytEstimate(req, { items: its, nextPageToken: 'x' });
+}
+// ③ YouTube 검색 결과 모으기: 검색(req)마다 받은 페이지를 순서대로 (첫 페이지 → 다음 쪽 → 이어 받기, 12/14)
+// 다른 표기·제품명 검색은 '③ 이어 받기 계획'이 첫 페이지부터 받음(first) → ③ 준비 뒤 순번(req_index)으로 붙임
+function ytGather() {
+  const ytReq = $('③ 준비').all().map(i => i.json);
+  const pages = new Map();
+  const unpaired = [];
+  $('③ YouTube 1쪽').all().forEach(it => {
+    const ri = pairedIndex(it);
+    if (ri == null || !ytReq[ri]) { unpaired.push(it.json); return; }
+    pages.set(ri, [it.json]);
+  });
+  for (const [planNode, fetchNode] of [['③ 다음 쪽 계획', '③ YouTube 다음 쪽'], ['③ 이어 받기 계획', '③ YouTube 이어 받기']]) {
+    const plan = safeAll(planNode).map(i => i.json).filter(p => p.fetch);
+    plan.forEach(p => { if (p.first) ytReq[p.req_index] = p; });
+    safeAll(fetchNode).forEach(it => {
+      const pi = pairedIndex(it), pl = pi == null ? null : plan[pi];
+      if (!pl) { unpaired.push(it.json); return; }
+      if (!pages.has(pl.req_index)) pages.set(pl.req_index, []);
+      pages.get(pl.req_index).push(it.json);
+    });
+  }
+  return { ytReq, pages, unpaired };
+}
 // 한국어 콘텐츠: 제목·설명에 한글이 한 글자라도 있으면 (Y2)
 const hasKorean = s => /[\uac00-\ud7a3]/.test(String(s ?? ''));
 const brandTerms = b => [...new Set([b.brand, ...(b.search_terms || [])].map(s => String(s ?? '').trim()).filter(Boolean))];

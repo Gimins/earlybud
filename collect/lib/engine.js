@@ -139,6 +139,10 @@ async function collectBrands(input, http) {
   if (more.length) nodes['③ YouTube 다음 쪽'] = await httpNode(more, (r, tok) => http.ytSearch(r, tok || r.pageToken), { pages: r => r.pages,
     // n8n '③ YouTube 다음 쪽'의 멈춤 조건과 같게: 최근 3주만 세는 검색은 3주 전보다 옛 영상 5개 이상이면 멈춤
     stop: (r, body) => !!r.count_from && ((body && body.items) || []).filter(v => String((v.snippet || {}).publishedAt || '') < r.count_from).length >= 5 });
+  nodes['③ 이어 받기 계획'] = runCode('s3_continue.js', nodes);
+  const cont = nodes['③ 이어 받기 계획'].filter(i => i.json.fetch);  // IF 이어 받기 받나
+  if (cont.length) nodes['③ YouTube 이어 받기'] = await httpNode(cont, (r, tok) => http.ytSearch(r, tok || r.pageToken), { pages: r => r.pages,
+    stop: (r, body) => !!r.count_from && ((body && body.items) || []).filter(v => String((v.snippet || {}).publishedAt || '') < r.count_from).length >= 5 });
   nodes['③ 영상 ID 묶기'] = runCode('s3_video_ids.js', nodes);
   nodes['③ 영상 정보'] = await httpNode(nodes['③ 영상 ID 묶기'], r => http.ytVideos(r));
   nodes['③ 데이터랩 요청'] = runCode('s3_datalab_requests.js', nodes);
