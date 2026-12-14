@@ -47,13 +47,18 @@ const base = S.webhook_base_url;
 const cardUrl = (brand, rd) => base ? `${base}/card?brand=${encodeURIComponent(brand)}&run_date=${rd}` : '';
 const risksOf = v => String(v.risks || '').split(',').map(s => s.trim()).filter(Boolean);
 
+// 그 실행의 candidates (WF-C 'candidates 읽기 (리포트)'): 대표 제품(① top[].product, 12/14 지민 요청), ②에서 미리 뺀 큰 브랜드(③)
+const cands = (() => { try { return $('candidates 읽기 (리포트)').all(); } catch (e) { return []; } })().map(i => i.json).filter(r => r.brand && toDate(r.run_date) === run_date);
+const productOf = new Map(cands.map(r => [keyOf(r.brand), String(r.product || '').trim()]));
+
 // ① 이번 주 Top5
 const top = verdicts.filter(r => toDate(r.run_date) === run_date).sort((a, b) => num(a.rank, 99) - num(b.rank, 99))
   .map(v => {
     const bk = keyOf(v.brand);
     const d = latestBy.get(`${bk}|${run_date}`);
     return {
-      rank: num(v.rank), brand: String(v.brand), verdict: String(v.verdict || ''), one_line: String(v.one_line || ''),
+      rank: num(v.rank), brand: String(v.brand), product: productOf.get(bk) || '', // 대표 제품: 글에서 가장 많이 언급된 제품명 (candidates)
+      verdict: String(v.verdict || ''), one_line: String(v.one_line || ''),
       G: num(v.G), S: num(v.S), mentions_4w: num(v.mentions_4w), risks: risksOf(v),
       decision: d ? normDecision(d.decision) : '',                   // 이번 주에 누른 결정 (승인 / 보류 / 탈락)
       previous_decision: lastDecision(bk, addDays(run_date, -1)),      // 지난주까지 마지막 결정
@@ -102,7 +107,6 @@ for (const it of $('weekly 읽기').all()) {
 }
 // ② 후보 고르기에서 미리 뺀 올영 큰 브랜드 (12/13 은지 제안 → 12/14 승재 결정): 원래라면 후보 30개 안에 들었을 브랜드만
 //   (그 실행의 candidates에서 big_reason이 있고 rank_score가 뽑힌 브랜드 중 꼴찌 이상). ③ 재수집을 안 해서 언급·검색 숫자는 없음
-const cands = (() => { try { return $('candidates 읽기 (리포트)').all(); } catch (e) { return []; } })().map(i => i.json).filter(r => r.brand && toDate(r.run_date) === run_date);
 const picked = cands.filter(r => truthy(r.selected));
 const cut = picked.length ? Math.min(...picked.map(r => num(r.rank_score, 0))) : Infinity;
 for (const r of cands) {

@@ -164,7 +164,7 @@ backtest일 때는 `"mode": "backtest"`, `"eval_dates": ["2025-02-10", "..."]`, 
 window.REPORT = {
   category: "마스크팩", run_date: "2026-12-07", period: { from: "2026-11-30", to: "2026-12-06" },
   window: { from: "2026-11-03", to: "2026-12-07", weeks: 5, runs: ["2026-11-16", "...", "2026-12-07"] },
-  top: [{ rank: 1, brand: "메노킨", verdict: "주목", one_line: "...", G: 4.5, S: 3.5, mentions_4w: 18,
+  top: [{ rank: 1, brand: "메노킨", product: "버블팩", verdict: "주목", one_line: "...", G: 4.5, S: 3.5, mentions_4w: 18,
           risks: ["광고 비중 높음"], decision: "승인",                   // 이번 주 결정 ('' = 미정)
           previous_decision: { decision: "보류", run_date: "2026-11-30", memo: "", who: "" },  // 없으면 null
           card_url: "https://.../card?brand=...&run_date=2026-12-07" }],

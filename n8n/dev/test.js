@@ -768,6 +768,9 @@ ok('리포트 "이미 큰 브랜드(참고)": 그 주 scores의 이유 + YouTube
   assert.deepEqual(RC.big.map(b => b.brand), ['토리든']); assert.equal(RC.big[0].skipped, true);
   assert(r.html.includes('올영 상위권이라 재수집 안 함'));
   ok('리포트 "이미 큰 브랜드(참고)": ②에서 미리 뺀 올영 큰 브랜드 중 원래 후보 30위 안에 들었을 것만 이름·이유로 (숫자 칸은 "재수집 안 함")');
+  const RD = JSON.parse(rep({}, { 'candidates 읽기 (리포트)': [...cand, { run_date: '2026-12-07', brand: '메노킨', selected: true, rank_score: 0.05, product: '버블팩' }] }).html.match(/window\.REPORT = (.*);<\/script>/)[1]);
+  assert.equal(RD.top.find(t => t.brand === '메노킨').product, '버블팩'); assert.equal(RD.top.find(t => t.brand !== '메노킨').product, '');
+  ok('리포트 데이터 top[].product: 그 실행 candidates의 대표 제품 (12/14 지민 요청), 없으면 빈 값');
 }
 // 올영 신규 진입 칸 (run_date 12/7 → 기준 11/30 주)
 const RO = JSON.parse(rep({}, {
