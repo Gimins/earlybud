@@ -24,6 +24,6 @@ return targets.map(t => {
     capture_week, weeks_ahead, censored, capture_week_2w, weeks_ahead_2w, verdict,
     weeks_scored: mine.length,
     flash_weeks: mine.filter(r => r.flash_suspect).length,
-    series: mine.map(r => ({ week: r.capture_week, G: r.G, S: r.S, growth: r.growth, mentions_4w: r.mentions_4w, search_spike: r.search_spike, search_vs_peak: r.search_vs_peak, flash_suspect: r.flash_suspect, capture: r.capture })),
+    series: mine.map(r => ({ week: r.capture_week, G: r.G, S: r.S, S_raw: r.S_raw, search_new: r.search_new, growth: r.growth, mentions_4w: r.mentions_4w, search_spike: r.search_spike, search_vs_peak: r.search_vs_peak, flash_suspect: r.flash_suspect, capture: r.capture })),
   } };
 });

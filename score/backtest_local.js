@@ -128,7 +128,7 @@ const S = ctx.settings;
 const ruleTxt = m => m === 'g' ? `G ≥ ${S.backtest_g} · S > 1` : `동반 성장률 √(G×S) ≥ ${S.backtest_growth} · S > 1`;
 const md = [
   `# 얼리버드 백테스트 결과${flag('--demo') ? ' (가짜 데이터 — 발표용 아님)' : ''}`, '',
-  `포착 기준: 최근 4주 YouTube 언급 ${S.min_mentions_4w}건 이상 · ${ruleTxt(METHOD)} · 반짝 의심 아님(검색 급등 ${S.flash_spike_s}배 미만, 16주 정점 대비 ${S.flash_peak_ratio} 이상) 인 첫 주 (SPEC 7장)`, '',
+  `포착 기준: 최근 4주 YouTube 언급 ${S.min_mentions_4w}건 이상 · ${ruleTxt(METHOD)} · 반짝 의심 아님(검색 급등 ${S.flash_spike_s}배 미만, 최근 8주 안 정점 대비 ${S.flash_peak_ratio} 이상) 인 첫 주 (SPEC 7장)`, '',
   '| 브랜드 | 구분 | 올리브영 Top3 | 포착 주 | N주 먼저 | 2주 연속 기준 | 쇼핑 클릭 상승 | 쇼핑 클릭 대비 | 판정 |',
   '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ...leads.map(l => `| ${l.brand} | ${l.kind} | ${l.outcome_week || '—'} | ${l.capture_week || '—'} | ${l.weeks_ahead ?? '—'}${l.censored ? ' 이상' : ''} | ${l.weeks_ahead_2w ?? '—'} | ${l.shopping_rise_week || '—'} | ${l.weeks_vs_shopping == null ? '—' : (l.weeks_vs_shopping >= 0 ? `${l.weeks_vs_shopping}주 먼저` : `${-l.weeks_vs_shopping}주 늦게`)} | ${l.verdict} |`),
@@ -138,7 +138,7 @@ const md = [
   '- 쇼핑 클릭 대비 = 네이버 쇼핑인사이트 클릭이 본격적으로 오른 주(score/data) − 포착 주. 보조 기준.',
   '- 반짝·대형 브랜드(대조군)는 결과 시점이 없으므로 "포착 조건에 걸리지 않았는가"로 평가.',
   '- G = 최근 4주 언급 평균 ÷ 직전 12주 평균, S = 같은 방식의 검색 지수 배수. 둘 다 브랜드 자기 기준선 대비라 규모와 상관없음. 동반 성장률 = √(G×S): 언급과 검색이 같이 늘어야 높다.',
-  '- 반짝 의심 = 최근 8주 안 어느 4주 평균 검색이 앞 8주 평균의 flash_spike_s배 이상(급등) 또는 지난주 검색이 16주 최고치의 flash_peak_ratio 미만(정점 지남). 라이브에선 경고로만 표시하고, 백테스트에선 포착으로 세지 않음. flash_weeks = 반짝 의심이 붙은 평가 주 수.', '',
+  '- 반짝 의심 = 최근 8주 안 어느 4주 평균 검색이 앞 8주 평균의 flash_spike_s배 이상(급등) 또는 16주 최고치가 최근 8주 안이고 지난주 검색이 그 flash_peak_ratio 미만(정점 지남). 검색 막 생김(직전 12주 중 8주 이상 0)이면 검사 안 하고 S = s_cap. 라이브에선 경고로만 표시하고, 백테스트에선 포착으로 세지 않음. flash_weeks = 반짝 의심이 붙은 평가 주 수.', '',
 ].join('\n');
 fs.writeFileSync(path.join(OUT, 'backtest_report.md'), md);
 

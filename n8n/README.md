@@ -83,7 +83,7 @@ node n8n/dev/test.js && node collect/test_collect.js
 - **links의 description**: SPEC [4]에는 없지만 ⑤ 판정 입력에 "설명 앞부분"이 들어가서 추가를 제안합니다. 비어 있어도 동작합니다.
 - **verdicts의 reasons_json**: `[{"text": "...", "link_ids": ["L012"], "links": [{"link_id", "url", "title", "source", "date"}]}]`. URL은 LLM이 아니라 코드가 links 탭에서 붙입니다.
 - **verdicts의 status**: `ok` 정상 · `incomplete` 근거가 확인된 이유가 3개 미만 · `llm_failed` 판정 없이 숫자만 · `brand_mismatch` LLM이 다른 브랜드를 씀.
-- **verdicts의 risks**: 광고 비중 높음 · 근거 부족 · 검색 약함 · 반짝 의심(④의 `flash_suspect`). 메일 줄 끝과 카드에 ⚠️로 표시됩니다. 반짝 의심은 판정을 바꾸지 않습니다.
+- **verdicts의 risks**: 광고 비중 높음 · 근거 부족 · 검색 약함 · 검색 막 생김(④의 `search_new`) · 반짝 의심(④의 `flash_suspect`). 메일 줄 끝과 카드에 ⚠️로 표시됩니다. 반짝 의심은 판정을 바꾸지 않습니다.
 
 ### settings 탭 (`key` | `value`)
 
@@ -108,7 +108,8 @@ node n8n/dev/test.js && node collect/test_collect.js
 | backtest_growth | 백테스트 포착 기준 √(G×S) (2) |
 | backtest_g | `score_method = g`일 때 백테스트 포착 기준 G (2) |
 | flash_spike_s | 반짝 의심 ① 급등: 최근 8주 안 4주 평균 검색 ≥ 앞 8주 평균 × 이 값 (5) |
-| flash_peak_ratio | 반짝 의심 ② 정점 지남: 지난주 검색 < 16주 최고치 × 이 값 (0.5, `0`이면 끔) |
+| flash_peak_ratio | 반짝 의심 ② 정점 지남: 16주 최고치가 최근 8주 안이고 지난주 검색 < 최고치 × 이 값 (0.5, `0`이면 끔) |
+| s_cap · new_search_zero_weeks | 검색 배수 S 상한 (5). 직전 12주 중 이 주 수(8) 이상 검색 0이고 최근이 더 높으면 "검색 막 생김" → S = 상한, 반짝 검사 안 함 |
 | force_watch_on_thin_evidence | "근거 부족"이면 판정을 "지켜볼 것"으로 고정 (true) |
 | mail_to | 월요일 메일 받는 사람, 쉼표로 구분 (필수) |
 | webhook_base_url | `https://<n8n 주소>/webhook/earlybud` (필수, 끝에 / 없이). 카드는 `/card`, 승인은 `/approve`가 뒤에 붙음 |

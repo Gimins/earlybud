@@ -64,23 +64,34 @@ for (const rd of evalDates) {
     const dl = hasDl ? P.weeks.map(w => dlm.get(w) || 0) : null;
     const y4 = avg(y.slice(12)), y12 = avg(y.slice(0, 12));
     const G = y4 / (y12 === 0 ? 1 : y12);
-    let Sv = null, d4 = null, d12 = null;
-    if (dl) { d4 = avg(dl.slice(12)); d12 = avg(dl.slice(0, 12)); Sv = d4 / (d12 === 0 ? 1 : d12); }
+    // 2026-12-14 승재: 검색이 거의 없던 브랜드는 앞 12주 평균이 0에 가까워 S가 몇십 배로 부풀었다(랩고니 25, 베러해빗 9.6).
+    //   앞 12주 중 new_search_zero_weeks(8)주 이상이 0이고 최근 4주가 더 높으면 '검색 막 생김' → S = s_cap(5).
+    //   그 밖의 브랜드도 S는 s_cap을 넘지 않음 (백테스트 329주 중 99%가 3.67 이하, 진짜 뜬 브랜드 최대 3.3). S_raw에 원래 값
+    let Sv = null, S_raw = null, d4 = null, d12 = null, search_new = false;
+    if (dl) {
+      d4 = avg(dl.slice(12)); d12 = avg(dl.slice(0, 12)); S_raw = d4 / (d12 === 0 ? 1 : d12);
+      search_new = dl.slice(0, 12).filter(x => x === 0).length >= S.new_search_zero_weeks && S_raw > 1;
+      Sv = search_new ? S.s_cap : Math.min(S_raw, S.s_cap);
+    }
     // 동반 성장률: 언급 배수와 검색 배수의 기하평균. 둘 중 하나만 늘면 반만 오른다 (G 4·S 1 → 2, G 2·S 2 → 2)
     const growth = Sv != null ? Math.sqrt(G * Sv) : null;
     const score = byG ? G : growth; // 순위·포착에 쓰는 값
     // 반짝 의심 (SPEC 7장, 2026-12-03): 광고·연예인 캠페인처럼 검색이 한꺼번에 폭등했다가 꺾이는 모양을 잡는다.
     //  ① 급등: 최근 8주 안의 어느 4주 평균 검색이 앞 8주 평균(최소 1)의 flash_spike_s배 이상
-    //  ② 정점 지남: 지난주 검색이 16주 최고치의 flash_peak_ratio 미만 (이미 꺾이는 중)
-    let search_spike = null, search_vs_peak = null;
+    //  ② 정점 지남: 16주 최고치가 최근 8주(9~16주차) 안에 있고, 지난주 검색이 그 flash_peak_ratio 미만 (최근에 튀었다 꺾이는 중)
+    //     2026-12-14 승재: 예전엔 정점이 넉 달 전이어도 걸려서 로벡틴·피노·듀이셀, 백테스트 메디힐 20주·아임프롬 20주에 잘못 붙음.
+    //     백테스트 포착 결과는 그대로(메노킨 19주·리터니티 8주 먼저, 샤르드·메디힐 걸러냄). 아예 빼면 아임프롬 반짝(G 54)을 포착해 버림
+    //  '검색 막 생김'이면 둘 다 검사하지 않음: 검색이 너무 적어 한 주 잡혔다 0이 되는 건 잡음 (랩고니 0,…,0,100,0)
+    let search_spike = null, search_vs_peak = null, search_peak_week = null;
     if (dl) {
       const base8 = Math.max(avg(dl.slice(0, 8)), 1);
       search_spike = Math.max(...[11, 12, 13, 14, 15].map(j => avg(dl.slice(j - 3, j + 1)))) / base8;
       const peak = Math.max(...dl);
       search_vs_peak = peak > 0 ? dl[15] / peak : null;
+      search_peak_week = peak > 0 ? dl.lastIndexOf(peak) + 1 : null; // 1 = 16주 전, 16 = 지난주
     }
-    const flash_spike = search_spike != null && search_spike >= S.flash_spike_s;
-    const flash_past_peak = search_vs_peak != null && search_vs_peak < S.flash_peak_ratio;
+    const flash_spike = !search_new && search_spike != null && search_spike >= S.flash_spike_s;
+    const flash_past_peak = !search_new && search_vs_peak != null && search_peak_week >= 9 && search_vs_peak < S.flash_peak_ratio;
     const flash_suspect = flash_spike || flash_past_peak;
     const mentions_4w = y.slice(12).reduce((s, x) => s + x, 0);
     const big_reason = mode === 'live' ? (bigReason.get(k) || '') : '';
@@ -88,13 +99,13 @@ for (const rd of evalDates) {
     rows.push({
       key: `${rd}|${display.get(k)}`,
       run_date: rd, mode, brand: display.get(k),
-      G: round2(G), S: round2(Sv), growth: round2(growth), score_method: byG ? 'g' : 'growth', mentions_4w,
+      G: round2(G), S: round2(Sv), S_raw: round2(S_raw), search_new, growth: round2(growth), score_method: byG ? 'g' : 'growth', mentions_4w,
       yt_4w_avg: round2(y4), yt_12w_avg: round2(y12), dl_4w_avg: round2(d4), dl_12w_avg: round2(d12),
       pass_min: mentions_4w >= S.min_mentions_4w,
       pass_g: G > 1,
       pass_s: Sv != null && Sv > 1,
       excluded, big_reason,
-      search_spike: round2(search_spike), search_vs_peak: round2(search_vs_peak),
+      search_spike: round2(search_spike), search_vs_peak: round2(search_vs_peak), search_peak_week,
       flash_spike, flash_past_peak, flash_suspect, // 라이브: 탈락시키지 않고 카드·Slack에 '반짝 의심' 경고로 표시
       // 백테스트 포착: 라이브 1단계(최소 언급)와 같은 문턱을 넘은 뒤에만 G·S를 본다 (노이즈로 'N주 먼저'가 부풀지 않게)
       // + 반짝 의심이면 "주목"으로 알리지 않은 것으로 본다 (경고가 붙은 알림은 포착으로 세지 않음)

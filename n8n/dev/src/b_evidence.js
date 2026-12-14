@@ -37,6 +37,7 @@ for (const t of top) {
   if (adRatio != null && adRatio >= S.ad_flag_ratio) risks.push('광고 비중 높음');
   if (L.length < S.min_evidence) risks.push('근거 부족');
   if (t.S != null && t.S < S.weak_search_s) risks.push('검색 약함');
+  if (truthy(t.search_new)) risks.push('검색 막 생김'); // ④: 앞 12주 검색이 거의 0 → S는 상한값(s_cap). 숫자보다 '이제 막 검색되기 시작' (12/14)
   if (truthy(t.flash_suspect)) risks.push('반짝 의심'); // ④가 붙인 경고(검색 급등·정점 지남). 탈락시키지 않고 표시만 (SPEC 4장)
 
   // 근거 고르기: 최신·조회수 점수로 정렬한 뒤 출처를 번갈아 뽑아 다양성 확보

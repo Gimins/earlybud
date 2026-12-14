@@ -30,6 +30,8 @@ const DEF = {
   backtest_growth: 2,
   flash_spike_s: 5,
   flash_peak_ratio: 0.5,
+  s_cap: 5,
+  new_search_zero_weeks: 8,
   extract_batch_size: 50,
   max_evidence_in_prompt: 20,
   force_watch_on_thin_evidence: 'true',
@@ -67,6 +69,10 @@ const settings = {
   backtest_growth: num(v('backtest_growth'), 2),
   flash_spike_s: num(v('flash_spike_s'), 5),
   flash_peak_ratio: num(v('flash_peak_ratio'), 0.5),
+  // 검색 배수 S 상한·'검색 막 생김' (12/14 승재 결정). 앞 12주 중 new_search_zero_weeks주 이상 검색 0이고 최근이 더 높으면
+  //   '검색 막 생김' → S = s_cap. 그 밖에도 S는 s_cap을 넘지 않음 (s4_score.js)
+  s_cap: Math.max(1, num(v('s_cap'), 5)),
+  new_search_zero_weeks: Math.min(12, Math.max(1, num(v('new_search_zero_weeks'), 8))),
   extract_batch_size: Math.max(5, num(v('extract_batch_size'), 50)),
   max_evidence_in_prompt: Math.max(3, num(v('max_evidence_in_prompt'), 20)), // AI에게 보여 줄 근거 수 (12/14 승재: 12 → 20)
   force_watch_on_thin_evidence: truthy(v('force_watch_on_thin_evidence')),

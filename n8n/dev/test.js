@@ -899,6 +899,47 @@ assert(bigGrowth.every(r => r.growth == null || r.growth < 2));
 assert.equal(lead.capture_week, '2025-03-24', '언급·검색이 같이 오른 브랜드는 그대로 포착');
 ok('언급만 늘고 검색은 그대로인 대형 브랜드형: G만 보면 포착, 동반 성장률 √(G×S)로는 걸러냄');
 
+// 12/14 승재: 검색 막 생김 · S 상한 · 정점 지남은 최근 8주 정점만
+{
+  const rd = '2025-01-06';
+  const addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const W16 = Array.from({ length: 16 }, (_, i) => addD('2024-12-30', -7 * (15 - i)));
+  const one = (dl, yt = Array(16).fill(3), extra = {}) => run('s4_score.js', {
+    '받기': [{ ...tg[0], eval_dates: [rd], settings: { ...tg[0].settings, ...extra } }],
+    'weekly 읽기': W16.flatMap((w, i) => [
+      { brand: '메노킨', week_start: w, source: 'youtube', metric: 'mentions', count_method: 'v2', value: yt[i] },
+      { brand: '메노킨', week_start: w, source: 'naver_datalab', metric: 'search_index', value: dl[i] },
+    ]), 'approvals 읽기': [] }, [])[0];
+  // 랩고니형: 앞 14주 0, 15주차만 100, 지난주 0 → 예전엔 S 25 + 급등·정점 지남 반짝
+  const lab = one([...Array(14).fill(0), 100, 0]);
+  assert.equal(lab.search_new, true); assert.equal(lab.S, 5); assert.equal(lab.S_raw, 25);
+  assert.equal(lab.flash_spike, false); assert.equal(lab.flash_past_peak, false); assert.equal(lab.flash_suspect, false);
+  // 앞 12주 중 0이 7주면 막 생김 아님 → 상한만
+  const seven = one([0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 30, 40, 50, 60]);
+  assert.equal(seven.search_new, false); assert.equal(seven.S, 5); assert(seven.S_raw > 5);
+  // 앞이 거의 0이어도 최근이 더 낮으면 막 생김 아님 (검색이 사라지는 중)
+  const fade = one([0, 0, 0, 0, 0, 0, 0, 0, 40, 40, 40, 40, 0, 0, 0, 5]);
+  assert.equal(fade.search_new, false); assert(fade.S < 1);
+  // 보통 브랜드는 그대로
+  const flat = one(Array(16).fill(50));
+  assert.equal(flat.S, 1); assert.equal(flat.search_new, false);
+  // s_cap settings로 바꿈
+  assert.equal(one([...Array(14).fill(0), 100, 0], undefined, { s_cap: 3 }).S, 3);
+  ok('검색 막 생김(앞 12주 중 8주 이상 0 + 최근이 더 높음): S = 상한 5, 반짝 검사 안 함 / 그 밖에도 S는 5까지');
+  // 로벡틴형: 정점이 3주차(13주 전), 지난주 34 → 예전엔 정점 지남. 이제는 아님
+  const old = one([87, 45, 100, 72, 41, 36, 82, 54, 44, 65, 70, 46, 39, 46, 42, 34]);
+  assert.equal(old.search_peak_week, 3); assert.equal(old.flash_past_peak, false); assert.equal(old.flash_suspect, false);
+  // 정점이 8주차(앞 8주의 마지막)도 아님 (듀이셀형)
+  assert.equal(one([16, 19, 18, 16, 17, 23, 19, 100, 92, 45, 25, 19, 17, 17, 19, 16]).flash_past_peak, false);
+  // 최근(11주차)에 튀었다 꺾임 → 정점 지남
+  const recent = one([40, 40, 40, 40, 40, 40, 40, 40, 50, 70, 100, 80, 60, 50, 45, 40]);
+  assert.equal(recent.search_peak_week, 11); assert.equal(recent.flash_past_peak, true); assert.equal(recent.flash_suspect, true);
+  ok('정점 지남: 16주 최고치가 최근 8주(9~16주차) 안일 때만 (오래전 정점은 반짝 의심 아님)');
+  const evNew = run('b_evidence.js', { '설정 정리': [ctx], '④ 점수': [{ ...top[0], search_new: true }, { ...top[1], search_new: 'false' }] }, links);
+  assert(evNew[0].risks.includes('검색 막 생김')); assert(!evNew[1].risks.includes('검색 막 생김'));
+  ok('④의 search_new → 리스크 "검색 막 생김"');
+}
+
 // 9. 오류 알림
 // 워크플로에서 '오류 메시지' 바로 앞은 '상수' 노드라 $input에는 상수만 들어옴 → 오류 내용은 '오류 발생' 노드에서 읽어야 함 (12/12 서버: 제목이 늘 '(이름 없음)')
 const erConst = [{ mail_to: 'a@x.com', mail_relay_url: 'https://script.google.com/macros/s/X/exec' }];
