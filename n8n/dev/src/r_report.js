@@ -162,9 +162,19 @@ const REPORT = {
   window: { from, to: run_date, weeks: WINDOW_WEEKS, runs: windowRuns },
   top, tally, recent, big, oy_new, oy_ref_week: oyLatest,
   other_reports: runDates.slice(-8).map(rd => ({ run_date: rd, url: base ? `${base}/report?run_date=${rd}` : '' })),
+  approve_url: base ? `${base}/approve` : '', // 리포트 화면의 승인 / 보류 / 탈락 버튼이 보내는 곳
 };
 
-// ── 임시 템플릿 (지민님 HTML로 교체) ──
+// 화면: 지민님 card/report.html (12/14). build.py가 아래 빈 문자열을 그 파일 내용으로 바꾼다(n8n/README.md "리포트 데이터").
+//   window.REPORT를 화면 스크립트 앞에 넣으면 예시 데이터 대신 실제 데이터로 그려짐. 비어 있으면(로컬 테스트) 아래 임시 화면
+const REPORT_HTML = ''; // @report_html
+if (REPORT_HTML) {
+  const data = `<script>window.REPORT = ${JSON.stringify(REPORT).replace(/</g, '\\u003c')};</script>\n`;
+  const at = REPORT_HTML.indexOf('<script>');
+  return [{ json: { status: 200, html: at >= 0 ? REPORT_HTML.slice(0, at) + data + REPORT_HTML.slice(at) : REPORT_HTML.replace('</body>', data + '</body>') } }];
+}
+
+// ── 임시 화면 (card/report.html이 없을 때만: 로컬 테스트) ──
 const fx = x => x == null ? '-' : `×${Number(x).toFixed(1)}`;
 const ARROW = { up: '↗', down: '↘', flat: '→', new: '·' };
 const badge = d => d ? `<span style="padding:1px 8px;border-radius:10px;background:${d === '승인' ? '#e6f4ea' : d === '탈락' ? '#fce8e6' : '#f1f3f4'}">${esc(d)}</span>` : '<span style="color:#999">미정</span>';

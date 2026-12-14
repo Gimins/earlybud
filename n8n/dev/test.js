@@ -771,6 +771,22 @@ ok('리포트 "이미 큰 브랜드(참고)": 그 주 scores의 이유 + YouTube
   const RD = JSON.parse(rep({}, { 'candidates 읽기 (리포트)': [...cand, { run_date: '2026-12-07', brand: '메노킨', selected: true, rank_score: 0.05, product: '버블팩' }] }).html.match(/window\.REPORT = (.*);<\/script>/)[1]);
   assert.equal(RD.top.find(t => t.brand === '메노킨').product, '버블팩'); assert.equal(RD.top.find(t => t.brand !== '메노킨').product, '');
   ok('리포트 데이터 top[].product: 그 실행 candidates의 대표 제품 (12/14 지민 요청), 없으면 빈 값');
+  // 12/14 지민 요청: 리포트 화면 = card/report.html (build.py가 넣음). window.REPORT를 화면 스크립트 앞에 넣음
+  {
+    const htmlFile = fs.readFileSync(path.join(__dirname, '..', '..', 'card', 'report.html'), 'utf8');
+    const src = J('r_report.js').replace("const REPORT_HTML = ''; // @report_html", 'const REPORT_HTML = ' + JSON.stringify(htmlFile) + ';');
+    const nodes = { '설정 정리': [{ ...ctx, settings: { ...ctx.settings, webhook_base_url: 'https://n8n.example/webhook/earlybud' } }], '리포트 요청': [{ query: {} }], 'verdicts 읽기': repVerdicts, 'scores 읽기': repScores, 'approvals 읽기': repApprovals, 'weekly 읽기': [], 'candidates 읽기 (리포트)': cand };
+    const wrap = items => ({ all: () => items.map(j => ({ json: j })), first: () => ({ json: items[0] }) });
+    const $ = n => { if (!(n in nodes)) throw new Error(`unexecuted node: ${n}`); return wrap(nodes[n]); };
+    const out = new Function('$', '$input', HELP + '\n' + src)($, wrap([]))[0].json;
+    assert.equal(out.status, 200);
+    const iData = out.html.indexOf('window.REPORT = '), iMain = out.html.indexOf('/* ---------- sample data');
+    assert(iData > 0 && iMain > iData, 'window.REPORT가 화면 스크립트보다 먼저');
+    const RR = JSON.parse(out.html.slice(iData + 16, out.html.indexOf(';</script>', iData)));
+    assert.equal(RR.approve_url, 'https://n8n.example/webhook/earlybud/approve'); assert(RR.top.length > 0);
+    assert(out.html.includes('IS_SAMPLE = !window.REPORT'));
+    ok('리포트 화면: card/report.html에 window.REPORT(approve_url 포함)를 화면 스크립트 앞에 넣음 (12/14 지민 요청)');
+  }
 }
 // 올영 신규 진입 칸 (run_date 12/7 → 기준 11/30 주)
 const RO = JSON.parse(rep({}, {

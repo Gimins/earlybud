@@ -596,3 +596,4 @@ YouTube 예산(`yt_live_budget_units` 8,500)과 여유(`yt_quota_margin` 300)는
 | 2026-12-14 | 승재 | **리포트 '이미 큰 브랜드(참고)':** ②에서 미리 뺀 올영 큰 브랜드 중 원래 후보 30위 안(rank_score ≥ 뽑힌 브랜드 꼴찌)만 이름·이유로 추가(12/13 은지 질문). WF-C 리포트가 candidates를 읽음('candidates 읽기 (리포트)') |
 | 2026-12-14 | 승재 | **결정 이름 승인 / 보류 / 탈락 (지민 요청):** `c_approve.js`는 세 값만 받음(예전엔 관심/보류/제외만 받아 card/report.html 버튼이 400), `r_report.js` 집계·배지, `c_card.js` 버튼, 메일 문구. 예전 기록은 화면에서 관심 → 승인, 제외 → 탈락(`_helpers.js` normDecision, report.html LEGACY와 같음). ④는 예전 '제외'만 뺌(탈락은 기록만) |
 | 2026-12-14 | 승재 | **지민 요청 2개:** 리포트 데이터 `top[].product`(그 실행 candidates의 대표 제품), 판정 프롬프트에 "one_line에 숫자 쓰지 않기" |
+| 2026-12-14 | 승재 | **리포트 화면 = card/report.html (지민 요청):** `build.py`가 파일을 `r_report.js`에 문자열로 넣고, 리포트는 `window.REPORT`(+ `approve_url`)를 화면 스크립트 앞에 넣어 돌려줌. 파일이 없을 때(로컬 테스트)만 예전 임시 화면 |

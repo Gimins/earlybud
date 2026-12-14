@@ -11,6 +11,10 @@ NS = uuid.NAMESPACE_URL
 
 def js(name, helpers=True):
     code = (HERE / 'src' / name).read_text()
+    # 리포트 화면: 지민님 card/report.html을 문자열로 넣는다 (손으로 붙이면 따옴표·${}가 깨져서, 12/14)
+    if "const REPORT_HTML = ''; // @report_html" in code:
+        html = (HERE.parent.parent / 'card' / 'report.html').read_text()
+        code = code.replace("const REPORT_HTML = ''; // @report_html", 'const REPORT_HTML = ' + json.dumps(html, ensure_ascii=False) + ';', 1)
     return (HELP + '\n' + code) if helpers else code
 
 
