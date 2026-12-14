@@ -166,8 +166,14 @@ const ytBigLimit = req => COLLECT.yt_big_per_16w * (req.win_weeks || 16) / 16;
 // 단 최근 3주만 받는 검색(Y7)은 예전처럼 2배 기준 (12/14 여은): 3주 기준은 약 94개라, 막 뜨는 브랜드는 영상이 최근 며칠에 몰려 추정이 부풀어
 //   첫 페이지만으로 큰 브랜드가 됨 (메노킨 백테스트 54주를 라이브 규칙으로: 2025-03-31 주 추정 100 > 94로 빠짐, 실제 3주 75개·16주 116개).
 //   3주 검색은 몇 쪽 안 돼서 끝까지 받아 확인해도 예산이 거의 안 늘어남. 끝까지 받아 기준을 넘으면 그때 큰 브랜드(s3_brand_rows.js)
-const ytBigEarlyLimit = req => ytBigLimit(req) * ((req.win_weeks || 16) < 16 ? 2 : 1);
-const ytBigEarly = (req, page) => req.term_rank === 0 && ytEstimate(req, page) > ytBigEarlyLimit(req);
+// 큰 브랜드인가: n = 이 검색에서 센(또는 추정한) 세는 기간의 영상 수, mult = 여유 배수.
+// 최근 3주만 세는 검색(count_from)은 저장된 앞 13주(prev_count)를 더한 16주 합계로 500개와 비교 (12/14 승재):
+//   최근 3주만으로 보면(3주 94개) 막 뜨는 브랜드가 16주 합계 250개인데도 큰 브랜드로 빠졌음(처음 보는 브랜드였다면 500 미만)
+const ytOverBig = (req, n, mult = 1) => req.count_from
+  ? num(req.prev_count, 0) + n > COLLECT.yt_big_per_16w * mult
+  : n > ytBigLimit(req) * mult;
+// 첫 페이지 추정만으로 바로 큰 브랜드: 16주 검색은 500 초과(S2), 최근 3주만 세는 검색은 16주 합계 1,000 초과(여은 12/14 2배 여유 유지)
+const ytBigEarly = (req, page) => req.term_rank === 0 && ytOverBig(req, ytEstimate(req, page), req.count_from || (req.win_weeks || 16) < 16 ? 2 : 1);
 // 한국어 콘텐츠: 제목·설명에 한글이 한 글자라도 있으면 (Y2)
 const hasKorean = s => /[\uac00-\ud7a3]/.test(String(s ?? ''));
 const brandTerms = b => [...new Set([b.brand, ...(b.search_terms || [])].map(s => String(s ?? '').trim()).filter(Boolean))];

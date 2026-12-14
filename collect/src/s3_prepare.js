@@ -36,7 +36,9 @@ const allTerms = inp.brands.map(brandTerms);
 const plan = inp.brands.map(b => {
   const pw = prevWeeks.get(keyOf(b.brand));
   const incremental = live && older.length > 0 && !!pw && older.every(w => pw.has(w));
-  return { incremental, wins: chunks }; // 라이브는 chunks = 16주 하나. 지난주에도 센 브랜드도 16주 기간으로 검색하고 최근 3주만 셈 (12/14)
+  // 저장된 앞 13주 영상 수: 큰 브랜드 판정을 16주 합계(저장된 13주 + 이번에 센 3주)로 (12/14)
+  const prev_count = incremental ? older.reduce((t, w) => t + (pw.get(w) || 0), 0) : 0;
+  return { incremental, wins: chunks, prev_count }; // 라이브는 chunks = 16주 하나. 지난주에도 센 브랜드도 16주 기간으로 검색하고 최근 3주만 셈 (12/14)
 });
 
 let left = live ? Math.floor(ytLiveBudget(inp) / 100) : Infinity;
@@ -49,7 +51,8 @@ for (let rank = 0; rank <= maxRank; rank++) {
     for (const w of plan[bi].wins) {
       if (left < 1) return; // 예산 끝: 이 검색은 하지 않음 (브랜드명 검색이 빠지면 ③ 브랜드 행에서 실패 처리)
       left--;
-      out.push({ json: ytReqFor(b, bi, rank, t, w, plan[bi].incremental, plan[bi].incremental ? recent : w) });
+      out.push({ json: { ...ytReqFor(b, bi, rank, t, w, plan[bi].incremental, plan[bi].incremental ? recent : w),
+        ...(plan[bi].incremental ? { prev_count: plan[bi].prev_count } : {}) } });
     }
   });
 }

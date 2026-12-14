@@ -308,6 +308,20 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   assert.deepEqual(mv7.slice(0, 13), Array(13).fill(7)); assert.equal(mv7.slice(13).reduce((a, x) => a + x, 0), 80);
   assert(h7.usage.youtube_units <= 3 * 100 + 10, h7.usage.youtube_units); // 첫 페이지 + 다음 1~2쪽에서 멈춤 (16주 전체면 10쪽)
   ok(`v3 (12/14): 최근 3주만 셀 때도 16주 기간으로 검색하고 3주 전을 지나면 멈춤, 3주 영상만 셈 (검색 ${Math.floor(h7.usage.youtube_units / 100)}번, 옛 영상 520개는 큰 브랜드 판정에 안 씀)`);
+  // 12/14 승재: 최근 3주만 세는 브랜드도 큰 브랜드는 16주 합계(저장된 13주 + 센 3주)로 500개
+  //   막 뜨는 브랜드 A: 앞 13주 130개(주 10개) + 최근 3주 120개 = 250개 → 큰 브랜드 아님 (예전엔 3주 120 > 94로 빠짐)
+  const prevA = WK.slice(0, 13).map(w => ({ brand: '메노킨', week_start: w, source: 'youtube', metric: 'mentions', value: 10, count_method: E.COLLECT.yt_count_method }));
+  const rA = Array.from({ length: 120 }, (_, k) => ({ id: `a${k}`, brandText: '메노킨', date: addDays(WK[13], k % 21), title: '메노킨 버블팩', desc: '' }));
+  const oA = WK.slice(0, 13).flatMap((w, i) => Array.from({ length: 10 }, (_, k) => ({ id: `ao${i}_${k}`, brandText: '메노킨', date: addDays(w, k % 7), title: '메노킨 팩', desc: '' })));
+  const yA = await E.collectBrands({ ...live, brands: [{ brand: '메노킨', search_terms: ['메노킨'] }], _prev_weekly: prevA }, fakeHttp({ videos: [...rA, ...oA], datalab: { '메노킨': {} } }));
+  assert.equal(yA.nodes['③ 준비'][0].json.prev_count, 130);
+  assert.equal(yA.results[0].status, 'ok'); assert.equal(yA.results[0].yt_big, 0);
+  assert.equal(yA.weekly.filter(x => x.metric === 'mentions').reduce((t, x) => t + x.value, 0), 250);
+  // 같은 최근 3주 120개라도 앞 13주가 400개면 16주 520개 → 큰 브랜드
+  const prevB = prevA.map(r => ({ ...r, value: 31 }));
+  const yB = await E.collectBrands({ ...live, brands: [{ brand: '메노킨', search_terms: ['메노킨'] }], _prev_weekly: prevB }, fakeHttp({ videos: [...rA, ...oA], datalab: { '메노킨': {} } }));
+  assert(yB.results[0].yt_big > 500, yB.results[0].yt_big);
+  ok('최근 3주만 세는 브랜드도 큰 브랜드는 16주 합계로: 13주 130 + 3주 120 = 250은 점수에 넣고, 13주 403 + 3주 120 = 523은 큰 브랜드');
 
   // Y5: 예산(85번)을 첫 페이지가 다 쓰면 다음 페이지가 필요한 검색은 버림, 브랜드명 검색을 못 하면 실패
   const YB = E.COLLECT.yt_live_budget_units / 100;

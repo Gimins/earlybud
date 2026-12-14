@@ -51,15 +51,15 @@ ytReq.forEach((req, ri) => {
   if (!ps.length && !unpaired.length) { b.errs.youtube.push(`${req.window}: 응답 없음`); return; }
   const bad = ps.find(p => isErr(p));
   if (bad) { b.errs.youtube.push(`${req.window}: ${errText(bad)}`); return; }
-  if (live && ytBigEarly(req, ps[0])) { b.big = Math.max(b.big || 0, ytEstimate(req, ps[0])); return; } // Y4: 첫 페이지로 이미 기준 초과(S2, 3주 검색은 2배)
+  if (live && ytBigEarly(req, ps[0])) { b.big = Math.max(b.big || 0, num(req.prev_count, 0) + ytEstimate(req, ps[0])); return; } // Y4: 첫 페이지로 이미 기준 초과(S2, 3주 검색은 2배)
   const last = ps[ps.length - 1];
   const items = ps.flatMap(p => p.items || []);
   const done = ytDone(req, last);
   // 최근 3주만 세는 검색(count_from)은 16주 기간으로 받아 3주 전보다 옛 영상도 섞여 옴 → 개수는 세는 기간 것만
   const inWin = req.count_from ? items.filter(v => String((v.snippet || {}).publishedAt || '') >= req.count_from).length : items.length;
   const capped = ps.length >= COLLECT.yt_max_pages && !done;
-  if (capped || (live && inWin > ytBigLimit(req))) {
-    if (live) { b.big = Math.max(b.big || 0, inWin); return; } // Y4
+  if (capped || (live && ytOverBig(req, inWin))) {
+    if (live) { b.big = Math.max(b.big || 0, num(req.prev_count, 0) + inWin); return; } // Y4 (최근 3주만 세면 16주 합계)
     b.errs.youtube.push(`${req.window}: 500개를 넘어 잘림 (yt_window_weeks를 줄여 다시)`); return;
   }
   if (!done) { // Y5: 예산 때문에 다음 페이지를 다 못 받음 → 이 검색은 버림

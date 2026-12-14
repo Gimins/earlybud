@@ -30,7 +30,7 @@ reqs.forEach((r, ri) => {
   //   다음 페이지가 남아 그 검색을 통째로 버리게 되니 여유 1페이지를 더 얹음 (12/9 은지: 넘버즈인)
   const base = Math.min(MAXP, Math.max(1, Math.ceil(est / 50) - 1));
   need.push({ ri, base, spare: live ? Math.min(MAXP, base + 1) : MAXP, rank: r.term_rank, est,
-              bigSuspect: r.term_rank === 0 && est > ytBigLimit(r) });
+              bigSuspect: r.term_rank === 0 && ytOverBig(r, est) });
 });
 need.sort((a, b) => a.rank - b.rank || a.base - b.base || a.ri - b.ri);
 
