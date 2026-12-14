@@ -142,7 +142,11 @@ const ytLiveBudget = inp => {
 const ytBigLimit = req => COLLECT.yt_big_per_16w * (req.win_weeks || 16) / 16;
 // 추정치가 기준을 넘으면 더 받지 않고 바로 큰 브랜드 (12/12 승재 제안 S2: 예전엔 2배 기준이라 500~1,000개 브랜드에 9페이지씩 배정하느라
 // 다른 브랜드가 예산 부족으로 실패. 12/12 시뮬레이션: 첫 주 실패 16 → 5(추정 수정과 함께), 500 미만을 큰 브랜드로 잘못 뺀 것은 합성 숫자 탓 1건뿐)
-const ytBigEarly = (req, page) => req.term_rank === 0 && ytEstimate(req, page) > ytBigLimit(req);
+// 단 최근 3주만 받는 검색(Y7)은 예전처럼 2배 기준 (12/14 여은): 3주 기준은 약 94개라, 막 뜨는 브랜드는 영상이 최근 며칠에 몰려 추정이 부풀어
+//   첫 페이지만으로 큰 브랜드가 됨 (메노킨 백테스트 54주를 라이브 규칙으로: 2025-03-31 주 추정 100 > 94로 빠짐, 실제 3주 75개·16주 116개).
+//   3주 검색은 몇 쪽 안 돼서 끝까지 받아 확인해도 예산이 거의 안 늘어남. 끝까지 받아 기준을 넘으면 그때 큰 브랜드(s3_brand_rows.js)
+const ytBigEarlyLimit = req => ytBigLimit(req) * ((req.win_weeks || 16) < 16 ? 2 : 1);
+const ytBigEarly = (req, page) => req.term_rank === 0 && ytEstimate(req, page) > ytBigEarlyLimit(req);
 // 한국어 콘텐츠: 제목·설명에 한글이 한 글자라도 있으면 (Y2)
 const hasKorean = s => /[\uac00-\ud7a3]/.test(String(s ?? ''));
 const brandTerms = b => [...new Set([b.brand, ...(b.search_terms || [])].map(s => String(s ?? '').trim()).filter(Boolean))];

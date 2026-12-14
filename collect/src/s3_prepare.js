@@ -36,9 +36,9 @@ const plan = inp.brands.map(b => {
   const pw = prevWeeks.get(keyOf(b.brand));
   const incremental = live && older.length > 0 && !!pw && older.every(w => pw.has(w));
   // 브랜드명 검색의 다음 페이지 몫: 16주 전체면 yt_next_reserve_per_full페이지, 최근 3주만이면 지난 기록의 최근 3주 언급 수로
-  // (검색 결과는 센 언급보다 많아서 25% 얹어 50개마다 1페이지, 첫 페이지 몫은 뺌). 큰 브랜드 기준을 넘던 브랜드는 첫 페이지로 바로 큰 브랜드라 0
+  // (검색 결과는 센 언급보다 많아서 25% 얹어 50개마다 1페이지, 첫 페이지 몫은 뺌). 첫 페이지로 바로 큰 브랜드가 될 브랜드(3주 검색은 기준 2배)는 0
   const lastSum = incremental ? [...pw.keys()].sort().slice(-COLLECT.yt_recent_weeks).reduce((s, w) => s + pw.get(w), 0) : 0;
-  const bigEarly = lastSum > ytBigLimit({ win_weeks: recent.length }); // S2(12/12): 기준을 넘으면 첫 페이지로 바로 큰 브랜드라 다음 쪽 몫 0
+  const bigEarly = lastSum > ytBigEarlyLimit({ win_weeks: recent.length }); // 첫 페이지로 바로 큰 브랜드가 될 만큼이면 다음 쪽 몫 0 (3주 검색은 2배 기준, 12/14)
   const reserve = !live ? 0 : !incremental ? chunks.length * (COLLECT.yt_next_reserve_per_full || 0)
     : bigEarly ? 0 : Math.min(COLLECT.yt_max_pages - 1, Math.max(0, Math.ceil(lastSum * 1.25 / 50) - 1));
   return { incremental, wins: incremental ? [recent] : chunks, reserve };

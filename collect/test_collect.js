@@ -165,8 +165,8 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
     const prev = n => wk.map(w => ({ brand: '브랜드0', week_start: w, source: 'youtube', metric: 'mentions', value: n, count_method: E.COLLECT.yt_count_method }));
     const P3 = v => E.runCode('s3_prepare.js', { '받기': [{ json: { mode: 'live', weeks: wk, brands: [{ brand: '브랜드0', search_terms: Array.from({ length: 80 }, (_, k) => `브랜드0 제품${k}`) }] } }],
       'weekly 읽기 (지난 수집)': prev(v).map(json => ({ json })) }).length;
-    assert.equal(P3(5), budget); assert.equal(P3(25), budget - 1); assert.equal(P3(40), budget);
-    ok('최근 3주만 받는 브랜드: 언급이 적으면 몫 0, 3주 75개면 1페이지 남김, 3주 120개(큰 브랜드 기준 초과, S2)면 첫 페이지로 끝나니 0');
+    assert.equal(P3(5), budget); assert.equal(P3(25), budget - 1); assert.equal(P3(40), budget - 2); assert.equal(P3(70), budget);
+    ok('최근 3주만 받는 브랜드: 언급이 적으면 몫 0, 3주 75개면 1페이지, 3주 120개(기준 94 초과·2배 미만)면 끝까지 받아 확인하게 2페이지, 3주 210개(2배 초과)면 첫 페이지로 끝나니 0');
     // 4) ③ 예산 = min(7,000, 하루 한도 − 오늘 이미 쓴 유닛 − 여유) (12/13 은지 제안)
     const P4 = used => E.runCode('s3_prepare.js', { '받기': [{ json: { mode: 'live', weeks: wk, yt_used_units: used, brands: br(30).map(b => ({ ...b, search_terms: [...b.search_terms, ...Array.from({ length: 5 }, (_, k) => `${b.brand} 제품${k}`)] })) } }] }).length;
     // 첫 페이지 수 = 예산 − 다음 페이지 몫(브랜드명 검색 30개 × 1)
@@ -217,7 +217,7 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   const hr = fh.results.find(x => x.brand === '대형');
   assert(hr.yt_big > 1000); assert(!fh.nodes['③ 다음 쪽 계획'].some(i => i.json.fetch && i.json.brand === '대형'));
   assert.equal(hb.usage.youtube_units, 300 + 1, '첫 페이지 3번(대형·대형 팩·메노킨) + videos.list 1번만, 다음 페이지 안 받음');
-  ok('Y4: 첫 페이지 날짜로 본 추정이 기준의 2배를 넘으면 더 받지 않고 바로 큰 브랜드 (한도 절약)');
+  ok('Y4: 첫 페이지 날짜로 본 추정이 기준을 크게 넘으면 더 받지 않고 바로 큰 브랜드 (한도 절약)');
   // 12/12 S2: 추정이 기준(16주 500개)만 넘어도 바로 큰 브랜드 (예전 2배 기준이면 500~1,000개 브랜드에 9페이지씩 쓰느라 다른 브랜드가 실패)
   const mid = Array.from({ length: 700 }, (_, i) => ({ id: `m${i}`, brandText: '중대형', date: addDays('2026-08-17', Math.floor(i * 111 / 700)), title: '중대형 팩', desc: '' }));
   const mb = fakeHttp({ videos: mid, datalab: { '중대형': {}, '메노킨': {} } });
@@ -227,6 +227,21 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   assert(!fm.nodes['③ 다음 쪽 계획'].some(i => i.json.fetch && i.json.brand === '중대형'));
   assert.equal(mb.usage.youtube_units, 200 + 1, '첫 페이지 2번(중대형·메노킨) + videos.list 1번만');
   ok('S2 (12/12): 추정이 16주 500개를 넘으면(1,000 미만이어도) 다음 페이지 없이 바로 큰 브랜드');
+  // 12/14 여은: 최근 3주만 받는 검색은 2배 기준 — 막 뜨는 브랜드는 영상이 최근에 몰려 추정이 부풀어서
+  {
+    const tools = new Function(fs.readFileSync(path.join(E.ROOT, 'n8n', 'dev', 'src', '_helpers.js'), 'utf8') + '\n'
+      + fs.readFileSync(path.join(__dirname, 'src', '_collect.js'), 'utf8') + '\nreturn { ytEstimate, ytBigEarly };')();
+    const req = { term_rank: 0, win_weeks: 3, publishedAfter: '2026-11-15T15:00:00Z', publishedBefore: '2026-12-06T15:00:00Z' };
+    // 메노킨 2025-03-31 주 모양: 3주에 75개인데 최근 10일에 50개가 몰림 → 추정 약 100 (3주 기준 약 94)
+    const page = { nextPageToken: 'x', items: Array.from({ length: 50 }, (_, k) => ({ snippet: { publishedAt: new Date(Date.parse(req.publishedBefore) - (k + 0.5) * 10 * 864e5 / 50).toISOString() } })) };
+    const est = tools.ytEstimate(req, page);
+    assert(est > 94 && est < 188, est);
+    assert.equal(tools.ytBigEarly(req, page), false, '3주 검색은 추정 188개(기준 2배)까지는 끝까지 받아 확인');
+    const req16 = { ...req, win_weeks: 16, publishedAfter: '2026-08-16T15:00:00Z' }; // 같은 첫 페이지를 16주 검색으로 보면 추정 약 560 (500 초과, 1,000 미만)
+    assert(tools.ytEstimate(req16, page) > 500 && tools.ytEstimate(req16, page) < 1000);
+    assert.equal(tools.ytBigEarly(req16, page), true, '16주 검색은 S2대로 500 초과면 바로');
+    ok(`최근 3주 검색은 2배 기준 (12/14): 급상승 브랜드 추정 ${est}개 > 3주 기준 94개여도 끝까지 받아 확인 (메노킨 2025-03-31 주 오판 막기)`);
+  }
   // 12/12 추정 수정: YouTube가 최신순 첫 페이지에 옛 영상을 몇 개 섞어 줘도 추정이 작아지지 않게 (5번째로 오래된 날짜)
   {
     const tools = new Function(fs.readFileSync(path.join(E.ROOT, 'n8n', 'dev', 'src', '_helpers.js'), 'utf8') + '\n'
