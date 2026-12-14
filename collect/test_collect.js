@@ -246,6 +246,18 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   assert(hr.yt_big > 1000); assert(![...fh.nodes['③ 다음 쪽 계획'], ...fh.nodes['③ 이어 받기 계획']].some(i => i.json.fetch && i.json.brand === '대형'));
   assert.equal(hb.usage.youtube_units, 200 + 1, '첫 페이지 2번(대형·메노킨) + videos.list 1번만. 다음 페이지도, 큰 브랜드의 제품명 검색(대형 팩)도 안 받음 (12/14)');
   ok('Y4: 첫 페이지 날짜로 본 추정이 기준을 크게 넘으면 더 받지 않고 바로 큰 브랜드 (한도 절약)');
+  // 12/14: 제품명 검색 오류(한도 초과)는 그 검색만 빼고 경고. 브랜드명 검색 오류는 그대로 실패
+  {
+    const pv = [{ id: 'q1', brandText: '메노킨', date: '2026-11-20', title: '메노킨 마스크', desc: '' }];
+    const fq = await E.collectBrands({ ...live, brands: [{ brand: '메노킨', search_terms: ['메노킨', '메노킨 쌀 팩'] }] }, fakeHttp({ videos: pv, datalab: { '메노킨': {} }, fail: { yt: '쌀 팩' } }));
+    const rq = fq.results[0];
+    assert.equal(rq.status, 'ok', rq.errors); assert(!/youtube/.test(rq.failed_sources)); assert(fq.weekly.some(x => x.metric === 'mentions'));
+    const pv2 = [...pv, { id: 'q2', brandText: '리터니티', date: '2026-11-20', title: '리터니티 팩', desc: '' }];
+    const fb = await E.collectBrands({ ...live, brands: [{ brand: '메노킨', search_terms: ['메노킨'] }, { brand: '리터니티', search_terms: ['리터니티'] }] },
+      fakeHttp({ videos: pv2, datalab: { '메노킨': {}, '리터니티': {} }, fail: { yt: '메노킨' } }));
+    assert(/youtube/.test(fb.results.find(x => x.brand === '메노킨').failed_sources)); assert.equal(fb.results.find(x => x.brand === '리터니티').status, 'ok');
+    ok('제품명 검색이 오류(한도 초과)여도 그 검색만 빼고 브랜드는 셈, 브랜드명 검색 오류는 실패 (12/14 케아나 나데시코)');
+  }
   // 12/12 S2: 추정이 기준(16주 500개)만 넘어도 바로 큰 브랜드 (예전 2배 기준이면 500~1,000개 브랜드에 9페이지씩 쓰느라 다른 브랜드가 실패)
   const mid = Array.from({ length: 700 }, (_, i) => ({ id: `m${i}`, brandText: '중대형', date: addDays('2026-08-17', Math.floor(i * 111 / 700)), title: '중대형 팩', desc: '' }));
   const mb = fakeHttp({ videos: mid, datalab: { '중대형': {}, '메노킨': {} } });

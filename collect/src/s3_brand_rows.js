@@ -32,9 +32,12 @@ ytReq.forEach((req, ri) => {
   if (req.term_rank === 0) b.rank0 = true;
   if (req.incremental) b.incremental = true;
   const ps = pages.get(ri) || [];
-  if (!ps.length && !unpaired.length) { b.errs.youtube.push(`${req.window}: 응답 없음`); return; }
+  // 브랜드명 검색이 오류면 그 브랜드 YouTube 실패. 다른 표기·제품명 검색 오류는 그 검색만 빼고 경고 (12/14: 케아나 나데시코가
+  //   브랜드명 검색은 끝까지 받았는데 '케아나 나데시코 쌀 팩' 검색이 한도 초과(429)라 브랜드 전체가 실패했음)
+  const fail = msg => (req.term_rank === 0 ? b.errs.youtube : b.warns).push(`${req.window}: ${msg}${req.term_rank === 0 ? '' : ' (이 검색어는 뺌)'}`);
+  if (!ps.length && !unpaired.length) { fail('응답 없음'); return; }
   const bad = ps.find(p => isErr(p));
-  if (bad) { b.errs.youtube.push(`${req.window}: ${errText(bad)}`); return; }
+  if (bad) { fail(errText(bad)); return; }
   if (live && ytBigEarly(req, ps[0])) { b.big = Math.max(b.big || 0, num(req.prev_count, 0) + ytEstimate(req, ps[0])); return; } // Y4: 첫 페이지로 이미 기준 초과(S2, 3주 검색은 2배)
   const last = ps[ps.length - 1];
   const items = ps.flatMap(p => p.items || []);
