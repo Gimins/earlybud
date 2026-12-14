@@ -77,7 +77,7 @@ node n8n/dev/test.js && node collect/test_collect.js
 | approvals | run_date, brand, decision, memo, who, decided_at | 카드 |
 | oy_ranking | key(= week_start\|rank), week_start, rank, rank_change, brand, product, product_id, price, rating, reviews, reviews_added, url, collected_at | WF-A 올영 랭킹 (여은 수집 코드) |
 
-- **weekly의 count_method·over_cap**: `count_method = v2`는 12/9 방식(검색어별, 한국어 영상만)으로 센 행이에요. 다음 주 ③은 이 행이 13주 다 있는 브랜드만 최근 3주만 다시 받아요. `metric = over_cap`은 '언급 매우 많음 = 큰 브랜드' 표시(지난주 행 하나)라 mentions 행이 없고 점수에서 빠져요.
+- **weekly의 count_method·over_cap**: `count_method = v3`는 지금 방식(검색어별, 한국어 영상만, 최근 3주만 셀 때도 16주 기간 검색, 12/14)으로 센 행이에요. v2는 다시 쓰지 않아요. 다음 주 ③은 이 행이 13주 다 있는 브랜드만 최근 3주만 다시 받아요. `metric = over_cap`은 '언급 매우 많음 = 큰 브랜드' 표시(지난주 행 하나)라 mentions 행이 없고 점수에서 빠져요.
 - **scores의 big_reason**: WF-B '이미 큰 브랜드'가 정한 이유(올영 Top100 최근 8주 중 n주 · 최고 n위 / YouTube 언급 매우 많음). 있으면 excluded = true.
 - **candidates**: SPEC에 칼럼이 정해져 있지 않아 새로 정했습니다. ③은 `selected = true`인 행의 `search_terms`(쉼표로 구분)를 검색어로 씁니다. `short_name = true`는 이름이 2글자 이하라 일반 단어와 겹칠 수 있다는 표시입니다.
 - **links의 description**: SPEC [4]에는 없지만 ⑤ 판정 입력에 "설명 앞부분"이 들어가서 추가를 제안합니다. 비어 있어도 동작합니다.

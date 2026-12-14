@@ -22,7 +22,9 @@ const COLLECT = {
   yt_recent_weeks: 3,
   yt_big_per_16w: 500,
   yt_max_pages: 10,
-  yt_count_method: 'v2',     // weekly 행의 count_method. 이 값인 행만 다음 주에 다시 씀 (옛 방식으로 센 주와 섞지 않게)
+  // weekly 행의 count_method. 이 값인 행만 다음 주에 다시 씀 (옛 방식으로 센 주와 섞지 않게)
+  // v3 (12/14 승재): 최근 3주만 다시 받을 때도 16주 기간으로 검색 (v2는 3주 기간 검색이라 같은 주가 19% 더 나와 G가 부풂)
+  yt_count_method: 'v3',
   links_per_source: 20,      // ③ 근거 링크: 소스(youtube / naver_blog / naver_cafe)마다 몇 개 (12/14 승재: 10 → 20)
   desc_chars: 300,           // links·posts의 description 앞부분 길이
   // 브랜드명이 다른 뜻으로도 쓰여서, 같이 나와야 하는 단어 (SPEC 7장: 샤르드는 '멜라필'이나 '마스크'가 같이 있는 영상만)
@@ -117,13 +119,25 @@ const ytUrl = id => `https://www.youtube.com/watch?v=${id}`;
 // 실행되지 않은 노드(IF로 건너뛴 쪽)를 읽으면 n8n이 오류를 내므로 빈 목록으로
 const safeAll = name => { try { return $(name).all(); } catch (e) { return []; } };
 // ③ YouTube 검색 요청 하나 (③ 준비·③ 다음 쪽 계획이 같이 씀). w = 검색 기간의 월요일들
-const ytReqFor = (b, bi, rank, t, w, incremental) => ({
+// cw = 세는 주 (지난주에도 센 브랜드는 최근 3주). 12/14 승재: 검색 기간은 언제나 w(16주) — YouTube는 기간을 좁히면
+//   같은 주 영상을 더 많이 줘서(12/12 실측: 같은 3주가 3주 검색 171개 vs 16주 검색 144개, +19%) 3주 검색 숫자와
+//   16주 검색 숫자를 섞으면 G가 부풂. 최근 3주만 셀 때는 최신순으로 count_from(3주 전)을 지날 때까지만 받는다.
+//   win_weeks·추정·큰 브랜드 기준은 세는 주(cw) 기준 (12/14 여은: 3주 검색은 바로 판정 2배)
+const ytReqFor = (b, bi, rank, t, w, incremental, cw = w) => ({
   brand_no: bi, brand: String(b.brand).trim(), term_rank: rank, incremental,
-  window: `${w[0]}~${addDays(w[w.length - 1], 6)} "${t}"`, win_weeks: w.length,
+  window: `${cw[0]}~${addDays(cw[cw.length - 1], 6)} "${t}"${cw.length < w.length ? ` (${w.length}주 기간 검색)` : ''}`,
+  win_weeks: cw.length,
   q: t,
   publishedAfter: kstStartUTC(w[0]),
   publishedBefore: kstStartUTC(addDays(w[w.length - 1], 7)),
+  ...(cw.length < w.length ? { count_from: kstStartUTC(cw[0]) } : {}),
 });
+// 최근 몇 주만 세는 검색(count_from)이 그 날짜를 지났나: 페이지에 그보다 옛 영상이 5개 이상 (YouTube가 최신순에도
+//   옛 영상을 몇 개 섞어 줘서 4개까지는 무시, ytEstimate와 같은 이유). n8n '③ YouTube 다음 쪽'도 같은 조건으로 멈춤
+const ytPassed = (req, page) => !!(req && req.count_from) &&
+  ((page && page.items) || []).filter(v => String((v.snippet || {}).publishedAt || '') < req.count_from).length >= 5;
+// 이 검색은 더 받을 게 없나 (다음 페이지가 없거나, 세는 기간을 다 지났거나)
+const ytDone = (req, page) => !page || !page.nextPageToken || ytPassed(req, page);
 // 브랜드 검색어 변형: 브랜드명 + search_terms, 중복·빈 값 제거
 // ③ YouTube 검색 1번(req)의 기간 전체 결과 수 추정: 결과는 최신순이라 첫 페이지의 오래된 날짜로 '50개가 며칠에 걸쳐 있나'를 본다.
 // 가장 오래된 날짜가 아니라 5번째로 오래된 날짜: YouTube가 최신순 첫 페이지에도 옛 영상을 몇 개 섞어 줘서(12/12 실측: 실패 14개 중 13개)
@@ -132,7 +146,7 @@ const ytReqFor = (b, bi, rank, t, w, incremental) => ({
 function ytEstimate(req, page) {
   const its = (page && page.items) || [];
   if (!page || !page.nextPageToken) return its.length;
-  const t0 = Date.parse(req.publishedAfter), t1 = Date.parse(req.publishedBefore);
+  const t0 = Date.parse(req.count_from || req.publishedAfter), t1 = Date.parse(req.publishedBefore); // 세는 기간의 결과 수
   const ds = its.map(v => Date.parse(v.snippet && v.snippet.publishedAt)).filter(x => !isNaN(x));
   const old = ds.sort((x, y) => x - y)[Math.min(4, ds.length - 1)]; // 5번째로 오래된 날짜 (튀는 옛 영상 4개까지 무시)
   const covered = Math.max(864e5, t1 - Math.max(ds.length ? old : t0, t0));

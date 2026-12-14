@@ -170,7 +170,8 @@ def http_more(w, name, url, query, pos):
             'parameters': {'parameters': [{'name': 'pageToken', 'value': '={{ $response.body.nextPageToken }}'}]},
             'paginationCompleteWhen': 'other',
             # $pageCount는 첫 페이지를 받은 뒤 1 (12/9 서버 시험: '+ 1'이면 한 페이지씩 모자람)
-            'completeExpression': '={{ !$response.body.nextPageToken || $pageCount >= $json.pages }}',
+            # 최근 3주만 세는 검색(count_from)은 3주 전보다 옛 영상이 5개 이상 나오면 멈춤 (_collect.js ytPassed와 같은 조건, 12/14)
+            'completeExpression': "={{ !$response.body.nextPageToken || $pageCount >= $json.pages || (!!$json.count_from && ($response.body.items || []).filter(v => String((v.snippet || {}).publishedAt || '') < $json.count_from).length >= 5) }}",
             'limitPagesFetched': True, 'maxRequests': 9, 'requestInterval': 200}}}},
         pos, credentials=CRED['youtube'], onError='continueRegularOutput', **RETRY)
 

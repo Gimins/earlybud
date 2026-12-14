@@ -21,7 +21,7 @@ const need = [];
 const bigBrands = new Set();
 reqs.forEach((r, ri) => {
   const p = first.get(ri);
-  if (!p || isErr(p) || !p.nextPageToken) return;
+  if (!p || isErr(p) || ytDone(r, p)) return; // 다음 페이지가 없거나 최근 3주만 세는 검색이 이미 3주 전을 지남
   const est = ytEstimate(r, p);
   if (live && ytBigEarly(r, p)) { bigBrands.add(r.brand_no); return; } // Y4: 바로 큰 브랜드
   // 백테스트는 예산 제한이 없으니 추정과 상관없이 끝까지(최대 페이지) 받는다. 추정이 실제보다 작으면

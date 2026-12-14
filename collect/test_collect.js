@@ -276,13 +276,13 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   const y2 = await E.collectBrands({ ...live, brands: [{ brand: '에가', search_terms: ['에가'] }] }, fakeHttp({ videos: kr, datalab: { '에가': {} } }));
   assert.equal(y2.results[0].yt_matched, 2);
   assert.equal(y2.weekly.filter(x => x.metric === 'mentions').reduce((a, x) => a + x.value, 0), 2);
-  assert(y2.weekly.filter(x => x.metric === 'mentions').every(x => x.count_method === 'v2'));
+  assert(y2.weekly.filter(x => x.metric === 'mentions').every(x => x.count_method === E.COLLECT.yt_count_method));
   assert(!y2.links.some(l => l.url.includes('k2')));
   ok('Y2: 한글이 없는 영상(해외 동명이인)은 세지 않음, 설명에만 한글이 있어도 셈, 근거 링크도 한국어만');
 
   // Y7: 지난 v2 기록이 13주 다 있으면 최근 3주만 검색하고 그 전 주는 기록을 씀
   const WK = ctx.period.weeks;
-  const prev = WK.slice(0, 13).map((w, i) => ({ brand: '메노킨', week_start: w, source: 'youtube', metric: 'mentions', value: 7, count_method: 'v2' }));
+  const prev = WK.slice(0, 13).map((w, i) => ({ brand: '메노킨', week_start: w, source: 'youtube', metric: 'mentions', value: 7, count_method: E.COLLECT.yt_count_method }));
   const recentVids = WK.slice(13).map((w, i) => ({ id: `r${i}`, brandText: '메노킨', date: addDays(w, 1), title: '메노킨 버블팩', desc: '' }));
   const y7 = await E.collectBrands({ ...live, brands: [{ brand: '메노킨', search_terms: ['메노킨'] }], _prev_weekly: prev }, fakeHttp({ videos: recentVids, datalab: { '메노킨': {} } }));
   assert.equal(y7.nodes['③ 준비'].length, 1); assert.equal(y7.nodes['③ 준비'][0].json.win_weeks, 3);
@@ -293,7 +293,21 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   assert.equal(y7old.nodes['③ 준비'][0].json.win_weeks, 16); assert.equal(y7old.results[0].yt_mode, 'full');
   const y7gap = await E.collectBrands({ ...live, brands: [{ brand: '메노킨', search_terms: ['메노킨'] }], _prev_weekly: prev.slice(1) }, fakeHttp({ videos: recentVids, datalab: { '메노킨': {} } }));
   assert.equal(y7gap.nodes['③ 준비'][0].json.win_weeks, 16);
-  ok('Y7: 지난 v2 기록이 다 있으면 최근 3주만 검색하고 그 전 13주는 기록으로, 옛 방식 기록뿐이거나 빈 주가 있으면 16주 전체');
+  ok('Y7: 지난 기록(같은 count_method)이 다 있으면 최근 3주만 세고 그 전 13주는 기록으로, 옛 방식 기록뿐이거나 빈 주가 있으면 16주 전체');
+  // 12/14 v3: 최근 3주만 셀 때도 검색 기간은 16주 (3주 기간 검색은 같은 주가 19% 더 나와 G가 부풂)
+  const q7 = y7.nodes['③ 준비'][0].json;
+  assert.equal(q7.publishedAfter, `${addDays(WK[0], -1)}T15:00:00Z`); assert.equal(q7.count_from, `${addDays(WK[13], -1)}T15:00:00Z`);
+  assert.equal(E.COLLECT.yt_count_method, 'v3');
+  // 최근 3주에 영상 80개(2쪽 분량, 3주 기준 94개 미만) + 그 전 13주에 매주 40개(520개): 3주 전을 지나면 멈추고, 3주 영상만 셈. 옛 영상 수로 큰 브랜드가 되지 않음
+  const r120 = Array.from({ length: 80 }, (_, k) => ({ id: `n${k}`, brandText: '메노킨', date: addDays(WK[13], k % 21), title: '메노킨 버블팩', desc: '' }));
+  const o520 = WK.slice(0, 13).flatMap((w, i) => Array.from({ length: 40 }, (_, k) => ({ id: `o${i}_${k}`, brandText: '메노킨', date: addDays(w, k % 7), title: '메노킨 팩', desc: '' })));
+  const h7 = fakeHttp({ videos: [...r120, ...o520], datalab: { '메노킨': {} } });
+  const y7b = await E.collectBrands({ ...live, brands: [{ brand: '메노킨', search_terms: ['메노킨'] }], _prev_weekly: prev }, h7);
+  const mv7 = y7b.weekly.filter(x => x.metric === 'mentions').sort((a, b) => a.week_start.localeCompare(b.week_start)).map(x => x.value);
+  assert.equal(y7b.results[0].status, 'ok'); assert.equal(y7b.results[0].yt_big, 0);
+  assert.deepEqual(mv7.slice(0, 13), Array(13).fill(7)); assert.equal(mv7.slice(13).reduce((a, x) => a + x, 0), 80);
+  assert(h7.usage.youtube_units <= 3 * 100 + 10, h7.usage.youtube_units); // 첫 페이지 + 다음 1~2쪽에서 멈춤 (16주 전체면 10쪽)
+  ok(`v3 (12/14): 최근 3주만 셀 때도 16주 기간으로 검색하고 3주 전을 지나면 멈춤, 3주 영상만 셈 (검색 ${Math.floor(h7.usage.youtube_units / 100)}번, 옛 영상 520개는 큰 브랜드 판정에 안 씀)`);
 
   // Y5: 예산(85번)을 첫 페이지가 다 쓰면 다음 페이지가 필요한 검색은 버림, 브랜드명 검색을 못 하면 실패
   const YB = E.COLLECT.yt_live_budget_units / 100;

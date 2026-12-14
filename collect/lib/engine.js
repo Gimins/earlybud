@@ -27,7 +27,7 @@ const asItems = arr => arr.map((json, i) => ({ json, pairedItem: { item: i } }))
 
 // HTTP Request 노드 흉내: 요청 item마다 call(json) → 응답 body. 실패는 { error } (onError: continueRegularOutput)
 // pages: 숫자 또는 (요청 json) => 숫자 — n8n 쪽은 completeExpression의 $json.pages
-async function httpNode(reqItems, call, { pages = 1 } = {}) {
+async function httpNode(reqItems, call, { pages = 1, stop = null } = {}) {
   const out = [];
   for (let i = 0; i < reqItems.length; i++) {
     const max = typeof pages === 'function' ? pages(reqItems[i].json) : pages;
@@ -39,7 +39,7 @@ async function httpNode(reqItems, call, { pages = 1 } = {}) {
       out.push({ json: body, pairedItem: { item: i } });
       token = body && body.nextPageToken;
       n++;
-    } while (token && n < max);
+    } while (token && n < max && !(stop && stop(reqItems[i].json, out[out.length - 1].json)));
   }
   return out;
 }
@@ -136,7 +136,9 @@ async function collectBrands(input, http) {
   nodes['③ YouTube 1쪽'] = await httpNode(nodes['③ 준비'], r => http.ytSearch(r, null));
   nodes['③ 다음 쪽 계획'] = runCode('s3_more_pages.js', nodes);
   const more = nodes['③ 다음 쪽 계획'].filter(i => i.json.fetch);  // IF 다음 쪽 받나
-  if (more.length) nodes['③ YouTube 다음 쪽'] = await httpNode(more, (r, tok) => http.ytSearch(r, tok || r.pageToken), { pages: r => r.pages });
+  if (more.length) nodes['③ YouTube 다음 쪽'] = await httpNode(more, (r, tok) => http.ytSearch(r, tok || r.pageToken), { pages: r => r.pages,
+    // n8n '③ YouTube 다음 쪽'의 멈춤 조건과 같게: 최근 3주만 세는 검색은 3주 전보다 옛 영상 5개 이상이면 멈춤
+    stop: (r, body) => !!r.count_from && ((body && body.items) || []).filter(v => String((v.snippet || {}).publishedAt || '') < r.count_from).length >= 5 });
   nodes['③ 영상 ID 묶기'] = runCode('s3_video_ids.js', nodes);
   nodes['③ 영상 정보'] = await httpNode(nodes['③ 영상 ID 묶기'], r => http.ytVideos(r));
   nodes['③ 데이터랩 요청'] = runCode('s3_datalab_requests.js', nodes);
