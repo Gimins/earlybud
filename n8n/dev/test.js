@@ -334,7 +334,7 @@ ok('요청: 첫날 4주를 1주씩, 평소 이틀치(하루 겹침)');
 const vid = (id, title, date, desc = '') => ({ id: { videoId: id }, snippet: { title, description: desc, publishedAt: `${date}T03:00:00Z`, channelTitle: 'ch' } });
 const yPages = [
   { json: { items: [vid('a', '메노킨 버블팩 후기', '2026-12-05'), vid('b', 'Best sheet mask', '2026-12-05', 'korean skincare'), vid('stored', '저장된 영상', '2026-12-05')], nextPageToken: 't' }, pairedItem: { item: 0 } },
-  { json: { items: [vid('a', '메노킨 버블팩 후기', '2026-12-05'), vid('c', '설명만 한글', '2026-12-06')] }, pairedItem: { item: 0 } },
+  { json: { items: [vid('a', '메노킨 버블팩 후기', '2026-12-05'), vid('c', '설명만 한글', '2026-12-06')], prevPageToken: 'p' }, pairedItem: { item: 0 } },
   { json: { error: { message: '403 quotaExceeded' } }, pairedItem: { item: 1 } },
 ];
 const yRun = (pages, stored, reqN = 2) => {
@@ -347,9 +347,20 @@ const yNew = yRun(yPages, [{ url: 'https://www.youtube.com/watch?v=stored' }, { 
 assert.deepEqual(yNew.posts.map(p => p.url.split('=')[1]), ['a', 'c', 'fail1'], '한글 없는 영상 제외, 같은 영상 한 번, 저장된 영상 제외, AI 실패 영상 다시');
 assert.deepEqual([yNew.stats.searches, yNew.stats.errors, yNew.stats.not_korean, yNew.stats.retry, yNew.stats.new_posts], [3, 1, 1, 1, 2]);
 assert.equal(yNew.posts[0].date, '2026-12-05');
-const yTrunc = yRun(Array.from({ length: 10 }, () => ({ json: { items: [], nextPageToken: 't' }, pairedItem: { item: 0 } })), [{}], 1)[0];
+const yTrunc = yRun(Array.from({ length: 10 }, (_, k) => ({ json: { items: [], nextPageToken: 't', ...(k ? { prevPageToken: 'p' } : {}) } })), [{}], 1)[0];
 assert.equal(yTrunc.stats.gaps.length, 1, '10쪽을 받고도 남으면 잘림 → 빈틈');
 assert.throws(() => yRun([{ json: { error: 'x' }, pairedItem: { item: 0 } }, { json: { error: 'y' }, pairedItem: { item: 1 } }], [{}]), /모두 실패/);
+// 12/13 실제 모양: 표시(pairedItem) 없이 4개 검색어의 쪽이 7·3·1·1개로 이어서 옴 → 검색어가 밀리지 않아야 함
+const pg = (q, n, k) => ({ json: { items: [vid(`${q}${k}`, `${q} 영상 ${k}`, '2026-12-05')], ...(k < n - 1 ? { nextPageToken: 't' } : {}), ...(k ? { prevPageToken: 'p' } : {}) } });
+const yMulti = yRun([7, 3, 1, 1].flatMap((n, r) => Array.from({ length: n }, (_, k) => pg(`q${r}_`, n, k))), [{}], 4)[0];
+assert.deepEqual(yMulti.stats.by_query.map(b => [b.searches, b.new_posts]), [[7, 7], [3, 3], [1, 1], [1, 1]], '검색어별 쪽 수·새 영상 수');
+assert(yMulti.posts.every(p => p.query && p.title.startsWith(`q${yDaily.findIndex(r => r.q === p.query)}_`)), '영상마다 제 검색어');
+assert.equal(yMulti.stats.gaps.length, 0);
+const yMis = yRun([pg('q0_', 2, 0), pg('q0_', 2, 1)], [{}], 2)[0];
+assert.equal(yMis.stats.gaps.length, 1, '요청 2개인데 결과 1묶음 → 빈틈(오류 메일)');
+const yErrMid = yRun([pg('q0_', 2, 0), pg('q0_', 2, 1), { json: { error: { message: '403' } } }, pg('q2_', 1, 0)], [{}], 3)[0];
+assert.deepEqual(yErrMid.stats.by_query.map(b => b.errors), [0, 1, 0], '가운데 검색어 실패는 그 검색어에만');
+ok('새 영상 고르기: 표시 없이 순서로 쪽→검색어 짝짓기 (12/13 검색어 밀림 수정)');
 ok('새 영상 고르기: 한글 영상만, 같은 영상 한 번, 저장분 제외, AI 실패 영상 다시, 검색 횟수 집계, 500개 잘림 확인');
 const yRows = run('f_yt_rows.js', {}, P([yNew], [{ output: { items: [{ post_id: 'p1', brands: [{ brand: '메노킨', as_written: '메노킨', product: '버블팩' }] }] } }]));
 assert.equal(yRows.length, 3); assert.equal(yRows[0].brands, '메노킨'); assert.equal(yRows[0].published_at, '2026-12-05'); assert.equal(yRows[0].status, 'ok');
