@@ -28,7 +28,7 @@ for (const it of $('weekly 읽기').all()) {
   if (r.source === 'naver_datalab' && r.metric === 'search_index') series.datalab[wi] = (series.datalab[wi] || 0) + val;
 }
 const approvals = $('approvals 읽기').all().map(i => i.json).filter(r => r.brand && keyOf(r.brand) === bk)
-  .map(r => ({ run_date: toDate(r.run_date), decision: r.decision, memo: r.memo, who: r.who, decided_at: r.decided_at }))
+  .map(r => ({ run_date: toDate(r.run_date), decision: normDecision(r.decision), memo: r.memo, who: r.who, decided_at: r.decided_at }))
   .sort((a, b) => a.run_date.localeCompare(b.run_date) || String(a.decided_at).localeCompare(String(b.decided_at)));
 const decisions = approvals.filter(r => r.run_date === run_date).map(({ run_date: _, ...r }) => r); // 이번 주
 const past_decisions = approvals.filter(r => r.run_date && r.run_date < run_date);                 // 지난주까지
@@ -84,9 +84,9 @@ ${past_decisions.length ? `<p><small>지난 결정: ${past_decisions.map(d => `$
 ${decisions.length ? `<p><small>기록: ${decisions.map(d => `${esc(d.who)} ${esc(d.decision)} (${esc(String(d.decided_at).slice(0, 16))})`).join(', ')}</small></p>` : ''}
 <form method="POST" action="${esc(CARD.approve_url)}">
 <input type="hidden" name="brand" value="${esc(CARD.brand)}"><input type="hidden" name="run_date" value="${esc(run_date)}">
-<label><input type="radio" name="decision" value="관심" required> 관심</label>
+<label><input type="radio" name="decision" value="승인" required> 승인</label>
 <label><input type="radio" name="decision" value="보류"> 보류</label>
-<label><input type="radio" name="decision" value="제외"> 제외</label><br><br>
+<label><input type="radio" name="decision" value="탈락"> 탈락</label><br><br>
 <input name="who" placeholder="이름" maxlength="40" required> <br><br>
 <textarea name="memo" placeholder="메모 (선택)" maxlength="500" rows="3" style="width:100%"></textarea><br><br>
 <button type="submit">기록하기</button>

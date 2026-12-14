@@ -42,5 +42,9 @@ const num = (v, d = null) => {
 };
 const list = v => String(v ?? '').split(/[,\n]/).map(s => s.trim()).filter(Boolean);
 const kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z', '+09:00');
+// MD 결정 이름 (12/13 지민 SPEC 6장): 승인 / 보류 / 탈락. 예전 기록은 화면에서 관심 → 승인, 제외 → 탈락으로 보임(card/report.html LEGACY와 같음).
+//   점수(④)는 예전 '제외' 기록만 다음 주에서 뺌. 탈락은 기록만 (s4_score.js는 원래 값 '제외'를 봄)
+const DECISIONS = ['승인', '보류', '탈락'];
+const normDecision = d => ({ 관심: '승인', 제외: '탈락' })[String(d ?? '').trim()] || String(d ?? '').trim();
 const round2 = x => (x == null || !isFinite(x)) ? null : Math.round(x * 100) / 100;
 // ── 공통 도구 끝 ──

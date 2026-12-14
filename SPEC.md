@@ -466,7 +466,7 @@ Top5 브랜드마다 LLM이 아래 형식으로 답합니다. 이 형식이 곧 
 
 - **리포트:** WF-C의 GET 웹훅(`/webhook/earlybud/report?run_date=`)이 verdicts·scores·approvals 탭을 읽어 HTML로 응답합니다. "최근 5주"는 요약 탭을 따로 두지 않고 이 코드가 계산합니다(시트 수식이 깨져도 리포트가 멈추지 않게). `run_date`를 빼면 가장 최근 주입니다. 브랜드를 누르면 아래 카드 주소로 갑니다. 화면 데이터는 `window.REPORT` 하나에 담기고 형식은 [`n8n/README.md`](n8n/README.md)의 "리포트 데이터"에 있습니다.
 - **카드:** WF-C의 GET 웹훅(`/webhook/earlybud/card?brand=&run_date=`)이 시트를 읽어 HTML로 응답합니다. 별도 앱은 만들지 않습니다. 카드 화면에 필요한 데이터는 페이지 안 `window.CARD` 하나에 담기고, 형식은 [`n8n/README.md`](n8n/README.md)의 "카드 데이터"에 있습니다.
-- **버튼:** 승인 / 보류 / 탈락 + 이름 + 메모를 POST 웹훅(`/webhook/earlybud/approve`)으로 보내고, approvals 탭에 기록합니다. 리포트에서는 페이지를 옮기지 않고 그 자리에서 보내고(같은 n8n 주소라 브라우저가 막지 않음) 버튼 상태만 바꿉니다. 카드의 폼은 지금처럼 "기록했습니다" 화면을 보여 줍니다. **지금 코드는 아직 관심 / 보류 / 제외**이고, 바꿀 곳은 10장 할 일 표에 있습니다.
+- **버튼:** 승인 / 보류 / 탈락 + 이름 + 메모를 POST 웹훅(`/webhook/earlybud/approve`)으로 보내고, approvals 탭에 기록합니다. 리포트에서는 페이지를 옮기지 않고 그 자리에서 보내고(같은 n8n 주소라 브라우저가 막지 않음) 버튼 상태만 바꿉니다. 카드의 폼은 지금처럼 "기록했습니다" 화면을 보여 줍니다. 12/14부터 코드도 승인 / 보류 / 탈락만 받습니다(`c_approve.js`). 예전 기록은 화면에서 관심 → 승인, 제외 → 탈락으로 보이고, 점수는 예전 '제외' 기록만 다음 주에서 뺍니다.
 - **주소 설정:** settings 탭 `webhook_base_url`에 `https://<n8n 주소>/webhook/earlybud`를 넣습니다. 메일의 리포트 링크, 리포트의 카드 링크, 카드의 버튼 주소가 이 값으로 만들어집니다.
 - **메일:** n8n은 메일 중계(Google Apps Script 웹 앱, `n8n/dev/mail_relay.gs`)에 HTTPS로 부탁하고, 웹 앱이 배포한 사람(승재)의 Gmail로 settings 탭 `mail_to`(쉼표로 구분한 주소)에 보냅니다. n8n 서버(Railway Hobby)는 메일 발송 포트(SMTP)가 막혀 있어서입니다(12/7 첫 정기 실행에서 메일이 실패해 확인). 중계 주소는 WF-B·WF-E 상수 노드 `mail_relay_url`, 비밀값은 n8n credential `mail_relay`와 웹 앱 스크립트 속성 `RELAY_SECRET`에만 둡니다. 웹 앱은 스크립트 속성 `ALLOWED_TO`의 주소로만 보냅니다. 본문은 HTML과 텍스트를 같이 보냅니다. 처음에는 Slack이었지만 팀원마다 Slack 워크스페이스가 달라 채널 하나로 모으기 어려워 메일로 바꿨습니다.
 
@@ -496,7 +496,7 @@ Top5 브랜드마다 LLM이 아래 형식으로 답합니다. 이 형식이 곧 
 | `s4_score.js` "라이브는 v2 숫자만" 검토, 메디힐·라네즈 재수집 결과 | 은지 | 12/14 전 | 진행 중 |
 | 리포트·카드 화면 디자인 (`window.REPORT`·`window.CARD`로 다시 그려 `card/`에 올림). 설계: [`card/DESIGN.md`](card/DESIGN.md) | 지민 | 12/14 주 초 (원래 12/7 주) | 화면 완료(`card/report.html`), n8n 연결 남음 |
 | 메일 디자인 (`n8n/dev/src/b_mail.js`, DESIGN.md "주간 메일") | 지민 (코드 반영은 승재와 맞춤) | 12/16 | 견본 완료(`card/mail.html`), `b_mail.js` 반영 남음 |
-| 결정 이름 바꾸기: `c_approve.js` 허용 값 승인·보류·탈락, `r_report.js` 집계 이름, `c_card.js` 버튼 | 지민 (승재 확인) | 12/16 | 남음 |
+| 결정 이름 바꾸기: `c_approve.js` 허용 값 승인·보류·탈락, `r_report.js` 집계 이름, `c_card.js` 버튼 | 지민 (승재 확인) | 12/16 | 완료 12/14 (승재) |
 | 리포트 데이터에 대표 제품 넣기: `window.REPORT.top[].product` (WF-C 리포트 쪽에서 candidates 읽기) | 승재 | 12/16 | 남음 |
 | (선택) 리포트 데이터에 16주 데이터 넣기: `window.REPORT.top[].series` = `{ youtube: [16개], datalab: [16개] }`. 없어도 화면이 카드에서 불러오지만, 넣으면 비교표 미니 차트가 바로 뜸 | 승재 | 12/16 | 남음 |
 | 현업 MD 섭외: 이름과 만날 날짜 | 지민 | 12/14 주 (원래 12/7 주) | 남음 |
@@ -593,3 +593,4 @@ YouTube 예산(`yt_live_budget_units` 8,500)과 여유(`yt_quota_margin` 300)는
 | 2026-12-14 | 승재 | **③ YouTube 이어 받기:** 1차는 브랜드명 다음 페이지를 추정만큼만, 그다음 '이어 받기 계획'(s3_continue.js)이 실제로 쓰고 남은 예산으로 덜 받은 브랜드명 검색을 다시 추정해 이어 받고, 남으면 제품명 검색. n8n SUB-3에 '③ 이어 받기 계획'·'이어 받기 받나'·'③ YouTube 이어 받기' 노드 추가. 12/14 저녁 재수집에서 85번 중 15번을 안 쓰고 4개 실패한 문제 |
 | 2026-12-14 | 승재 | **③·④ YouTube 두 숫자 (여은 수집·은지 점수 코드, 공유 필요):** 라이브 검색어는 브랜드명 + '브랜드 대표 제품'(② candidates `product`를 ③에 넘김). weekly ① `mentions`(브랜드명 검색만)·② `mentions_full`(+ 대표 제품). ④는 16주가 다 ②면 ②, 아니면 ① (`yt_basis`). 대표 제품 검색을 남는 예산으로만 해서 섞이면 G가 부풀던 문제(12/14 승재 키 시험 실측). 제품명 오류는 경고만 |
 | 2026-12-14 | 승재 | **리포트 '이미 큰 브랜드(참고)':** ②에서 미리 뺀 올영 큰 브랜드 중 원래 후보 30위 안(rank_score ≥ 뽑힌 브랜드 꼴찌)만 이름·이유로 추가(12/13 은지 질문). WF-C 리포트가 candidates를 읽음('candidates 읽기 (리포트)') |
+| 2026-12-14 | 승재 | **결정 이름 승인 / 보류 / 탈락 (지민 요청):** `c_approve.js`는 세 값만 받음(예전엔 관심/보류/제외만 받아 card/report.html 버튼이 400), `r_report.js` 집계·배지, `c_card.js` 버튼, 메일 문구. 예전 기록은 화면에서 관심 → 승인, 제외 → 탈락(`_helpers.js` normDecision, report.html LEGACY와 같음). ④는 예전 '제외'만 뺌(탈락은 기록만) |

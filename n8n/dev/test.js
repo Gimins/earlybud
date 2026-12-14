@@ -688,13 +688,15 @@ const CARDF = JSON.parse(cardFlash.html.match(/window\.CARD = (.*);<\/script>/)[
 assert(CARDF.risks.includes('반짝 의심'));
 assert(/⚠️[^<]*반짝 의심/.test(cardFlash.html));
 ok('카드: risks에 반짝 의심, 화면에 ⚠️ 표시');
-const ap = run('c_approve.js', { '승인 요청': [{ body: { brand: '메노킨', run_date: '2026-12-07', decision: '제외', who: '=HYPERLINK("x")', memo: '이미 입점' } }] }, [])[0];
+const ap = run('c_approve.js', { '승인 요청': [{ body: { brand: '메노킨', run_date: '2026-12-07', decision: '탈락', who: '=HYPERLINK("x")', memo: '이미 입점' } }] }, [])[0];
 assert(ap.ok);
 assert.equal(ap.row.who[0], "'");
 const apBad = run('c_approve.js', { '승인 요청': [{ body: { brand: '메노킨', run_date: '2026-12-07', decision: '삭제', who: 'a' } }] }, [])[0];
 assert(!apBad.ok);
-assert.equal(run('c_approve_row.js', { '승인 검사': [ap] }, [])[0].decision, '제외');
-ok('승인 기록: 값 검사, 시트 수식 막기');
+assert.equal(run('c_approve_row.js', { '승인 검사': [ap] }, [])[0].decision, '탈락');
+for (const d of ['승인', '보류']) assert(run('c_approve.js', { '승인 요청': [{ body: { brand: '메노킨', run_date: '2026-12-07', decision: d, who: 'a' } }] }, [])[0].ok);
+for (const d of ['관심', '제외']) assert(!run('c_approve.js', { '승인 요청': [{ body: { brand: '메노킨', run_date: '2026-12-07', decision: d, who: 'a' } }] }, [])[0].ok, `옛 이름 ${d}는 새로 받지 않음`);
+ok('승인 기록: 승인 / 보류 / 탈락만 받음(옛 관심·제외는 안 받음, 12/14), 시트 수식 막기');
 
 // 7-2. 리포트
 console.log('리포트');
@@ -722,16 +724,16 @@ assert.equal(R1.status, 200);
 const RP = JSON.parse(R1.html.match(/window\.REPORT = (.*);<\/script>/)[1]);
 assert.equal(RP.run_date, '2026-12-07', 'run_date 생략 시 최신');
 assert.deepEqual(RP.top.map(t => t.brand), ['메노킨', '리터니티', '바이오던스']);
-assert.equal(RP.top[0].decision, '관심');
+assert.equal(RP.top[0].decision, '승인', '옛 기록 관심은 승인으로 보임');
 assert.equal(RP.top[0].previous_decision.decision, '보류');
-assert.deepEqual(RP.tally, { 관심: 1, 보류: 1, 제외: 0, 미정: 1 });
+assert.deepEqual(RP.tally, { 승인: 1, 보류: 1, 탈락: 0, 미정: 1 });
 assert.deepEqual(RP.window.runs, ['2026-11-16', '2026-11-23', '2026-11-30', '2026-12-07']);
 assert(!RP.recent.some(r => r.brand === '옛브랜드'), '5주 밖은 빠짐');
 const men = RP.recent.find(r => r.brand === '메노킨'), sha = RP.recent.find(r => r.brand === '샤르드');
 assert.equal(RP.recent[0].brand, '메노킨', 'Top5에 많이 든 순');
 assert.equal(men.times_in_top, 4); assert.equal(men.first_in, '2026-11-16'); assert.equal(men.trend, 'up'); assert(men.in_this_week);
 assert.deepEqual(men.series.map(p => p.mentions_4w), [8, 12, 15, 20], 'backtest 점수는 안 섞임');
-assert.equal(sha.trend, 'down'); assert.equal(sha.last_decision.decision, '제외'); assert(sha.last_risks.includes('반짝 의심')); assert(!sha.in_this_week);
+assert.equal(sha.trend, 'down'); assert.equal(sha.last_decision.decision, '탈락', '옛 기록 제외는 탈락으로 보임'); assert(sha.last_risks.includes('반짝 의심')); assert(!sha.in_this_week);
 assert.equal(sha.card_url, 'https://n8n.example.com/webhook/earlybud/card?brand=' + encodeURIComponent('샤르드') + '&run_date=2026-11-23');
 assert.equal(RP.recent.find(r => r.brand === '리터니티').trend, 'new');
 const R2 = JSON.parse(rep({ run_date: '2026-11-23' }).html.match(/window\.REPORT = (.*);<\/script>/)[1]);

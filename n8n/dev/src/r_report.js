@@ -34,7 +34,7 @@ const decisionsOf = bk => [...latestBy.values()].filter(r => keyOf(r.brand) === 
   .sort((a, b) => toDate(a.run_date).localeCompare(toDate(b.run_date)) || String(a.decided_at).localeCompare(String(b.decided_at)));
 const lastDecision = (bk, upTo) => {
   const d = decisionsOf(bk).filter(r => toDate(r.run_date) <= upTo).pop();
-  return d ? { decision: String(d.decision || ''), run_date: toDate(d.run_date), memo: String(d.memo || ''), who: String(d.who || '') } : null;
+  return d ? { decision: normDecision(d.decision), run_date: toDate(d.run_date), memo: String(d.memo || ''), who: String(d.who || '') } : null;
 };
 
 // 브랜드·run_date별 점수 (최근 4주 언급 수로 흐름을 본다)
@@ -55,12 +55,12 @@ const top = verdicts.filter(r => toDate(r.run_date) === run_date).sort((a, b) =>
     return {
       rank: num(v.rank), brand: String(v.brand), verdict: String(v.verdict || ''), one_line: String(v.one_line || ''),
       G: num(v.G), S: num(v.S), mentions_4w: num(v.mentions_4w), risks: risksOf(v),
-      decision: d ? String(d.decision || '') : '',                    // 이번 주에 누른 결정
+      decision: d ? normDecision(d.decision) : '',                   // 이번 주에 누른 결정 (승인 / 보류 / 탈락)
       previous_decision: lastDecision(bk, addDays(run_date, -1)),      // 지난주까지 마지막 결정
       card_url: cardUrl(v.brand, run_date),
     };
   });
-const tally = { 관심: 0, 보류: 0, 제외: 0, 미정: 0 };
+const tally = { 승인: 0, 보류: 0, 탈락: 0, 미정: 0 };
 for (const t of top) tally[t.decision in tally ? t.decision : '미정']++;
 
 // ② 최근 5주 동안 Top5에 든 브랜드
@@ -163,14 +163,14 @@ const REPORT = {
 // ── 임시 템플릿 (지민님 HTML로 교체) ──
 const fx = x => x == null ? '-' : `×${Number(x).toFixed(1)}`;
 const ARROW = { up: '↗', down: '↘', flat: '→', new: '·' };
-const badge = d => d ? `<span style="padding:1px 8px;border-radius:10px;background:${d === '관심' ? '#e6f4ea' : d === '제외' ? '#fce8e6' : '#f1f3f4'}">${esc(d)}</span>` : '<span style="color:#999">미정</span>';
+const badge = d => d ? `<span style="padding:1px 8px;border-radius:10px;background:${d === '승인' ? '#e6f4ea' : d === '탈락' ? '#fce8e6' : '#f1f3f4'}">${esc(d)}</span>` : '<span style="color:#999">미정</span>';
 const th = 'style="text-align:left;padding:6px 8px;border-bottom:2px solid #ddd;font-weight:600"';
 const td = 'style="padding:8px;border-bottom:1px solid #eee;vertical-align:top"';
 const body = `
 <p style="color:#666;margin:0">${esc(S.category_name)} · ${esc(REPORT.period.from)} ~ ${esc(REPORT.period.to)} 기준</p>
 <h1 style="margin:4px 0 16px">얼리버드 주간 리포트 · ${esc(run_date)}</h1>
 <h2 style="margin-bottom:4px">이번 주 Top${top.length}</h2>
-<p style="color:#555;margin-top:0">MD 결정: 관심 ${tally.관심} · 보류 ${tally.보류} · 제외 ${tally.제외} · 미정 ${tally.미정}</p>
+<p style="color:#555;margin-top:0">MD 결정: 승인 ${tally.승인} · 보류 ${tally.보류} · 탈락 ${tally.탈락} · 미정 ${tally.미정}</p>
 <table style="width:100%;border-collapse:collapse">
 <tr><th ${th}>#</th><th ${th}>브랜드</th><th ${th}>숫자</th><th ${th}>결정</th></tr>
 ${top.map(t => `<tr><td ${td}>${t.rank ?? ''}</td>

@@ -165,17 +165,17 @@ window.REPORT = {
   category: "마스크팩", run_date: "2026-12-07", period: { from: "2026-11-30", to: "2026-12-06" },
   window: { from: "2026-11-03", to: "2026-12-07", weeks: 5, runs: ["2026-11-16", "...", "2026-12-07"] },
   top: [{ rank: 1, brand: "메노킨", verdict: "주목", one_line: "...", G: 4.5, S: 3.5, mentions_4w: 18,
-          risks: ["광고 비중 높음"], decision: "관심",                   // 이번 주 결정 ('' = 미정)
+          risks: ["광고 비중 높음"], decision: "승인",                   // 이번 주 결정 ('' = 미정)
           previous_decision: { decision: "보류", run_date: "2026-11-30", memo: "", who: "" },  // 없으면 null
           card_url: "https://.../card?brand=...&run_date=2026-12-07" }],
-  tally: { 관심: 1, 보류: 1, 제외: 0, 미정: 3 },
+  tally: { 승인: 1, 보류: 1, 탈락: 0, 미정: 3 },
   big: [{ brand: "이니스프리", reason: "올영 페이셜팩 Top100 최근 8주 중 8주 (최고 20위)", G: 1.15, S: 1.23, naver_url: "..." }],  // 이미 큰 브랜드(참고)
   oy_new: [{ brand: "바로뜬팩", first_week: "2026-11-23", first_rank: 12, best_rank: 8, latest_rank: 8, weeks_in: 2, top30: true, sale_entry: false, full_price_stay: null, naver_url: "..." }],  // 올영 신규 진입(최근 8주), top30 = '바로 상위권', sale_entry = 첫 진입 주 가격이 정가(그 상품의 가장 자주 나온 판매가)의 90% 미만 → '세일 주 진입', null이면 가격 기록이 1주뿐이라 '확인 중'; full_price_stay = 세일 주 진입일 때만, 그 뒤 정가 주에도 Top100 (그 밖엔 null)
   oy_ref_week: "2026-11-30",  // 올영 랭킹 기준 주 (비면 oy_ranking 탭이 빔)
   recent: [{ brand: "메노킨", first_in: "2026-11-16", times_in_top: 4, in_this_week: true,
              last_verdict: "주목", last_risks: [], trend: "up",          // up | down | flat | new
              series: [{ run_date: "2026-11-16", mentions_4w: 8, in_top: true }],
-             last_decision: { decision: "관심", run_date: "2026-12-07", memo: "", who: "" }, card_url: "..." }],
+             last_decision: { decision: "승인", run_date: "2026-12-07", memo: "", who: "" }, card_url: "..." }],
   other_reports: [{ run_date: "2026-11-30", url: "https://.../report?run_date=2026-11-30" }]
 }
 ```
@@ -200,14 +200,14 @@ window.CARD = {
   status: "ok",
   product: "버블팩",                                     // candidates 탭의 가장 많이 언급된 제품명 ('' 가능)
   product_links: { naver: "https://search.naver.com/search.naver?...", oliveyoung: "https://www.oliveyoung.co.kr/store/search/..." },
-  decisions: [{ decision: "관심", memo: "", who: "MD", decided_at: "..." }],                 // 이번 주
+  decisions: [{ decision: "승인", memo: "", who: "MD", decided_at: "..." }],                 // 이번 주
   past_decisions: [{ run_date: "2026-11-30", decision: "보류", memo: "", who: "", decided_at: "..." }],  // 지난주까지
   approve_url: "https://.../webhook/earlybud/approve",
   report_url: "https://.../webhook/earlybud/report?run_date=2026-12-07"
 }
 ```
 
-MD 버튼은 `approve_url`로 `brand, run_date, decision(관심|보류|제외), who, memo`를 폼(POST)으로 보내면 approvals 탭에 기록됩니다. 성공은 200, 입력이 틀리면 400입니다. **12/13 팀 결정으로 결정 이름을 승인 / 보류 / 탈락으로 바꿀 예정**입니다(SPEC 6장·10장, 아직 코드는 관심 / 보류 / 제외).
+MD 버튼은 `approve_url`로 `brand, run_date, decision(승인|보류|탈락), who, memo`를 폼(POST)으로 보내면 approvals 탭에 기록됩니다. 성공은 200, 입력이 틀리면 400입니다. 12/14부터 승인 / 보류 / 탈락만 받습니다. 예전 기록(관심·제외)은 화면에서 승인·탈락으로 보입니다.
 
 ## 테스트하는 법
 

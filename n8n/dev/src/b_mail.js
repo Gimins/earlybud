@@ -33,7 +33,7 @@ const items = rows.map((r, i) => ({
 const text = [`${title}  (${period} 기준)`, '']
   .concat(items.length ? items.map(t => [t.head, t.one, t.nums, t.risk].filter(Boolean).join('\n   ')) : ['이번 주에는 조건을 넘은 브랜드가 없어요.'])
   .concat(oyLine ? [oyLine] : [])
-  .concat(reportUrl ? [`리포트 보기 (최근 5주 · 카드 · 관심/보류/제외): ${reportUrl}`] : [])
+  .concat(reportUrl ? [`리포트 보기 (최근 5주 · 카드 · 승인/보류/탈락): ${reportUrl}`] : [])
   .join('\n\n');
 
 // HTML 버전: 메일 앱은 <style>을 지우는 경우가 많아 인라인 스타일만 쓴다.
@@ -49,7 +49,7 @@ const html = `<div style="font-family:-apple-system,'Apple SD Gothic Neo','Malgu
   ${reportUrl ? `<p><a href="${esc(reportUrl)}" style="display:inline-block;padding:10px 16px;background:#2563eb;color:#fff;border-radius:6px;text-decoration:none">주간 리포트 열기</a></p>` : ''}
   <table style="width:100%;border-collapse:collapse">${items.length ? items.map(li).join('') : '<tr><td style="padding:14px 0">이번 주에는 조건을 넘은 브랜드가 없어요.</td></tr>'}</table>
   ${oyLine ? `<div style="margin-top:12px;color:#333;font-size:14px">🆕 ${esc(oyLine)}</div>` : ''}
-  <div style="margin-top:12px;color:#555;font-size:13px">리포트에서 최근 5주 흐름을 보고, 브랜드 카드에서 관심 / 보류 / 제외를 눌러 주세요.</div>
+  <div style="margin-top:12px;color:#555;font-size:13px">리포트에서 최근 5주 흐름을 보고, 브랜드마다 승인 / 보류 / 탈락을 눌러 주세요.</div>
   <div style="margin-top:16px;color:#999;font-size:12px">얼리버드 Early Bud · 매주 월요일 자동 발송</div>
 </div>`;
 
