@@ -54,11 +54,17 @@ for (const rd of evalDates) {
   const P = periodFor(rd);
   const rows = [];
   for (const [k, m] of idx) {
-    const yt = m.get('youtube|mentions');
-    if (!yt) continue;
+    // 12/14 승재: 라이브 YouTube는 두 숫자. ① mentions = 브랜드명 검색만(늘 끝까지 받음), ② mentions_full = 브랜드명 + 대표 제품.
+    //   16주가 다 ②로 있으면 ②(백테스트와 같은 구성), 하나라도 없으면 ①. 한 브랜드의 16주를 같은 방식으로 센 숫자끼리만 나누려고
+    //   (대표 제품 검색은 남는 예산으로만 해서, 섞으면 최근 주만 더 넓게 세져 G가 부풂: 12/14 시험 브이티 1.92 → 3.08)
+    const yt1 = m.get('youtube|mentions');
+    if (!yt1) continue;
+    const ytF = m.get('youtube|mentions_full');
+    const useFull = mode === 'live' && !!ytF && P.weeks.every(w => ytF.has(w));
+    const yt = useFull ? ytF : yt1;
     const hasAny = P.weeks.some(w => yt.has(w));
     if (!hasAny) continue;
-    if (mode === 'live' && !yt.has(P.last_week_start)) continue; // 이번 주에 수집된 브랜드만
+    if (mode === 'live' && !yt1.has(P.last_week_start)) continue; // 이번 주에 수집된 브랜드만
     const y = P.weeks.map(w => yt.get(w) || 0);
     const dlm = m.get('naver_datalab|search_index');
     const hasDl = dlm && P.weeks.some(w => dlm.has(w));
@@ -100,6 +106,7 @@ for (const rd of evalDates) {
     rows.push({
       key: `${rd}|${display.get(k)}`,
       run_date: rd, mode, brand: display.get(k),
+      yt_basis: mode === 'live' ? (useFull ? 'name+product' : 'name') : 'all_terms', // G를 어떤 숫자로 셌나 (12/14)
       G: round2(G), S: round2(Sv), S_raw: round2(S_raw), search_new, growth: round2(growth), score_method: byG ? 'g' : 'growth', mentions_4w,
       yt_4w_avg: round2(y4), yt_12w_avg: round2(y12), dl_4w_avg: round2(d4), dl_12w_avg: round2(d12),
       pass_min: mentions_4w >= S.min_mentions_4w,

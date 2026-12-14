@@ -118,6 +118,26 @@ const pairedIndex = it => {
 const ytUrl = id => `https://www.youtube.com/watch?v=${id}`;
 // 실행되지 않은 노드(IF로 건너뛴 쪽)를 읽으면 n8n이 오류를 내므로 빈 목록으로
 const safeAll = name => { try { return $(name).all(); } catch (e) { return []; } };
+// ③ YouTube로 검색할 검색어 (12/14 승재 결정): 라이브는 **브랜드명 + '브랜드 대표 제품'** 둘뿐(은지 11/28 요청·백테스트와 같은 구성).
+//   다른 표기(영문·띄어쓰기 변형)는 검색하지 않고, 영상이 이 브랜드 것인지 볼 때(matchesBrand)만 씀:
+//   12/14 시험에서 다른 표기 검색은 거의 한 브랜드(VT코스메틱)에만 효과가 있고 영문 표기는 해외 영상이 섞여 끝까지 못 받았음(Bioderma 추정 759).
+//   백테스트는 d_targets의 검색어 전부
+const ytTerms = (b, live) => live
+  ? [...new Set([String(b.brand).trim(), b.product ? `${String(b.brand).trim()} ${String(b.product).trim()}` : ''].filter(Boolean))]
+  : brandTerms(b);
+// 지난 수집 기록: brandKey → Map(주 → 값). metric = mentions(① 브랜드명 검색만) / mentions_full(② 브랜드명 + 대표 제품)
+function prevYoutube(metric) {
+  const m = new Map();
+  for (const it of safeAll('weekly 읽기 (지난 수집)')) {
+    const r = it.json;
+    if (r.source !== 'youtube' || r.metric !== metric || String(r.count_method || '') !== COLLECT.yt_count_method) continue;
+    const k = keyOf(r.brand), w = toDate(r.week_start);
+    if (!k || !w || num(r.value) == null) continue;
+    if (!m.has(k)) m.set(k, new Map());
+    m.get(k).set(w, num(r.value, 0));
+  }
+  return m;
+}
 // ③ YouTube 검색 요청 하나 (③ 준비·③ 다음 쪽 계획이 같이 씀). w = 검색 기간의 월요일들
 // cw = 세는 주 (지난주에도 센 브랜드는 최근 3주). 12/14 승재: 검색 기간은 언제나 w(16주) — YouTube는 기간을 좁히면
 //   같은 주 영상을 더 많이 줘서(12/12 실측: 같은 3주가 3주 검색 171개 vs 16주 검색 144개, +19%) 3주 검색 숫자와

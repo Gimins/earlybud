@@ -17,28 +17,24 @@ if (!weeks.length) throw new Error('③ 입력에 weeks가 없어요 (n8n/README
 if (!(inp.brands || []).length) throw new Error('③ 입력에 brands가 없어요');
 const live = inp.mode !== 'backtest';
 
-// 지난 수집 기록 (라이브만): brandKey → Map(그 방식으로 센 주 → 언급 수)
-const prevWeeks = new Map();
-if (live) for (const it of safeAll('weekly 읽기 (지난 수집)')) {
-  const r = it.json;
-  if (r.source !== 'youtube' || r.metric !== 'mentions' || String(r.count_method || '') !== COLLECT.yt_count_method) continue;
-  const k = keyOf(r.brand), w = toDate(r.week_start);
-  if (!k || !w || num(r.value) == null) continue;
-  if (!prevWeeks.has(k)) prevWeeks.set(k, new Map());
-  prevWeeks.get(k).set(w, num(r.value, 0));
-}
+// 지난 수집 기록 (라이브만): ① 브랜드명 검색만으로 센 수, ② 브랜드명 + 대표 제품으로 센 수 (12/14)
+const prevWeeks = live ? prevYoutube('mentions') : new Map();
+const prevFull = live ? prevYoutube('mentions_full') : new Map();
 const recent = weeks.slice(-COLLECT.yt_recent_weeks);
 const older = weeks.slice(0, weeks.length - recent.length);
 const chunks = [];
 for (let i = 0; i < weeks.length; i += COLLECT.yt_window_weeks) chunks.push(weeks.slice(i, i + COLLECT.yt_window_weeks));
 
-const allTerms = inp.brands.map(brandTerms);
+const allTerms = inp.brands.map(b => ytTerms(b, live));
 const plan = inp.brands.map(b => {
   const pw = prevWeeks.get(keyOf(b.brand));
   const incremental = live && older.length > 0 && !!pw && older.every(w => pw.has(w));
   // 저장된 앞 13주 영상 수: 큰 브랜드 판정을 16주 합계(저장된 13주 + 이번에 센 3주)로 (12/14)
   const prev_count = incremental ? older.reduce((t, w) => t + (pw.get(w) || 0), 0) : 0;
-  return { incremental, wins: chunks, prev_count }; // 라이브는 chunks = 16주 하나. 지난주에도 센 브랜드도 16주 기간으로 검색하고 최근 3주만 셈 (12/14)
+  // ② 기록도 앞 13주가 다 있나: 있으면 이번에 대표 제품 검색까지 받아 ②를 이어 쓰고, 없으면 이 브랜드는 ①로만 (대표 제품 검색 안 함)
+  const pf = prevFull.get(keyOf(b.brand));
+  const full_hist = incremental && !!pf && older.every(w => pf.has(w));
+  return { incremental, wins: chunks, prev_count, full_hist }; // 라이브는 chunks = 16주 하나. 지난주에도 센 브랜드도 16주 기간으로 검색하고 최근 3주만 셈 (12/14)
 });
 
 let left = live ? Math.floor(ytLiveBudget(inp) / 100) : Infinity;
@@ -52,7 +48,7 @@ for (let rank = 0; rank <= maxRank; rank++) {
       if (left < 1) return; // 예산 끝: 이 검색은 하지 않음 (브랜드명 검색이 빠지면 ③ 브랜드 행에서 실패 처리)
       left--;
       out.push({ json: { ...ytReqFor(b, bi, rank, t, w, plan[bi].incremental, plan[bi].incremental ? recent : w),
-        ...(plan[bi].incremental ? { prev_count: plan[bi].prev_count } : {}) } });
+        ...(plan[bi].incremental ? { prev_count: plan[bi].prev_count, full_hist: plan[bi].full_hist } : {}) } });
     }
   });
 }

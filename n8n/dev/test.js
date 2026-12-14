@@ -940,6 +940,22 @@ ok('언급만 늘고 검색은 그대로인 대형 브랜드형: G만 보면 포
   ok('④의 search_new → 리스크 "검색 막 생김"');
 }
 
+// 12/14 두 숫자: 16주가 다 ②(mentions_full)로 있으면 ②, 아니면 ①(mentions)
+{
+  const rd = '2025-01-06';
+  const addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const W16 = Array.from({ length: 16 }, (_, i) => addD('2024-12-30', -7 * (15 - i)));
+  const live1 = { ...tg[0], mode: 'live', eval_dates: [rd], run_date: rd };
+  const rowsY = (metric, f, ws = W16) => ws.map((w, i) => ({ brand: '메노킨', week_start: w, source: 'youtube', metric, count_method: 'v3', value: f(i) }));
+  const dlR = W16.map(w => ({ brand: '메노킨', week_start: w, source: 'naver_datalab', metric: 'search_index', value: 50 }));
+  const sc = wk => run('s4_score.js', { '받기': [live1], 'weekly 읽기': wk, 'approvals 읽기': [] }, [])[0];
+  const a1 = sc([...rowsY('mentions', i => i < 12 ? 5 : 10), ...rowsY('mentions_full', i => i < 12 ? 6 : 18), ...dlR]);
+  assert.equal(a1.yt_basis, 'name+product'); assert.equal(a1.G, 3);
+  const a2 = sc([...rowsY('mentions', i => i < 12 ? 5 : 10), ...rowsY('mentions_full', i => 18, W16.slice(13)), ...dlR]);
+  assert.equal(a2.yt_basis, 'name'); assert.equal(a2.G, 2);
+  ok('④ YouTube: 16주가 다 ②(브랜드명 + 대표 제품)면 ②로, 하나라도 없으면 ①(브랜드명만)로 G (최근 주만 ②면 섞지 않음)');
+}
+
 // 9. 오류 알림
 // 워크플로에서 '오류 메시지' 바로 앞은 '상수' 노드라 $input에는 상수만 들어옴 → 오류 내용은 '오류 발생' 노드에서 읽어야 함 (12/12 서버: 제목이 늘 '(이름 없음)')
 const erConst = [{ mail_to: 'a@x.com', mail_relay_url: 'https://script.google.com/macros/s/X/exec' }];

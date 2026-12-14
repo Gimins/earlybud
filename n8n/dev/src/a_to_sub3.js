@@ -28,7 +28,7 @@ return [{ json: {
   start_date: ctx.period.start_date,
   end_date: ctx.period.end_date,
   weeks: ctx.period.weeks,
-  brands: picked.map(r => ({ brand: r.brand, search_terms: r._search_terms })),
+  brands: picked.map(r => ({ brand: r.brand, search_terms: r._search_terms, product: r.product || '' })), // product: ③ YouTube '브랜드 대표 제품' 검색 (12/14)
   yt_used_units: ytUsedUnits(),
   stats: picked[0]._stats,
 } }];

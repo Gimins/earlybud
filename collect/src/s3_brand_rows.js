@@ -20,8 +20,9 @@ const N = COLLECT.links_per_source;
 const brands = inp.brands.map((b, bi) => {
   const terms = brandTerms(b);
   const name = String(b.brand).trim();
-  return { bi, name, terms, keys: termKeys(terms), ctx: contextFor(name),
-           errs: { youtube: [], naver_datalab: [] }, warns: [], found: new Map() };
+  // found: 모든 검색에서 받은 영상(근거 링크용), found0: 브랜드명 검색, foundP: 대표 제품 검색 (12/14: ①·② 따로 셈)
+  return { bi, name, terms, keys: termKeys(terms), ctx: contextFor(name), hasProd: live && ytTerms(b, true).length > 1,
+           errs: { youtube: [], naver_datalab: [] }, warns: [], found: new Map(), found0: new Set(), foundP: new Set() };
 });
 const byName = new Map(brands.map(b => [keyOf(b.name), b]));
 
@@ -29,12 +30,12 @@ const byName = new Map(brands.map(b => [keyOf(b.name), b]));
 const { ytReq, pages, unpaired } = ytGather(); // 첫 페이지 + 다음 쪽 + 이어 받기 (12/14)
 ytReq.forEach((req, ri) => {
   const b = brands[req.brand_no];
-  if (req.term_rank === 0) b.rank0 = true;
+  if (req.term_rank === 0) { b.rank0 = true; b.fullHist = !!req.full_hist; }
   if (req.incremental) b.incremental = true;
   const ps = pages.get(ri) || [];
   // 브랜드명 검색이 오류면 그 브랜드 YouTube 실패. 다른 표기·제품명 검색 오류는 그 검색만 빼고 경고 (12/14: 케아나 나데시코가
   //   브랜드명 검색은 끝까지 받았는데 '케아나 나데시코 쌀 팩' 검색이 한도 초과(429)라 브랜드 전체가 실패했음)
-  const fail = msg => (req.term_rank === 0 ? b.errs.youtube : b.warns).push(`${req.window}: ${msg}${req.term_rank === 0 ? '' : ' (이 검색어는 뺌)'}`);
+  const fail = msg => { if (req.term_rank > 0) b.prodBad = true; (req.term_rank === 0 ? b.errs.youtube : b.warns).push(`${req.window}: ${msg}${req.term_rank === 0 ? '' : ' (이 검색어는 뺌)'}`); };
   if (!ps.length && !unpaired.length) { fail('응답 없음'); return; }
   const bad = ps.find(p => isErr(p));
   if (bad) { fail(errText(bad)); return; }
@@ -55,10 +56,14 @@ ytReq.forEach((req, ri) => {
   }
   if (!done) { // Y5: 예산 때문에 다음 페이지를 다 못 받음 → 이 검색은 버림
     if (req.term_rank === 0) b.errs.youtube.push(`${req.window}: 예산이 모자라 브랜드명 검색을 끝까지 못 받음`);
-    else b.warns.push(`${req.window}: 예산이 모자라 이 검색어는 뺌`);
+    else { b.prodBad = true; b.warns.push(`${req.window}: 예산이 모자라 이 검색어는 뺌`); }
     return;
   }
-  for (const v of items) if (v.id && v.id.videoId) b.found.set(v.id.videoId, v.snippet || {});
+  for (const v of items) if (v.id && v.id.videoId) {
+    b.found.set(v.id.videoId, v.snippet || {});
+    (req.term_rank === 0 ? b.found0 : b.foundP).add(v.id.videoId);
+  }
+  if (req.term_rank > 0) b.prodDone = true;
 });
 brands.forEach(b => { if (!b.rank0) b.errs.youtube.push('예산이 모자라 브랜드명 검색을 못 함'); });
 // pairedItem이 없으면(드묾) 글자로 브랜드를 찾아 넣는다. 잘림 확인은 못 함
@@ -69,15 +74,9 @@ for (const p of unpaired) {
     for (const b of brands) if (v.id && v.id.videoId && matchesBrand(`${s.title} ${s.description}`, b.keys, null)) b.found.set(v.id.videoId, s);
   }
 }
-// 지난 수집 기록(v2)으로 채울 주 (Y7)
-const prevVal = new Map();
-for (const it of safeAll('weekly 읽기 (지난 수집)')) {
-  const r = it.json;
-  if (r.source !== 'youtube' || r.metric !== 'mentions' || String(r.count_method || '') !== COLLECT.yt_count_method) continue;
-  const k = keyOf(r.brand);
-  if (!prevVal.has(k)) prevVal.set(k, new Map());
-  prevVal.get(k).set(toDate(r.week_start), num(r.value, 0));
-}
+// 지난 수집 기록으로 채울 주 (Y7): ① 브랜드명 검색만, ② 브랜드명 + 대표 제품
+const prevVal = prevYoutube('mentions');
+const prevFullVal = prevYoutube('mentions_full');
 const recentSet = new Set(weeks.slice(-COLLECT.yt_recent_weeks));
 
 // ── videos.list: 설명란 전체·조회수·댓글 수 ──
@@ -156,8 +155,9 @@ const nvFound = nvPool.map(p => ({ naver_blog: pickSpread(p.naver_blog, N), nave
 return brands.map(b => {
   const weekly = [], links = [];
   const query = b.terms.join(' | ');
-  // YouTube 언급 수
-  const counts = new Map();
+  // YouTube 언급 수: 라이브는 ① 브랜드명 검색으로 찾은 영상(counts0)과 ② 대표 제품 검색까지(counts)를 따로 셈.
+  //   점수(④)는 16주가 다 ②로 채워진 브랜드만 ②, 아니면 ① (12/14: 대표 제품 검색은 남는 예산으로만 해서 주마다 했다 안 했다 하면 G가 부풂)
+  const counts = new Map(), counts0 = new Map();
   const matched = [];
   for (const [id, snip] of b.found) {
     const d = det.get(id);
@@ -169,6 +169,7 @@ return brands.map(b => {
     if (!matchesBrand(`${title} ${clean(rawDesc)}`, b.keys, b.ctx)) continue;
     if (!hasKorean(`${title} ${rawDesc}`)) continue; // Y2: 한국 소비자 신호만 (SPEC 1장 지역: 한국)
     counts.set(mondayOf(date), (counts.get(mondayOf(date)) || 0) + 1);
+    if (b.found0.has(id)) counts0.set(mondayOf(date), (counts0.get(mondayOf(date)) || 0) + 1);
     const st = (d && d.statistics) || {};
     matched.push({ link_id: linkId(ytUrl(id)), brand: b.name, source: 'youtube', url: ytUrl(id), title,
       description: clean(rawDesc).slice(0, COLLECT.desc_chars), published_at: date,
@@ -179,10 +180,19 @@ return brands.map(b => {
     weekly.push({ brand: b.name, week_start: weeks[weeks.length - 1], source: 'youtube', metric: 'over_cap',
       value: b.big, query, collected_at: now, count_method: COLLECT.yt_count_method });
   } else if (!b.errs.youtube.length) {
-    const prev = prevVal.get(keyOf(b.name)) || new Map();
+    const prev = prevVal.get(keyOf(b.name)) || new Map(), prevF = prevFullVal.get(keyOf(b.name)) || new Map();
+    const old = w => b.incremental && !recentSet.has(w);
+    // ① mentions: 라이브는 브랜드명 검색만, 백테스트는 검색어 전부(예전 그대로)
+    const c1 = live ? counts0 : counts;
+    const q1 = live ? b.terms[0] : query;
     for (const w of weeks) weekly.push({ brand: b.name, week_start: w, source: 'youtube', metric: 'mentions',
-      value: (b.incremental && !recentSet.has(w)) ? (prev.get(w) ?? 0) : (counts.get(w) || 0),
-      query, collected_at: now, count_method: COLLECT.yt_count_method });
+      value: old(w) ? (prev.get(w) ?? 0) : (c1.get(w) || 0),
+      query: q1, collected_at: now, count_method: COLLECT.yt_count_method });
+    // ② mentions_full: 대표 제품 검색을 끝까지 받았고(대표 제품이 없으면 ① = ②), 최근 3주만 셌다면 앞 13주 ② 기록도 있을 때만
+    const fullOk = live && (!b.hasProd || (b.prodDone && !b.prodBad)) && (!b.incremental || b.fullHist);
+    if (fullOk) for (const w of weeks) weekly.push({ brand: b.name, week_start: w, source: 'youtube', metric: 'mentions_full',
+      value: old(w) ? (prevF.get(w) ?? 0) : (counts.get(w) || 0),
+      query: ytTerms(inp.brands[b.bi], true).join(' | '), collected_at: now, count_method: COLLECT.yt_count_method });
   }
   if (videoErr) b.warns.push(`videos.list 실패 일부: 검색 결과의 짧은 설명으로 판정 (${videoErr})`);
   // 데이터랩 지수
@@ -210,6 +220,7 @@ return brands.map(b => {
     yt_matched: matched.length,
     yt_big: b.big || 0,
     yt_mode: b.incremental ? 'recent' : 'full',
+    yt_full: live ? !!weekly.some(w => w.metric === 'mentions_full') : null, // ②(브랜드명 + 대표 제품)도 썼나
     nv_links: live ? `블로그 ${nvFound[b.bi].naver_blog.length}·카페 ${nvFound[b.bi].naver_cafe.length} (뺌: 브랜드명 없음 ${nvDrop[b.bi].name}·4주 밖 ${nvDrop[b.bi].old}·거래 카페 ${nvDrop[b.bi].trade})` : '',
     errors: [...failed.flatMap(k => b.errs[k].map(e => `${k}: ${e}`)), ...b.warns].slice(0, 5),
     _weekly: weekly,

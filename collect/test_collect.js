@@ -107,7 +107,7 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
 
   console.log('③ 검색어별 검색·단어 단위 일치');
   const wIn = { sheet_id: 'S', mode: 'live', run_date: '2026-12-07', weeks: ['2026-11-23', '2026-11-30'],
-    brands: [{ brand: '메노킨', search_terms: ['메노킨', '메노킨 버블팩'] }, { brand: '포들', search_terms: ['포들'] }] };
+    brands: [{ brand: '메노킨', search_terms: ['메노킨', '메노킨 버블팩'], product: '버블팩' }, { brand: '포들', search_terms: ['포들'] }] };
   const wv = [
     { id: 'both', brandText: '메노킨', alsoFor: ['메노킨 버블팩'], date: '2026-11-24', title: '메노킨 버블팩 후기', desc: '' },
     { id: 'only2', brandText: '메노킨 버블팩', date: '2026-11-25', title: '#메노킨버블팩 써봄', desc: '' },
@@ -116,15 +116,18 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
     { id: 'p2', brandText: '포들', date: '2026-11-25', title: '포들러스 운동화 언박싱', desc: '포들러스 신발' },
   ];
   const W = await E.collectBrands(wIn, fakeHttp({ videos: wv, datalab: { '메노킨': {}, '포들': {} } }));
-  const wc = (b, w) => W.weekly.find(x => x.brand === b && x.source === 'youtube' && x.week_start === w).value;
+  const wc = (b, w, m = 'mentions_full') => W.weekly.find(x => x.brand === b && x.source === 'youtube' && x.metric === m && x.week_start === w).value;
   assert.equal(wc('메노킨', '2026-11-23'), 2); assert.equal(wc('메노킨', '2026-11-30'), 1);
-  ok('두 검색어에 다 나온 영상은 영상 ID로 한 번만, 둘째 검색어로만 나온 영상도 셈, 조사 붙은 브랜드명(메노킨을)도 셈');
-  assert.equal(wc('포들', '2026-11-23'), 1);
-  const L3 = await E.collectBrands({ ...wIn, brands: [{ brand: '메노킨', search_terms: ['메노킨', 'MENOKIN', '메노킨 버블팩', '메노킨 마스크'] }] },
+  ok('② 브랜드명 + 대표 제품: 두 검색어에 다 나온 영상은 영상 ID로 한 번만, 대표 제품 검색으로만 나온 영상도 셈, 조사 붙은 브랜드명(메노킨을)도 셈');
+  assert.equal(wc('메노킨', '2026-11-23', 'mentions'), 1); assert.equal(wc('메노킨', '2026-11-30', 'mentions'), 1);
+  ok('① 브랜드명 검색만: 대표 제품 검색으로만 나온 영상(#메노킨버블팩)은 세지 않음 (12/14 두 숫자)');
+  assert.equal(wc('포들', '2026-11-23'), 1); assert.equal(wc('포들', '2026-11-23', 'mentions'), 1);
+  const L3 = await E.collectBrands({ ...wIn, brands: [{ brand: '메노킨', search_terms: ['메노킨', 'MENOKIN', '메노킨 버블팩', '메노킨 마스크'], product: '버블팩' }] },
     fakeHttp({ videos: wv, datalab: { '메노킨': {} } }));
   assert.equal(L3.nodes['③ 준비'].length, 1);
-  assert.equal(L3.nodes['③ 이어 받기 계획'].filter(x => x.json.first).length, 3);
-  ok('라이브도 후보가 적으면 검색어 전부 검색 (브랜드명은 ③ 준비, 나머지 3개는 ③ 이어 받기 계획이 남은 예산으로 첫 페이지부터)');
+  const fr3 = L3.nodes['③ 이어 받기 계획'].filter(x => x.json.first);
+  assert.deepEqual(fr3.map(x => x.json.q), ['메노킨 버블팩']);
+  ok('라이브 YouTube 검색어는 브랜드명 + "브랜드 대표 제품" 둘뿐 (다른 표기 MENOKIN 등은 검색하지 않고 일치 판정에만, 12/14)');
   const thirty = Array.from({ length: 30 }, (_, i) => ({ brand: `브랜드${i}`, search_terms: [`브랜드${i}`, `B${i}x`, `브랜드${i} 팩`, `브랜드${i} 마스크`, `브랜드${i} 크림`] }));
   const P = E.runCode('s3_prepare.js', { '받기': [{ json: { ...wIn, weeks: Array.from({ length: 16 }, (_, i) => addDays('2026-08-17', i * 7)), brands: thirty } }] });
   const budget = E.COLLECT.yt_live_budget_units / 100;
@@ -148,7 +151,7 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
         async ytVideos() { return { items: [] }; }, async datalab() { return { results: [] }; }, async naverSearch() { return { items: [] }; } };
       return h;
     };
-    const br = n => Array.from({ length: n }, (_, i) => ({ brand: `브랜드${i}`, search_terms: [`브랜드${i} 팩`, `브랜드${i} 마스크`] }));
+    const br = n => Array.from({ length: n }, (_, i) => ({ brand: `브랜드${i}`, search_terms: [`브랜드${i} 팩`, `브랜드${i} 마스크`], product: '팩' }));
     const ytFail = res => res.results.filter(r => /youtube/.test(r.failed_sources)).length;
     // 1) 새 후보 30개(모두 16주), 브랜드마다 영상 60개: 전에는 첫 페이지가 70번을 다 써서 30개 모두 실패
     const h1 = pageHttp(Array(30).fill(60));
@@ -352,6 +355,29 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   const yB = await E.collectBrands({ ...live, brands: [{ brand: '메노킨', search_terms: ['메노킨'] }], _prev_weekly: prevB }, fakeHttp({ videos: [...rA, ...oA], datalab: { '메노킨': {} } }));
   assert(yB.results[0].yt_big > 500, yB.results[0].yt_big);
   ok('최근 3주만 세는 브랜드도 큰 브랜드는 16주 합계로: 13주 130 + 3주 120 = 250은 점수에 넣고, 13주 403 + 3주 120 = 523은 큰 브랜드');
+  // 12/14 두 숫자: ① mentions(브랜드명 검색만) ② mentions_full(브랜드명 + 대표 제품)
+  {
+    const mk = (n, d0, txt) => Array.from({ length: n }, (_, k) => ({ id: `${txt}${k}`, brandText: txt, date: addDays(d0, k % 20), title: txt === '메노킨' ? '메노킨 팩' : '#메노킨버블팩 리뷰', desc: '' }));
+    const vids2 = [...mk(9, WK[13], '메노킨'), ...mk(6, WK[13], '메노킨 버블팩')];
+    const mb = { brand: '메노킨', search_terms: ['메노킨', '메노킨 버블팩'], product: '버블팩' };
+    const sum = (r, m) => r.weekly.filter(x => x.metric === m).slice(13).reduce((t, x) => t + x.value, 0);
+    // (가) 최근 3주 브랜드인데 ② 앞 13주 기록이 없으면: 대표 제품 검색을 하지 않고 ①만 씀
+    const g1 = fakeHttp({ videos: vids2, datalab: { '메노킨': {} } });
+    const z1 = await E.collectBrands({ ...live, brands: [mb], _prev_weekly: prev }, g1);
+    assert(!z1.nodes['③ 이어 받기 계획'].some(i => i.json.first)); assert(!z1.weekly.some(x => x.metric === 'mentions_full'));
+    assert.equal(sum(z1, 'mentions'), 9); assert.equal(z1.results[0].yt_full, false);
+    // (나) ② 앞 13주 기록도 있으면: 대표 제품까지 받아 ②를 이어 씀 (앞 13주는 ② 기록, 최근 3주는 ① 9 + 대표 제품으로만 나온 6)
+    const prevF = prev.map(r => ({ ...r, metric: 'mentions_full', value: 9 }));
+    const z2 = await E.collectBrands({ ...live, brands: [mb], _prev_weekly: [...prev, ...prevF] }, fakeHttp({ videos: vids2, datalab: { '메노킨': {} } }));
+    assert.deepEqual(z2.nodes['③ 이어 받기 계획'].filter(i => i.json.first).map(i => i.json.q), ['메노킨 버블팩']);
+    const f16 = z2.weekly.filter(x => x.metric === 'mentions_full');
+    assert.equal(f16.length, 16); assert.deepEqual(f16.slice(0, 13).map(x => x.value), Array(13).fill(9)); assert.equal(sum(z2, 'mentions_full'), 15);
+    assert.equal(sum(z2, 'mentions'), 9);
+    // (다) 16주 브랜드인데 대표 제품 검색을 끝까지 못 받으면(예산): ②는 안 씀
+    const z3 = await E.collectBrands({ ...live, brands: [mb], yt_used_units: 10000 - 300 - 100 }, fakeHttp({ videos: vids2, datalab: { '메노킨': {} } }));
+    assert.equal(z3.nodes['③ 준비'].length, 1); assert(!z3.weekly.some(x => x.metric === 'mentions_full')); assert(z3.weekly.some(x => x.metric === 'mentions'));
+    ok('두 숫자 (12/14): ①은 언제나, ②는 대표 제품 검색을 끝까지 받았고 최근 3주만 셌다면 ② 앞 13주 기록도 있을 때만 (없으면 대표 제품 검색도 안 함)');
+  }
 
   // Y5: 예산(85번)을 첫 페이지가 다 쓰면 다음 페이지가 필요한 검색은 버림, 브랜드명 검색을 못 하면 실패
   const YB = E.COLLECT.yt_live_budget_units / 100;
@@ -368,7 +394,8 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   ok('Y5: 첫 페이지로 예산을 다 쓰면 다음 페이지가 필요한 검색은 버리고(반만 센 숫자 안 씀), 브랜드명 검색을 못 한 브랜드는 실패');
   assert.equal(me.failed_sources, 'naver_datalab');
   assert(!f1.weekly.some(x => x.brand === '메노킨' && x.source === 'naver_datalab'));
-  assert.equal(f1.weekly.filter(x => x.brand === '메노킨' && x.source === 'youtube').length, 16);
+  assert.equal(f1.weekly.filter(x => x.brand === '메노킨' && x.source === 'youtube' && x.metric === 'mentions').length, 16);
+  assert.equal(f1.weekly.filter(x => x.brand === '메노킨' && x.source === 'youtube' && x.metric === 'mentions_full').length, 16, '대표 제품이 없으면 ② = ①');
   ok('데이터랩 실패 → 그 브랜드 데이터랩 행 안 씀, status failed');
   await assert.rejects(E.collectBrands(live, fakeHttp({ fail: { yt: '' } })), /모든 브랜드 YouTube 실패/);
   ok('모든 브랜드 YouTube 실패(할당량 소진 등)면 멈춤 → WF-E 알림');
@@ -412,7 +439,7 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   ok('블로그·카페 근거: 브랜드명 없는 글 제외, 태그 제거, 카페는 날짜 비움');
   assert.equal(L.weekly.find(x => x.brand === '메노킨' && x.source === 'naver_datalab' && x.week_start === '2026-11-30').value, 77);
   ok('데이터랩이 일요일 시작 주로 줘도 가까운 월요일에 맞춤');
-  const sh = L.weekly.filter(x => x.brand === '샤르드' && x.source === 'youtube').reduce((s, x) => s + x.value, 0);
+  const sh = L.weekly.filter(x => x.brand === '샤르드' && x.source === 'youtube' && x.metric === 'mentions').reduce((s, x) => s + x.value, 0);
   assert.equal(sh, 1);
   ok('샤르드는 멜라필·마스크가 같이 있는 영상만 셈 (SPEC 7장)');
 

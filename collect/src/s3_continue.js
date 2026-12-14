@@ -1,7 +1,7 @@
 // ③ 브랜드별 재수집 3/9 — 이어 받기 계획 (라이브, 12/14 승재)
 // 1차 다음 페이지를 받은 뒤 **실제로 쓴 검색 수**를 세고, 남은 예산을 이 순서로 나눈다:
 //   ① 아직 덜 받은 브랜드명 검색: 지금까지 받은 페이지 전부로 다시 추정(ytEstimateAll)해 남은 만큼, 적게 필요한 것부터
-//   ② 그 여유 1페이지 ③ 다른 표기·제품명 검색 첫 페이지(둘째 검색어 → 셋째 → …, 큰 브랜드·실패할 브랜드는 뺌)
+//   ② 그 여유 1페이지 ③ 대표 제품 검색('브랜드 제품명') 첫 페이지(큰 브랜드·실패할 브랜드·② 기록이 없는 최근 3주 브랜드는 뺌)
 //   ④ 그래도 남으면 최대 페이지까지 한 장씩(결과가 끝나면 n8n이 멈춰 할당량은 안 씀)
 // 덜 받은 숫자는 쓰지 않는 원칙은 그대로: 이어 받기 뒤에도 덜 받은 검색은 ③ 브랜드 행에서 버림
 // 돌려주는 것: 이어 받을 검색 { fetch, req_index, pageToken, pages, cont: true } · 새 첫 페이지 { fetch, first: true, pageToken: '' }
@@ -41,7 +41,7 @@ for (const c of cont) if (c.pages && left > 0 && c.pages < c.room) { c.pages++; 
 const byBrand = new Map();
 reqs.forEach(r => { if (r.term_rank === 0) { if (!byBrand.has(r.brand_no)) byBrand.set(r.brand_no, []); byBrand.get(r.brand_no).push(r); } });
 const failed0 = new Set(reqs.map((r, ri) => [r, ri]).filter(([r, ri]) => { const ps = pages.get(ri) || []; return !ps.length || ps.some(isErr); }).map(([r]) => r.brand_no));
-const terms = inp.brands.map(brandTerms);
+const terms = inp.brands.map(b => ytTerms(b, true)); // 브랜드명 + 대표 제품 (12/14)
 const maxRank = Math.max(0, ...terms.map(t => t.length - 1));
 const fresh = [];
 for (let rank = 1; rank <= maxRank && left > 0; rank++) {
@@ -49,6 +49,7 @@ for (let rank = 1; rank <= maxRank && left > 0; rank++) {
     const t = terms[bi][rank];
     if (t == null || !byBrand.has(bi) || big.has(bi) || suspect.has(bi) || willFail.has(bi) || failed0.has(bi)) return;
     for (const r0 of byBrand.get(bi)) {
+      if (r0.incremental && !r0.full_hist) continue; // ② 앞 13주 기록이 없으면 이번 주 ②를 못 만듦 → 대표 제품 검색에 예산을 쓰지 않음
       if (left < 1) return;
       left--;
       fresh.push({ req: { ...r0, term_rank: rank, q: t, window: `${r0.window.split(' ')[0]} "${t}"` }, pages: 1 });
