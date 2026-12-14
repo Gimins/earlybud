@@ -115,7 +115,7 @@ node n8n/dev/test.js && node collect/test_collect.js
 | past_pattern_line | 카드의 과거 패턴 한 줄 (백테스트 결과로 채움) |
 | backtest_brands | WF-D에서 돌릴 브랜드 (비우면 4개 전부) |
 | backtest_skip_collect | true면 수집 없이 점수만 다시 계산 (false) |
-| extract_batch_size · max_evidence_in_prompt | LLM에 한 번에 넣는 게시물 수 (50) · 브랜드당 근거 수 (12) |
+| extract_batch_size · max_evidence_in_prompt | LLM에 한 번에 넣는 게시물 수 (50) · 브랜드당 근거 수 (20, 12/14부터) |
 
 ## 하위 워크플로 입력·출력
 

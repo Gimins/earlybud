@@ -564,7 +564,10 @@ const links = [
   { link_id: 'L001', brand: '메노킨', source: 'youtube', url: 'https://y/1', title: '메노킨 버블팩 리뷰', description: '모공', published_at: '2026-12-01', views: '12000', has_utm: 'true' },
   { link_id: 'L002', brand: '메노킨', source: 'youtube', url: 'https://y/2', title: '루틴', description: '', published_at: '2026-11-20', views: '3000', has_utm: 'true' },
   { link_id: 'L003', brand: '메노킨', source: 'naver_blog', url: 'https://b/1', title: '저자극 세정 후기', description: '', published_at: '2026-11-25', views: '', has_utm: '' },
-  { link_id: 'L004', brand: '메노킨', source: 'naver_cafe', url: 'https://c/1', title: '어디서 사요', description: '', published_at: '', views: '', has_utm: '' },
+  { link_id: 'L004', brand: '메노킨', source: 'naver_cafe', url: 'https://c/1', title: '어디서 사요', description: '', published_at: '', views: '', has_utm: '', run_date: '2026-12-07' },
+  { link_id: 'L006', brand: '메노킨', source: 'naver_cafe', url: 'https://c/old', title: '지난 실행 카페 글', description: '', published_at: '', views: '', has_utm: '', run_date: '2026-11-30' },
+  { link_id: 'L007', brand: '메노킨', source: 'naver_blog', url: 'https://b/dawn', title: '월요일 새벽 글', description: '', published_at: '2026-12-07', views: '', has_utm: '' },
+  { link_id: 'L008', brand: '메노킨', source: 'naver_blog', url: 'https://b/old', title: '4주 전 글', description: '', published_at: '2026-10-01', views: '', has_utm: '' },
   { link_id: 'L005', brand: '메노킨', source: 'youtube', url: 'https://y/future', title: '미래 글', description: '', published_at: '2026-12-20', views: '1', has_utm: '' },
   { link_id: 'L010', brand: '리터니티', source: 'naver_blog', url: 'https://b/r', title: '율무팩', description: '', published_at: '2026-11-28', views: '', has_utm: '' },
 ];
@@ -575,7 +578,10 @@ assert(!ev[0].allowed_ids.includes('L005'), 'future link blocked');
 assert.deepEqual(ev[1].risks, ['근거 부족']);
 assert(ev[0].evidence_text.includes('[L001]'));
 assert.deepEqual(ev[0].allowed_ids.slice(0, 3).map(id => ev[0].link_map[id].source).sort(), ['naver_blog', 'naver_cafe', 'youtube']);
-ok('리스크 플래그(광고·근거 부족), 기준일 이후 글 차단, 출처 번갈아 고르기');
+assert(ev[0].allowed_ids.includes('L007'), '실행일 새벽 글은 씀 (12/14)');
+assert(!ev[0].allowed_ids.includes('L008'), '최근 4주 전 글은 안 씀 (12/14)');
+assert(!ev[0].allowed_ids.includes('L006'), '날짜 모르는 카페 글은 이번 실행에 받은 것만 (12/14)');
+ok('리스크 플래그(광고·근거 부족), 실행일 뒤·4주 전 글 차단, 날짜 모름은 이번 실행분만, 출처 번갈아 고르기');
 const evFlash = run('b_evidence.js', { '설정 정리': [ctx], '④ 점수': [{ ...top[0], flash_suspect: true }, { ...top[1], flash_suspect: 'false' }] }, links);
 assert(evFlash[0].risks.includes('반짝 의심'));
 assert(!evFlash[1].risks.includes('반짝 의심'));

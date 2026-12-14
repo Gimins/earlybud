@@ -8,7 +8,7 @@
 // 실패하면 그 소스는 행을 쓰지 않고 status = 'failed' (반만 받은 숫자로 점수를 내지 않게).
 //   YouTube가 10페이지를 다 받고도 다음 페이지가 남았으면 오래된 영상이 잘린 것이라 실패로 본다
 //   → _collect.js의 yt_window_weeks를 줄이고 다시 돌리면 됨.
-// links는 라이브만: 소스별 최신 COLLECT.links_per_source개.
+// links는 라이브만: 소스별 COLLECT.links_per_source개 (YouTube는 최신순, 블로그·카페는 거른 뒤 블로그·카페마다 나눠서)
 const inp = $('받기').first().json;
 const weeks = [...inp.weeks].map(toDate).sort();
 const weekSet = new Set(weeks);
@@ -107,25 +107,55 @@ $('③ 데이터랩').all().forEach((it, k) => {
 // 데이터랩 주(period)를 가장 가까운 월요일로. 월요일 시작이면 그대로
 const snap = p => { const m = mondayOf(p), n = addDays(m, 7); return (_d(p) - _d(m)) <= (_d(n) - _d(p)) ? m : n; };
 
-// ── 네이버 근거 (라이브만) ──
+// ── 네이버 근거 (라이브만) ── 12/14 승재 결정: 100개씩 받아 → 거르고 → 고름 (예전엔 10개 받고 걸러 0개가 되기도 함)
+// 거르기: ① 제목·요약에 브랜드명 ② 거래 카페 아님(매일 카페 수집과 같은 규칙) ③ 최근 4주 안(블로그 글 날짜, 카페는 카페 탭의
+//   '처음 본 날'. 탭에 없는 카페 글은 날짜 모름으로 두고 뒤로). 위쪽은 실행일까지: 월요일 새벽 글도 근거로 씀(백테스트는 근거를 안 씀)
+// 고르기: 최신순으로 줄 세워, 한 블로그·카페에서 몰리지 않게 블로그(카페)마다 돌아가며 1개씩 → 소스마다 N개
 const nvReq = safeAll('③ 근거 요청').map(i => i.json);
-const nvFound = brands.map(() => ({ naver_blog: [], naver_cafe: [] }));
+const recentFrom = weeks[Math.max(0, weeks.length - 4)];
+const nvTo = live ? (toDate(inp.run_date) || addDays(lastDay, 1)) : lastDay;
+const cafeR = cafeRules(inp.settings || null);
+const cafeDate = new Map(); // 카페 글 주소 → 처음 본 날 (WF-G 카페 탭, 날짜 아는 글만)
+for (const it of safeAll('카페 날짜 읽기')) {
+  const r = it.json, u = String(r.url ?? '').trim();
+  if (u && truthy(r.date_known) && toDate(r.first_seen)) cafeDate.set(u, toDate(r.first_seen));
+}
+const nvPool = brands.map(() => ({ naver_blog: new Map(), naver_cafe: new Map() }));
+const nvDrop = brands.map(() => ({ name: 0, old: 0, trade: 0 }));
 safeAll('③ 네이버 근거').forEach((it, k) => {
   const req = nvReq[pairedIndex(it) ?? k];
   if (!req || req.skip) return;
   const b = brands[req.brand_no];
-  if (isErr(it.json)) { b.warns.push(`${req.source} 근거: ${errText(it.json)}`); return; }
+  if (isErr(it.json)) { b.warns.push(`${req.source} 근거(${req.q}): ${errText(it.json)}`); return; }
   for (const p of it.json.items || []) {
-    const title = clean(p.title), desc = clean(p.description);
-    if (!matchesBrand(`${title} ${desc}`, b.keys, b.ctx)) continue;
-    const date = req.source === 'naver_blog' ? toDate(p.postdate) : '';
-    if (date && date > lastDay) continue;
     const url = String(p.link || '').trim();
-    if (!url) continue;
-    nvFound[b.bi][req.source].push({ link_id: linkId(url), brand: b.name, source: req.source, url, title,
-      description: desc.slice(0, COLLECT.desc_chars), published_at: date, views: '', comments: '', has_utm: hasUtm(p.link) });
+    if (!url || nvPool[b.bi][req.source].has(url)) continue;
+    const title = clean(p.title), desc = clean(p.description);
+    if (!matchesBrand(`${title} ${desc}`, b.keys, b.ctx)) { nvDrop[b.bi].name++; continue; }
+    let owner;
+    if (req.source === 'naver_cafe') {
+      const id = cafeIdOf(p.cafeurl || url), cname = String(p.cafename ?? '');
+      if (cafeR.ids.has(id) || cafeR.words.some(w => cname.includes(w))) { nvDrop[b.bi].trade++; continue; }
+      owner = id || cname;
+    } else owner = String(p.bloggerlink || '').replace(/^https?:\/\//, '').toLowerCase() || (url.match(/blog\.naver\.com\/([^/?#]+)/i) || [])[1] || url;
+    const date = req.source === 'naver_blog' ? toDate(p.postdate) : (cafeDate.get(url) || '');
+    if (date && (date < recentFrom || date > nvTo)) { nvDrop[b.bi].old++; continue; }
+    nvPool[b.bi][req.source].set(url, { owner, row: { link_id: linkId(url), brand: b.name, source: req.source, url, title,
+      description: desc.slice(0, COLLECT.desc_chars), published_at: date, views: '', comments: '', has_utm: hasUtm(p.link),
+      run_date: inp.run_date || '' } });
   }
 });
+// 최신순(날짜 모름은 맨 뒤) → 블로그(카페)마다 돌아가며 1개씩 N개
+function pickSpread(pool, n) {
+  const all = [...pool.values()].sort((x, y) => (y.row.published_at || '0').localeCompare(x.row.published_at || '0'));
+  const byOwner = new Map();
+  for (const e of all) { if (!byOwner.has(e.owner)) byOwner.set(e.owner, []); byOwner.get(e.owner).push(e.row); }
+  const out = [];
+  while (out.length < n && [...byOwner.values()].some(a => a.length))
+    for (const a of byOwner.values()) if (a.length && out.length < n) out.push(a.shift());
+  return out.sort((x, y) => (y.published_at || '0').localeCompare(x.published_at || '0'));
+}
+const nvFound = nvPool.map(p => ({ naver_blog: pickSpread(p.naver_blog, N), naver_cafe: pickSpread(p.naver_cafe, N) }));
 
 return brands.map(b => {
   const weekly = [], links = [];
@@ -171,7 +201,7 @@ return brands.map(b => {
   // 근거 링크
   if (live) {
     const latest = a => a.sort((x, y) => (y.published_at || '').localeCompare(x.published_at || '')).slice(0, N);
-    links.push(...latest(matched), ...nvFound[b.bi].naver_blog.slice(0, N), ...nvFound[b.bi].naver_cafe.slice(0, N));
+    links.push(...latest(matched).map(l => ({ ...l, run_date: inp.run_date || '' })), ...nvFound[b.bi].naver_blog, ...nvFound[b.bi].naver_cafe);
   }
   const failed = Object.keys(b.errs).filter(k => b.errs[k].length);
   return { json: {
@@ -184,6 +214,7 @@ return brands.map(b => {
     yt_matched: matched.length,
     yt_big: b.big || 0,
     yt_mode: b.incremental ? 'recent' : 'full',
+    nv_links: live ? `블로그 ${nvFound[b.bi].naver_blog.length}·카페 ${nvFound[b.bi].naver_cafe.length} (뺌: 브랜드명 없음 ${nvDrop[b.bi].name}·4주 밖 ${nvDrop[b.bi].old}·거래 카페 ${nvDrop[b.bi].trade})` : '',
     errors: [...failed.flatMap(k => b.errs[k].map(e => `${k}: ${e}`)), ...b.warns].slice(0, 5),
     _weekly: weekly,
     _links: links,

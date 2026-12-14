@@ -24,7 +24,7 @@ const COLLECT = {
   yt_big_per_16w: 500,
   yt_max_pages: 10,
   yt_count_method: 'v2',     // weekly 행의 count_method. 이 값인 행만 다음 주에 다시 씀 (옛 방식으로 센 주와 섞지 않게)
-  links_per_source: 10,      // ③ 근거 링크: 소스(youtube / naver_blog / naver_cafe)마다 최신 몇 개
+  links_per_source: 20,      // ③ 근거 링크: 소스(youtube / naver_blog / naver_cafe)마다 몇 개 (12/14 승재: 10 → 20)
   desc_chars: 300,           // links·posts의 description 앞부분 길이
   // 브랜드명이 다른 뜻으로도 쓰여서, 같이 나와야 하는 단어 (SPEC 7장: 샤르드는 '멜라필'이나 '마스크'가 같이 있는 영상만)
   context_words: { '샤르드': ['멜라필', '마스크'] },

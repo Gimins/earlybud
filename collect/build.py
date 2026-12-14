@@ -270,9 +270,11 @@ http_get(w, '③ 영상 정보', YT_VIDEOS, qs(part='snippet,statistics', id='={
          'youtube', (X + 1320, 0))
 code(w, '③ 데이터랩 요청', 's3_datalab_requests.js', (X + 1540, 0), executeOnce=True)
 http_datalab(w, '③ 데이터랩', (X + 1760, 0))
+# 12/14 승재: 카페 근거에 날짜를 붙이려고 WF-G 카페 탭(처음 본 날)을 읽음
+sheets_read(w, '카페 날짜 읽기', 'cafe_posts', SUB, (X + 1870, 200))
 code(w, '③ 근거 요청', 's3_naver_requests.js', (X + 1980, 0), executeOnce=True)
 if_not_empty(w, '근거 받나', '={{ $json.q }}', (X + 2200, 0))
-http_get(w, '③ 네이버 근거', NAVER_SEARCH, qs(query='={{ $json.q }}', display=10, sort='date', format='json'),
+http_get(w, '③ 네이버 근거', NAVER_SEARCH, qs(query='={{ $json.q }}', display=100, sort='date', format='json'),
          'naver', (X + 2420, -140), batch=5)
 code(w, '③ 브랜드 행 만들기', 's3_brand_rows.js', (X + 2640, 0), executeOnce=True)
 code(w, '③ weekly 펼치기', 's3_weekly_rows.js', (X + 2860, 0))
@@ -286,7 +288,7 @@ w.chain('받기', 'weekly 읽기 (지난 수집)', '③ 준비', '③ YouTube 1�
 w.link('다음 쪽 받나', '③ YouTube 다음 쪽', out=0)
 w.link('다음 쪽 받나', '③ 영상 ID 묶기', out=1)
 w.chain('③ YouTube 다음 쪽', '③ 영상 ID 묶기', '③ 영상 정보', '③ 데이터랩 요청', '③ 데이터랩',
-        '③ 근거 요청', '근거 받나')
+        '카페 날짜 읽기', '③ 근거 요청', '근거 받나')
 w.link('근거 받나', '③ 네이버 근거', out=0)
 w.link('근거 받나', '③ 브랜드 행 만들기', out=1)
 w.chain('③ 네이버 근거', '③ 브랜드 행 만들기', '③ weekly 펼치기', 'weekly 있나')
@@ -303,7 +305,7 @@ WF-A(라이브)와 WF-D(백테스트)가 **같은 형식**으로 부름 (n8n/REA
    라이브: 지난주에도 v2로 센 브랜드는 **최근 3주만** 검색, 그 전 주는 weekly 탭 기록 (Y7).
    16주 500개를 넘는 속도면 '큰 브랜드' → mentions 대신 over_cap 행 하나 (Y4)
 2. 데이터랩: 브랜드당 1번, 기간 전체
-3. 라이브만: 근거 링크 (YouTube·블로그·카페 최신 10개씩)
+3. 라이브만: 근거 링크 (YouTube 최신 20개, 블로그·카페는 100개씩 받아 브랜드명·4주·거래 카페로 거른 뒤 20개씩)
 4. weekly 탭(기준 **key** = brand|week_start|source|metric), links 탭(기준 url)에 덮어쓰기
 
 **키**: youtube_api(Query Auth, 이름 `key`), naver_openapi(Custom Auth, NAVER API HUB 키), google_sheets

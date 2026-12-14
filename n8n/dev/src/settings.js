@@ -31,7 +31,7 @@ const DEF = {
   flash_spike_s: 5,
   flash_peak_ratio: 0.5,
   extract_batch_size: 50,
-  max_evidence_in_prompt: 12,
+  max_evidence_in_prompt: 20,
   force_watch_on_thin_evidence: 'true',
   mail_to: '',
   webhook_base_url: '',
@@ -68,7 +68,7 @@ const settings = {
   flash_spike_s: num(v('flash_spike_s'), 5),
   flash_peak_ratio: num(v('flash_peak_ratio'), 0.5),
   extract_batch_size: Math.max(5, num(v('extract_batch_size'), 50)),
-  max_evidence_in_prompt: Math.max(3, num(v('max_evidence_in_prompt'), 12)),
+  max_evidence_in_prompt: Math.max(3, num(v('max_evidence_in_prompt'), 20)), // AI에게 보여 줄 근거 수 (12/14 승재: 12 → 20)
   force_watch_on_thin_evidence: truthy(v('force_watch_on_thin_evidence')),
   mail_to: list(v('mail_to')).join(', '), // 받는 사람 (쉼표로 구분). 저장소는 공개라 주소는 시트에만
   webhook_base_url: String(v('webhook_base_url')).replace(/\/+$/, ''),

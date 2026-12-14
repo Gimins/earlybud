@@ -141,9 +141,10 @@ async function collectBrands(input, http) {
   nodes['③ 영상 정보'] = await httpNode(nodes['③ 영상 ID 묶기'], r => http.ytVideos(r));
   nodes['③ 데이터랩 요청'] = runCode('s3_datalab_requests.js', nodes);
   nodes['③ 데이터랩'] = await httpNode(nodes['③ 데이터랩 요청'], r => http.datalab(r));
+  nodes['카페 날짜 읽기'] = asItems(input._cafe_posts || []); // 시트 cafe_posts 탭 (테스트·로컬은 넘겨준 행)
   nodes['③ 근거 요청'] = runCode('s3_naver_requests.js', nodes);
   const ev = nodes['③ 근거 요청'].filter(i => i.json.q);  // IF 근거 받나
-  if (ev.length) nodes['③ 네이버 근거'] = await httpNode(ev, r => http.naverSearch(r, 10, 1));
+  if (ev.length) nodes['③ 네이버 근거'] = await httpNode(ev, r => http.naverSearch(r, 100, 1));
   nodes['③ 브랜드 행 만들기'] = runCode('s3_brand_rows.js', nodes);
   const weekly = J(runCode('s3_weekly_rows.js', nodes)).filter(r => r.key);
   const links = J(runCode('s3_link_rows.js', nodes)).filter(r => r.url);

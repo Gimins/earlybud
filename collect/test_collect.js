@@ -310,7 +310,7 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
 
   console.log('③ 라이브 근거 링크');
   const lv = [];
-  for (let i = 0; i < 14; i++) lv.push({ id: `L${i}`, brandText: '메노킨', date: addDays('2026-11-30', -i * 3), title: `메노킨 버블팩 ${i}`,
+  for (let i = 0; i < 24; i++) lv.push({ id: `L${i}`, brandText: '메노킨', date: addDays('2026-11-30', -i * 3), title: `메노킨 버블팩 ${i}`,
     desc: i < 7 ? '협찬 https://x.kr/p?utm_source=youtube&utm_medium=video' : '내돈내산' });
   lv.push({ id: 'future', brandText: '메노킨', date: '2026-12-09', title: '메노킨 미래 영상', desc: '' });
   const shard = [
@@ -328,10 +328,10 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   const lvIn = { ...live, brands: [{ brand: '메노킨', search_terms: ['메노킨'] }, { brand: '샤르드', search_terms: ['샤르드'] }] };
   const L = await E.collectBrands(lvIn, fakeHttp({ videos: [...lv, ...shard], datalab: { '메노킨': { _sunday: 1, '2026-11-30': 77 }, '샤르드': {} }, naver }));
   const yl = L.links.filter(x => x.brand === '메노킨' && x.source === 'youtube');
-  assert.equal(yl.length, 10);
+  assert.equal(yl.length, 20);
   assert.equal(yl[0].url, 'https://www.youtube.com/watch?v=L0');
   assert(!L.links.some(x => x.url.includes('future') || x.url.endsWith('/a/3')));
-  ok('YouTube 근거 최신 10개, 기간 밖(미래) 글 제외');
+  ok('YouTube 근거 최신 20개, 기간 밖(미래) 글 제외');
   assert.equal(yl[0].has_utm, true); assert.equal(yl.find(x => x.url.endsWith('L8')).has_utm, false);
   assert.equal(yl[0].views, '1234');
   assert(/^L[0-9a-f]{8}$/.test(yl[0].link_id));
@@ -350,13 +350,63 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   // 승재님 근거 고르기에 그대로 넣기
   const ctxL = E.runTeam('settings.js', { '상수': [{ sheet_id: 'S' }] }, [{ key: 'run_date', value: live.run_date }])[0];
   const ev = E.runTeam('b_evidence.js', { '설정 정리': [ctxL], '④ 점수': [{ brand: '메노킨', rank: 1, G: 3, S: 2, mentions_4w: 9 }] }, L.links);
-  assert.equal(ev[0].evidence_count, 12);
+  // 최근 4주(11/09~)만: YouTube 11/30~11/09 8개 + 블로그 1 + 이번 실행에 받은 날짜 모름 카페 1
+  assert.equal(ev[0].evidence_count, 10);
   assert(ev[0].risks.includes('광고 비중 높음'));
+  const oldCafe = L.links.map(x => x.source === 'naver_cafe' ? { ...x, run_date: '2026-11-30' } : x);
+  assert.equal(E.runTeam('b_evidence.js', { '설정 정리': [ctxL], '④ 점수': [{ brand: '메노킨', rank: 1, G: 3, S: 2, mentions_4w: 9 }] }, oldCafe)[0].evidence_count, 9,
+    '날짜 모르는 카페 근거는 이번 실행에 받은 것만');
   ok(`b_evidence.js가 그대로 읽음: 근거 ${ev[0].evidence_count}개, 리스크 ${ev[0].risks.join(', ')}`);
   const fn = await E.collectBrands(lvIn, fakeHttp({ videos: lv, datalab: { '메노킨': {}, '샤르드': {} }, naver, fail: { naver: 'naver_cafe' } }));
   assert.equal(fn.results[0].status, 'ok');
   assert(fn.results[0].errors.some(e => e.startsWith('naver_cafe 근거')));
   ok('근거 검색 실패는 경고만 (점수용 weekly는 그대로)');
+
+  // 12/14 승재: 100개 받고 → 거르고(브랜드명·4주·거래 카페) → 블로그(카페)마다 나눠 20개, 검색어 2개(브랜드, 브랜드 + 카테고리)
+  {
+    const pd = d => d.replace(/-/g, '');
+    const blog = [];
+    // 실행일(12/07) 새벽 글 30개: 예전엔 10개만 받아 이것만 보고 전부 버렸던 경우 → 이제 근거로 씀 (위쪽은 실행일까지)
+    for (let i = 0; i < 30; i++) blog.push({ title: `달바 새벽 ${i}`, link: `https://blog.naver.com/hot${i % 3}/${i}`, bloggerlink: `blog.naver.com/hot${i % 3}`, description: '달바 마스크', postdate: '20261207' });
+    for (let i = 0; i < 20; i++) blog.push({ title: `달바 지난주 ${i}`, link: `https://blog.naver.com/w${i}/1`, bloggerlink: `blog.naver.com/w${i}`, description: '', postdate: pd(addDays('2026-12-06', -i)) });
+    blog.push({ title: '달바 미래', link: 'https://blog.naver.com/f/1', bloggerlink: 'blog.naver.com/f', description: '', postdate: '20261208' });
+    blog.push({ title: '달바 옛날', link: 'https://blog.naver.com/o/1', bloggerlink: 'blog.naver.com/o', description: '', postdate: '20261001' });
+    const cafe = [
+      { title: '달바 팔아요', link: 'https://cafe.naver.com/joonggonara/1', cafeurl: 'https://cafe.naver.com/joonggonara', cafename: '중고나라', description: '' },
+      { title: '달바 득템', link: 'https://cafe.naver.com/fish/1', cafeurl: 'https://cafe.naver.com/fish', cafename: '붕어중고마켓', description: '' },
+      { title: '달바 후기', link: 'https://cafe.naver.com/pr/1', cafeurl: 'https://cafe.naver.com/pr', cafename: '파우더룸', description: '' },
+      { title: '달바 옛 후기', link: 'https://cafe.naver.com/pr/0', cafeurl: 'https://cafe.naver.com/pr', cafename: '파우더룸', description: '' },
+      { title: '달바 질문', link: 'https://cafe.naver.com/mom/1', cafeurl: 'https://cafe.naver.com/mom', cafename: '맘카페', description: '' },
+    ];
+    const naver2 = { 'naver_blog|달바': blog, 'naver_cafe|달바': cafe,
+      // 이름이 흔한 단어인 브랜드: 브랜드명만 검색하면 철새 글, '브랜드 + 카테고리'에서 화장품 글
+      'naver_blog|랩고니': [{ title: '큰고니 철새', link: 'https://blog.naver.com/bird/1', description: '고니', postdate: '20261205' }],
+      'naver_blog|랩고니 마스크팩': [{ title: '랩고니 마스크팩 후기', link: 'https://blog.naver.com/lg/1', bloggerlink: 'blog.naver.com/lg', description: '', postdate: '20261204' }],
+      'naver_blog|달바 마스크팩': [blog[0], { title: '달바 마스크팩 추가', link: 'https://blog.naver.com/x9/1', bloggerlink: 'blog.naver.com/x9', description: '', postdate: '20261203' }] };
+    const cafePosts = [
+      { url: 'https://cafe.naver.com/pr/1', first_seen: '2026-12-05', date_known: 'true' },
+      { url: 'https://cafe.naver.com/pr/0', first_seen: '2026-10-02', date_known: 'true' },
+      { url: 'https://cafe.naver.com/mom/1', first_seen: '2026-12-12', date_known: 'false' },
+    ];
+    const inp2 = { ...live, category_name: '마스크팩', _cafe_posts: cafePosts,
+      brands: [{ brand: '달바', search_terms: ['달바'] }, { brand: '랩고니', search_terms: ['랩고니'] }] };
+    const R2 = await E.collectBrands(inp2, fakeHttp({ datalab: { '달바': {}, '랩고니': {} }, naver: naver2 }));
+    const db = R2.links.filter(x => x.brand === '달바' && x.source === 'naver_blog');
+    assert.equal(db.length, 20, '블로그 20개');
+    assert(db.some(x => x.published_at === '2026-12-07'), '실행일 새벽 글도 근거로 씀');
+    assert(!db.some(x => x.url.endsWith('/f/1') || x.url.endsWith('/o/1')), '실행일 뒤·4주 전 글은 뺌');
+    const owners = new Set(db.slice(0, 20).map(x => x.url.split('/')[3]));
+    assert(owners.size >= 15, `한 블로그에 몰리지 않게: 서로 다른 블로그 ${owners.size}곳`);
+    assert(db.some(x => x.url.endsWith('/x9/1')), "'브랜드 + 카테고리' 검색 결과도 합침");
+    assert.equal(new Set(db.map(x => x.url)).size, db.length, '두 검색어에 같은 글은 하나만');
+    const dc = R2.links.filter(x => x.brand === '달바' && x.source === 'naver_cafe');
+    assert.deepEqual(dc.map(x => [x.url.split('/')[3], x.published_at]), [['pr', '2026-12-05'], ['mom', '']], '거래 카페(중고나라·이름에 중고) 빼고, 카페 탭 날짜를 붙이고, 4주 전 글은 뺌');
+    assert(dc.every(x => x.run_date === live.run_date));
+    const lg = R2.links.filter(x => x.brand === '랩고니');
+    assert.deepEqual(lg.map(x => x.title), ['랩고니 마스크팩 후기'], '흔한 이름은 브랜드 + 카테고리 검색으로 근거가 생김');
+    assert(/블로그 20·카페 2/.test(R2.results.find(x => x.brand === '달바').nv_links));
+    ok('근거: 100개 받고 거른 뒤 20개(실행일 새벽 글 포함, 4주 전·거래 카페 제외, 블로그마다 나눠서), 카페 날짜는 카페 탭, 브랜드 + 카테고리 검색 합침');
+  }
 
   console.log('① 카테고리 수집');
   const cv = [

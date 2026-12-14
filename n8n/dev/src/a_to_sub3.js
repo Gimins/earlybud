@@ -23,6 +23,8 @@ return [{ json: {
   sheet_id: ctx.sheet_id,
   mode: 'live',
   run_date: ctx.run_date,
+  category_name: ctx.settings.category_name, // ③ 근거 검색어 '브랜드 + 카테고리' (12/14)
+  settings: { cafe_exclude: ctx.settings.cafe_exclude, cafe_cap: ctx.settings.cafe_cap }, // ③ 카페 근거도 매일 수집과 같은 거래 카페 규칙
   start_date: ctx.period.start_date,
   end_date: ctx.period.end_date,
   weeks: ctx.period.weeks,

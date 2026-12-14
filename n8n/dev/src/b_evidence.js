@@ -19,7 +19,10 @@ for (const t of top) {
     if (!u || seen.has(u)) continue;
     seen.add(u);
     const date = toDate(l.published_at);
-    if (date && date > P.last_week_end) continue; // 기준 날짜 이후 글은 쓰지 않음 (과거 날짜로 다시 돌릴 때 미래 정보 차단)
+    // 12/14 승재: 실행일까지 글은 씀(월요일 새벽 글도 근거. 과거 날짜로 다시 돌릴 땐 그날 이후가 막힘), 최근 4주 전 글은 안 씀
+    //   (links 탭은 주마다 쌓여서 몇 주 전 근거가 섞였음). 날짜 모르는 카페 글은 이번 실행(run_date)에 받은 것만
+    if (date && (date > ctx.run_date || date < P.recent4[0])) continue;
+    if (!date && String(l.run_date ?? '') !== ctx.run_date) continue;
     L.push({
       link_id: String(l.link_id).trim(), source: String(l.source || '').trim(), url: u,
       title: cut(l.title, 120), desc: cut(l.description, 200),
