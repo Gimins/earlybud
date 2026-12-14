@@ -420,7 +420,9 @@ for name, pos in (('리포트 응답', (2420, -120)), ('카드 응답', (2640, 1
 w.link('승인 요청인가', 'settings 읽기', out=1)
 w.chain('settings 읽기', '설정 정리', 'verdicts 읽기', 'scores 읽기', 'approvals 읽기', 'weekly 읽기', '리포트 요청인가')
 w.link('리포트 요청인가', 'oy_ranking 읽기', out=0)
-w.chain('oy_ranking 읽기', '리포트 만들기')
+# 12/14: ②에서 미리 뺀 올영 큰 브랜드(원래 후보 30위 안)를 '이미 큰 브랜드(참고)'에 보이려고 candidates를 읽음
+sheets_read(w, 'candidates 읽기 (리포트)', 'candidates', SHEET, (2200, -460))
+w.chain('oy_ranking 읽기', 'candidates 읽기 (리포트)', '리포트 만들기')
 w.link('리포트 요청인가', 'candidates 읽기', out=1)
 w.chain('리포트 만들기', '리포트 응답')
 w.chain('candidates 읽기', '카드 만들기', '카드 응답')

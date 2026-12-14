@@ -100,6 +100,16 @@ for (const it of $('weekly 읽기').all()) {
   if (bigMap.has(k)) { if (!bigMap.get(k).reason.includes('YouTube')) bigMap.get(k).reason += ` · ${why}`; }
   else bigMap.set(k, { brand: String(r.brand), reason: why, G: null, S: null });
 }
+// ② 후보 고르기에서 미리 뺀 올영 큰 브랜드 (12/13 은지 제안 → 12/14 승재 결정): 원래라면 후보 30개 안에 들었을 브랜드만
+//   (그 실행의 candidates에서 big_reason이 있고 rank_score가 뽑힌 브랜드 중 꼴찌 이상). ③ 재수집을 안 해서 언급·검색 숫자는 없음
+const cands = (() => { try { return $('candidates 읽기 (리포트)').all(); } catch (e) { return []; } })().map(i => i.json).filter(r => r.brand && toDate(r.run_date) === run_date);
+const picked = cands.filter(r => truthy(r.selected));
+const cut = picked.length ? Math.min(...picked.map(r => num(r.rank_score, 0))) : Infinity;
+for (const r of cands) {
+  if (truthy(r.selected) || !String(r.big_reason || '').trim() || num(r.rank_score, 0) < cut) continue;
+  const k = keyOf(r.brand);
+  if (!bigMap.has(k)) bigMap.set(k, { brand: String(r.brand), reason: String(r.big_reason), G: null, S: null, skipped: true });
+}
 const big = [...bigMap.values()].sort((a, b) => a.brand.localeCompare(b.brand, 'ko'))
   .map(b => ({ ...b, naver_url: `https://search.naver.com/search.naver?where=nexearch&query=${encodeURIComponent(b.brand)}` }));
 
@@ -181,7 +191,7 @@ ${recent.map(r => `<tr><td ${td}><a href="${esc(r.card_url)}" style="color:#2563
 <p style="color:#555;margin-top:0">이번 주 후보였지만 이미 뜬 브랜드라 Top에서 뺐어요. 올영 페이셜팩 Top100에 꾸준히 있거나, YouTube 언급이 아주 많은 브랜드예요.</p>
 ${big.length ? `<table style="width:100%;border-collapse:collapse">
 <tr><th ${th}>브랜드</th><th ${th}>이유</th><th ${th}>숫자</th></tr>
-${big.map(b => `<tr><td ${td}>⚠️ <a href="${esc(b.naver_url)}" target="_blank" rel="noopener" style="color:#2563eb">${esc(b.brand)}</a></td><td ${td}>${esc(b.reason)}</td><td ${td}>${b.G == null ? '-' : `언급 ${fx(b.G)}<br>검색 ${fx(b.S)}`}</td></tr>`).join('')}
+${big.map(b => `<tr><td ${td}>⚠️ <a href="${esc(b.naver_url)}" target="_blank" rel="noopener" style="color:#2563eb">${esc(b.brand)}</a></td><td ${td}>${esc(b.reason)}</td><td ${td}>${b.skipped ? '<small style="color:#6b7280">올영 상위권이라 재수집 안 함</small>' : b.G == null ? '-' : `언급 ${fx(b.G)}<br>검색 ${fx(b.S)}`}</td></tr>`).join('')}
 </table>` : '<p style="color:#888">이번 주에는 없어요.</p>'}
 <h2 style="margin:28px 0 4px">올영 신규 진입 (최근 ${OY_NEW}주)</h2>
 <p style="color:#555;margin-top:0">올영 페이셜팩 Top100에 처음 들어온 지 ${OY_NEW}주 안인 브랜드예요${oyLatest ? ` (${esc(oyLatest)} 주 랭킹 기준)` : ''}. 30위 안으로 바로 들어오면 '바로 상위권', 정가(가장 자주 나온 판매가)보다 10% 넘게 싸게 처음 들어왔으면 '세일 주 진입'으로 표시해요(가격 기록이 1주뿐이면 '확인 중'). 세일 주 진입이면 그 뒤 정가인 주에도 Top100에 남았는지 같이 봐 주세요.</p>

@@ -752,6 +752,21 @@ assert.deepEqual(RB.big.map(b => b.brand), ['대형몰', '이니스프리'], '�
 assert(RB.big.find(b => b.brand === '대형몰').reason.includes('YouTube'));
 assert(rep({}).html.includes('이번 주에는 없어요'));
 ok('리포트 "이미 큰 브랜드(참고)": 그 주 scores의 이유 + YouTube 500개 초과, 없으면 안내 문구');
+// 12/14: ②에서 미리 뺀 올영 큰 브랜드 중 원래라면 후보 30개 안에 들었을 것만 (rank_score ≥ 뽑힌 브랜드 꼴찌)
+{
+  const cand = [
+    { run_date: '2026-12-07', brand: '메노킨', selected: true, rank_score: 0.05 },
+    { run_date: '2026-12-07', brand: '리터니티', selected: 'TRUE', rank_score: 0.02 },
+    { run_date: '2026-12-07', brand: '토리든', selected: false, rank_score: 0.09, big_reason: '올영 페이셜팩 Top100 최근 8주 중 7주 (최고 24위)' },
+    { run_date: '2026-12-07', brand: '한율', selected: false, rank_score: 0.01, big_reason: '올영 페이셜팩 Top100 최근 8주 중 8주 (최고 6위)' }, // 꼴찌보다 낮음 → 안 보임
+    { run_date: '2026-11-30', brand: '지난주큰', selected: false, rank_score: 0.5, big_reason: 'x' },
+  ];
+  const r = rep({}, { 'candidates 읽기 (리포트)': cand });
+  const RC = JSON.parse(r.html.match(/window\.REPORT = (.*);<\/script>/)[1]);
+  assert.deepEqual(RC.big.map(b => b.brand), ['토리든']); assert.equal(RC.big[0].skipped, true);
+  assert(r.html.includes('올영 상위권이라 재수집 안 함'));
+  ok('리포트 "이미 큰 브랜드(참고)": ②에서 미리 뺀 올영 큰 브랜드 중 원래 후보 30위 안에 들었을 것만 이름·이유로 (숫자 칸은 "재수집 안 함")');
+}
 // 올영 신규 진입 칸 (run_date 12/7 → 기준 11/30 주)
 const RO = JSON.parse(rep({}, {
   'scores 읽기': [...repScores, { run_date: '2026-12-07', mode: 'live', brand: '이니스프리', big_reason: '올영 …' }],
