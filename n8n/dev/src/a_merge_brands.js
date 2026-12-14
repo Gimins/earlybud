@@ -6,6 +6,9 @@
 // 올영 이미 큰 브랜드 미리 빼기 (12/13 은지 제안, settings skip_oy_big, 기본 켬): b_big.js ①과 같은 규칙(올영 페이셜팩 Top100 최근 8주 중
 //   6주 이상 + 처음 들어온 지 8주 지남)에 걸리는 브랜드는 ③으로 보내지 않음(selected = false, big_reason에 이유). 어차피 ④에서 Top에서
 //   빠지는 브랜드라 후보 칸과 ③ YouTube 예산을 아끼려는 것. candidates 탭에는 남김
+// 채널 비중 (12/14 승재 결정): 비율 합에 채널마다 비중(settings rank_weight_blog·youtube·cafe, 기본 1)을 곱함. 카페는 여기에
+//   '지난 4주 중 카페를 모은 날 ÷ 4주 날수'를 더 곱함. 카페는 12/12부터 모아 첫 월요일(12/14)엔 이틀치(언급 합 56)뿐이라 카페 1곳이
+//   블로그 글 약 45개 무게가 되어, 4주 언급 2~5번인 브랜드가 30칸 중 15칸을 차지했음. 4주가 다 차면(1/11 실행부터) 곱하는 값은 1
 // 표기 통일 3단계: ① 규칙(대소문자·공백·기호 무시) → ② 같은 글에서 LLM이 묶은 표기(as_written) + settings의 brand_aliases → ③ 같은 키끼리 합침
 const ctx = $('설정 정리').first().json;
 const S = ctx.settings;
@@ -198,13 +201,22 @@ for (const g of groups.values()) {
     _search_terms: search_terms,
   });
 }
-// 순위 점수: share = 채널별 비율 합 (채널 전체 = 모든 브랜드의 그 채널 언급 합), sum = 예전 방식(slot_count)
+// 순위 점수: share = 채널별 비율 합 (채널 전체 = 모든 브랜드의 그 채널 언급 합) × 채널 비중, sum = 예전 방식(slot_count)
 const byShare = S.candidate_rank !== 'sum';
 const tot = { blog: 0, yt: 0, cafe: 0 };
 for (const r of rows) { tot.blog += r.blog_count; tot.yt += r.youtube_count; tot.cafe += r.cafe_count; }
 const share = (n, t) => t > 0 ? n / t : 0;
-for (const r of rows) r.rank_score = byShare ? round2(1000 * (share(r.blog_count, tot.blog) + share(r.youtube_count, tot.yt) + share(r.cafe_count, tot.cafe))) / 1000 : r.slot_count;
-const rawScore = r => byShare ? share(r.blog_count, tot.blog) + share(r.youtube_count, tot.yt) + share(r.cafe_count, tot.cafe) : r.slot_count;
+// 카페를 모은 날: 카페 탭에서 가장 이른 first_seen(첫날 받은 옛 글 포함 = 카페 수집을 시작한 날)부터 posts_to까지, 지난 4주 안만
+const windowDays = Math.round((Date.parse(posts_to) - Date.parse(posts_from)) / 864e5) + 1;
+const cafeStart = storeRows('카페 결과 읽기').map(r => toDate(r.first_seen)).filter(Boolean).sort()[0];
+const cafeDays = !cafeStart || cafeStart > posts_to ? 0
+  : Math.round((Date.parse(posts_to) - Date.parse(cafeStart > posts_from ? cafeStart : posts_from)) / 864e5) + 1;
+const cafeCover = windowDays > 0 ? Math.min(1, cafeDays / windowDays) : 0;
+const wt = { blog: S.rank_weight_blog ?? 1, yt: S.rank_weight_youtube ?? 1, cafe: (S.rank_weight_cafe ?? 1) * cafeCover };
+const rawScore = r => byShare
+  ? wt.blog * share(r.blog_count, tot.blog) + wt.yt * share(r.youtube_count, tot.yt) + wt.cafe * share(r.cafe_count, tot.cafe)
+  : r.slot_count;
+for (const r of rows) r.rank_score = byShare ? Math.round(1e5 * rawScore(r)) / 1e5 : r.slot_count;
 rows.sort((a, b) => rawScore(b) - rawScore(a) || b.slot_count - a.slot_count || b.post_count - a.post_count || a.brand.localeCompare(b.brand, 'ko'));
 let picked = 0;
 rows.forEach((r, i) => {
@@ -215,5 +227,5 @@ rows.forEach((r, i) => {
   if (r.short_name) r.note = '이름이 짧아 일반 단어와 겹칠 수 있음: 제품명 붙은 검색어 권장';
 });
 
-const stats = { batches_ok: okBatches, batches_failed: failedBatches, blog_posts: storeStats.naver_blog.counted, blog_bad_rows: storeStats.naver_blog.bad, cafe_posts: storeStats.naver_cafe.counted, cafe_date_unknown: storeStats.naver_cafe.date_unknown, youtube_posts: storeStats.youtube.counted, brands: rows.length, excluded: excludedCount, oy_big_skipped: rows.filter(r => r.big_reason).length, rank_method: byShare ? 'share' : 'sum', selected: rows.filter(r => r.selected).length };
+const stats = { batches_ok: okBatches, batches_failed: failedBatches, blog_posts: storeStats.naver_blog.counted, blog_bad_rows: storeStats.naver_blog.bad, cafe_posts: storeStats.naver_cafe.counted, cafe_date_unknown: storeStats.naver_cafe.date_unknown, youtube_posts: storeStats.youtube.counted, brands: rows.length, excluded: excludedCount, oy_big_skipped: rows.filter(r => r.big_reason).length, rank_method: byShare ? 'share' : 'sum', rank_weights: byShare ? { blog: wt.blog, youtube: wt.yt, cafe: Math.round(1000 * wt.cafe) / 1000, cafe_days: cafeDays, window_days: windowDays } : null, selected: rows.filter(r => r.selected).length };
 return rows.map(r => ({ json: { ...r, _stats: stats } }));

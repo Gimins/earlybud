@@ -98,6 +98,9 @@ node n8n/dev/test.js && node collect/test_collect.js
 | brand_aliases | 표기 통일 사전. `MENOKIN=메노킨; BIODANCE=바이오던스` |
 | min_mentions_4w | 최근 4주 언급 최소 건수 (5) |
 | candidate_cap | ③으로 넘길 후보 상한 (30) |
+| candidate_rank | ② 순위: share(기본, 채널별 비율 합) 또는 sum(예전처럼 그냥 더함) |
+| skip_oy_big | ② 올영 이미 큰 브랜드를 ③으로 안 보냄 (기본 true) |
+| rank_weight_blog · rank_weight_youtube · rank_weight_cafe | ② 비율 순위의 채널 비중 (기본 1 · 1 · 1). 카페는 '지난 4주 중 카페를 모은 날 ÷ 28일'을 더 곱함 |
 | cafe_cap · cafe_exclude | ① 카페 거르기(여은 수집 코드): 같은 카페 글 검색어당 상한(기본 5), 뺄 카페 아이디 목록(쉼표). 비우면 수집 코드 기본값 |
 | top_n | 추천 개수 (5) |
 | ad_flag_ratio · min_evidence · weak_search_s | 리스크 플래그 기준 (0.5 · 3 · 1.2) |

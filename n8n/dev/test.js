@@ -298,6 +298,8 @@ ok('cafe_posts 행 → ② 브랜드 합치기: 날짜 모름·4주 밖 제외, 
   for (let i = 0; i < 10; i++) ytRows.push({ url: `https://yt/n${i}`, published_at: '2026-12-03', brands_json: bj('영상신상') });
   for (let i = 0; i < 2; i++) ytRows.push({ url: `https://yt/m${i}`, published_at: '2026-12-03', brands_json: bj('보통팩') });
   for (const c of ['x', 'y', 'z']) cafeRows.push({ url: `https://cafe.naver.com/${c}/1`, first_seen: '2026-12-03', date_known: true, brands_json: bj('영상신상') });
+  // 카페를 4주 전부터 모았다는 표시 (첫날 받은 옛 글: 세지 않지만 카페 수집 시작일이 됨) → 카페 비중 1
+  cafeRows.push({ url: 'https://cafe.naver.com/old/1', first_seen: '2026-10-01', date_known: false, brands_json: bj('영상신상') });
   const addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
   const oyRows = Array.from({ length: 20 }, (_, i) => ({ week_start: addD(ctx.period.last_week_start, -7 * i), rank: 10, brand: '블로그왕' }));
   const R = (rank, skip, oy) => {
@@ -320,6 +322,44 @@ ok('cafe_posts 행 → ② 브랜드 합치기: 날짜 모름·4주 밖 제외, 
   const bb = run('b_big.js', { '설정 정리': [ctx], 'oy_ranking 읽기': oyRows, 'weekly 읽기': [] }, [])[0];
   assert.equal(bb.big[0].reason, bk.big_reason, 'b_big.js ① 이유와 같은 문구');
   ok('② 순위: 채널별 비율 합(블로그·YouTube·카페 같은 무게), 올영 이미 큰 브랜드는 미리 빼고 다음 브랜드가 칸을 채움 (b_big ①과 같은 규칙)');
+}
+
+// ② 채널 비중 (12/14 승재 결정): 카페는 '지난 4주 중 카페를 모은 날 ÷ 4주 날수'를 곱함, settings rank_weight_*로 채널 비중
+{
+  const bj = b => JSON.stringify([{ brand: b, as_written: b, product: '' }]);
+  const { posts_from, posts_to } = ctx.period;
+  const addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const days = Math.round((Date.parse(posts_to) - Date.parse(posts_from)) / 864e5) + 1;
+  const blogRows = [], ytRows = [], cafeRows = [];
+  for (let i = 0; i < 30; i++) blogRows.push({ url: `https://blog/h${i}`, published_at: posts_to, brands_json: bj('블로그만') });
+  for (let i = 0; i < 70; i++) blogRows.push({ url: `https://blog/e${i}`, published_at: posts_to, brands_json: bj('기타') });
+  for (let i = 0; i < 1; i++) ytRows.push({ url: `https://yt/a${i}`, published_at: posts_to, brands_json: bj('카페한번') });
+  for (let i = 0; i < 9; i++) ytRows.push({ url: `https://yt/e${i}`, published_at: posts_to, brands_json: bj('기타') });
+  // 카페는 마지막 이틀만 모음: 카페한번 1곳 + 기타 1곳 (카페 전체 2)
+  cafeRows.push({ url: 'https://cafe.naver.com/a/1', first_seen: addD(posts_to, -1), date_known: false, brands_json: '[]' });
+  cafeRows.push({ url: 'https://cafe.naver.com/a/2', first_seen: posts_to, date_known: true, brands_json: bj('카페한번') });
+  cafeRows.push({ url: 'https://cafe.naver.com/b/2', first_seen: posts_to, date_known: true, brands_json: bj('기타') });
+  const R = (patch = {}, cafe = cafeRows) => {
+    const c = JSON.parse(JSON.stringify(ctx)); Object.assign(c.settings, { candidate_cap: 1, candidate_rank: 'share', skip_oy_big: false }, patch);
+    return run('a_merge_brands.js', { '설정 정리': [c], '블로그 결과 읽기': blogRows, 'YouTube 결과 읽기': ytRows, '카페 결과 읽기': cafe, 'oy_ranking 읽기': [] }, []);
+  };
+  const order = rows => rows.filter(r => r.brand !== '기타').map(r => r.brand);
+  const two = R();
+  // 블로그만 = 30/100 = 0.3, 카페한번 = 1/10 + (2/28)×1/2 ≈ 0.136
+  assert.deepEqual(order(two), ['블로그만', '카페한번'], '카페가 이틀치면 카페 1곳이 블로그 30개를 넘지 못함');
+  assert.deepEqual([two[0]._stats.rank_weights.cafe_days, two[0]._stats.rank_weights.window_days], [2, days]);
+  const cb = two.find(r => r.brand === '카페한번');
+  assert(Math.abs(cb.rank_score - (1 / 10 + (2 / days) * 1 / 2)) < 1e-4);
+  // 카페를 4주 전부터 모았으면 예전처럼 같은 무게: 카페한번 = 0.1 + 0.5 = 0.6 > 0.3
+  const full = [...cafeRows, { url: 'https://cafe.naver.com/old/9', first_seen: addD(posts_from, -30), date_known: false, brands_json: '[]' }];
+  assert.deepEqual(order(R({}, full)), ['카페한번', '블로그만'], '4주가 다 차면 카페 비중 1');
+  assert.equal(R({}, full)[0]._stats.rank_weights.cafe, 1);
+  // 카페 기록이 없으면 카페 비중 0 (오류 없이)
+  assert.equal(R({}, [])[0]._stats.rank_weights.cafe, 0);
+  // settings 비중: YouTube 4배면 카페한번 = 4×0.1 + ... > 0.3
+  assert.deepEqual(order(R({ rank_weight_youtube: 4 })), ['카페한번', '블로그만'], 'settings rank_weight_youtube');
+  assert.deepEqual(order(R({ rank_weight_blog: 0 })), ['카페한번', '블로그만'], 'settings rank_weight_blog 0이면 블로그를 안 봄');
+  ok('② 채널 비중: 카페는 모은 날 ÷ 4주만큼(이틀치면 2/28), 4주가 차면 1, settings rank_weight_blog·youtube·cafe');
 }
 
 // WF-H YouTube 매일 수집

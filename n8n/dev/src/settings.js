@@ -17,6 +17,9 @@ const DEF = {
   candidate_cap: 30,
   candidate_rank: 'share',
   skip_oy_big: 'true',
+  rank_weight_blog: 1,
+  rank_weight_youtube: 1,
+  rank_weight_cafe: 1,
   cafe_cap: '',
   top_n: 5,
   ad_flag_ratio: 0.5,
@@ -48,6 +51,10 @@ const settings = {
   candidate_rank: String(v('candidate_rank')).trim().toLowerCase() === 'sum' ? 'sum' : 'share',
   // ② 올영 이미 큰 브랜드(b_big.js ① 규칙)는 ③으로 보내지 않음 (12/13 은지 제안). false면 예전처럼 ④에서만 뺌
   skip_oy_big: truthy(v('skip_oy_big')),
+  // ② 비율 순위의 채널별 비중 (12/14 승재 결정, 기본 1 : 1 : 1). 카페는 여기에 '지난 4주 중 카페를 모은 날 ÷ 4주 날수'를 곱함 (a_merge_brands.js)
+  rank_weight_blog: Math.max(0, num(v('rank_weight_blog'), 1)),
+  rank_weight_youtube: Math.max(0, num(v('rank_weight_youtube'), 1)),
+  rank_weight_cafe: Math.max(0, num(v('rank_weight_cafe'), 1)),
   // ① 카페 거르기 (결정 6, 여은 collect/src/_collect.js가 읽음): 비우면 수집 코드 기본값(상한 5, 거래 카페 4곳)
   cafe_cap: String(v('cafe_cap')),
   cafe_exclude: raw.cafe_exclude ? list(raw.cafe_exclude) : null,
