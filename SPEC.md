@@ -597,3 +597,4 @@ YouTube 예산(`yt_live_budget_units` 8,500)과 여유(`yt_quota_margin` 300)는
 | 2026-12-14 | 승재 | **결정 이름 승인 / 보류 / 탈락 (지민 요청):** `c_approve.js`는 세 값만 받음(예전엔 관심/보류/제외만 받아 card/report.html 버튼이 400), `r_report.js` 집계·배지, `c_card.js` 버튼, 메일 문구. 예전 기록은 화면에서 관심 → 승인, 제외 → 탈락(`_helpers.js` normDecision, report.html LEGACY와 같음). ④는 예전 '제외'만 뺌(탈락은 기록만) |
 | 2026-12-14 | 승재 | **지민 요청 2개:** 리포트 데이터 `top[].product`(그 실행 candidates의 대표 제품), 판정 프롬프트에 "one_line에 숫자 쓰지 않기" |
 | 2026-12-14 | 승재 | **리포트 화면 = card/report.html (지민 요청):** `build.py`가 파일을 `r_report.js`에 문자열로 넣고, 리포트는 `window.REPORT`(+ `approve_url`)를 화면 스크립트 앞에 넣어 돌려줌. 파일이 없을 때(로컬 테스트)만 예전 임시 화면 |
+| 2026-12-14 | 승재 | **메일 = card/mail.html 디자인 (지민 요청):** `b_mail.js` HTML을 발행일·기간 → 판정 요약 → 비교표(N.N배) → 전체 리포트 보기 → 브랜드별 판정·한 줄·확인할 점 → 올영 신규 → 리포트 보고 결정하기 순서로. 버튼 두 개 모두 `webhook_base_url/report?run_date=`, 인라인 스타일만. 텍스트 버전은 그대로 |

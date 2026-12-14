@@ -633,7 +633,18 @@ const REPORT_URL = 'https://n8n.example.com/webhook/earlybud/report?run_date=202
 assert(mailOut.text.includes(REPORT_URL));
 assert(mailOut.html.includes(`href="${REPORT_URL}"`));
 assert(!mailOut.html.includes('/card?'), '메일에는 리포트 링크 하나만');
-assert(mailOut.text.includes('⚠️ 광고 비중 높음') && mailOut.html.includes('⚠️ 광고 비중 높음'));
+assert(mailOut.text.includes('⚠️ 광고 비중 높음') && mailOut.html.includes('<b>확인할 점</b> 광고 비중 높음'));
+// 12/14 지민 card/mail.html 디자인: 발행일·기간 → 판정 요약 → 비교표 → 전체 리포트 → 브랜드별 → 결정하기
+{
+  const h = mailOut.html, at = k => h.indexOf(k);
+  assert(at('Early Bud') >= 0 && at('12/7 주간 · 11/30~12/6 데이터') > 0 && at('마스크팩 트렌드') > 0);
+  assert(h.includes('추천 2개 · 주목'), '판정 요약');
+  assert(at('4주 영상') < at('전체 리포트 보기') && at('전체 리포트 보기') < at('리포트 보고 결정하기'));
+  assert(/[0-9]\.[0-9]배/.test(h) && !h.includes('×'), '숫자는 N.N배');
+  assert((h.match(new RegExp(REPORT_URL.replace(/[?.]/g, '\\$&'), 'g')) || []).length === 2, '버튼 두 개 모두 리포트로');
+  assert(!/<style|<script|<link/i.test(h), '메일 앱이 지우는 태그는 안 씀');
+  ok('메일 HTML: card/mail.html 순서·모양(비교표 N.N배, 버튼 두 개 모두 리포트), 인라인 스타일만 (12/14 지민 요청)');
+}
 assert(!/<script/i.test(mailOut.html));
 const mail0 = run('b_mail.js', { ...RELAY, '설정 정리': [ctx] }, [])[0];
 assert(mail0.text.includes('없어요') && mail0.html.includes('없어요'));
