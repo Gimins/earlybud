@@ -122,15 +122,15 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   assert.equal(wc('포들', '2026-11-23'), 1);
   const L3 = await E.collectBrands({ ...wIn, brands: [{ brand: '메노킨', search_terms: ['메노킨', 'MENOKIN', '메노킨 버블팩', '메노킨 마스크'] }] },
     fakeHttp({ videos: wv, datalab: { '메노킨': {} } }));
-  assert.equal(L3.nodes['③ 준비'].length, 4);
-  ok('라이브도 후보가 적으면 검색어 전부 검색');
+  assert.equal(L3.nodes['③ 준비'].length, 1);
+  assert.equal(L3.nodes['③ 다음 쪽 계획'].filter(x => x.json.first).length, 3);
+  ok('라이브도 후보가 적으면 검색어 전부 검색 (브랜드명은 ③ 준비, 나머지 3개는 ③ 다음 쪽 계획이 남은 예산으로 첫 페이지부터)');
   const thirty = Array.from({ length: 30 }, (_, i) => ({ brand: `브랜드${i}`, search_terms: [`브랜드${i}`, `B${i}x`, `브랜드${i} 팩`, `브랜드${i} 마스크`, `브랜드${i} 크림`] }));
   const P = E.runCode('s3_prepare.js', { '받기': [{ json: { ...wIn, weeks: Array.from({ length: 16 }, (_, i) => addDays('2026-08-17', i * 7)), brands: thirty } }] });
-  const budget = E.COLLECT.yt_live_budget_units / 100, reserve30 = 30 * E.COLLECT.yt_next_reserve_per_full;
-  assert.equal(P.length, budget - reserve30);
-  assert(thirty.every(b => P.some(x => x.json.brand === b.brand && x.json.term_rank === 0)));
-  assert(P.filter(x => x.json.brand === '브랜드0').length <= 2 && P.filter(x => x.json.brand === '브랜드29').length <= 2);
-  ok(`후보 30개 × 검색어 5개(모두 16주)면 첫 페이지 ${P.length}번: 브랜드명 30개 + 제품명은 다음 페이지 몫 ${reserve30}번을 남기고 고르게`);
+  const budget = E.COLLECT.yt_live_budget_units / 100;
+  assert.equal(P.length, 30);
+  assert(thirty.every(b => P.some(x => x.json.brand === b.brand && x.json.term_rank === 0)) && P.every(x => x.json.term_rank === 0));
+  ok('라이브 ③ 준비는 브랜드명 검색 첫 페이지만 (후보 30개 × 검색어 5개 → 30번, 12/14)');
   ok("'포들'은 '포들러스'(다른 브랜드) 영상에 걸리지 않음");
 
   // ── ③ 다음 쪽 예산 (12/9 은지: 할당량이 남았는데 브랜드명 검색이 '예산 부족'으로 버려짐) ──
@@ -161,19 +161,29 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
     assert.equal(ytFail(R2), 0);
     assert(R2.nodes['③ 다음 쪽 계획'].some(i => i.json.term_rank === 0 && i.json.pages > Math.ceil(i.json.est / 50) - 1));
     ok('첫 페이지 추정이 실제보다 작아도 여유·남는 예산 페이지로 끝까지 받음 (넘버즈인 경우)');
-    // 3) 최근 3주만 받는 브랜드는 지난 기록의 최근 3주 언급 수만큼 다음 페이지 몫을 남김
-    const prev = n => wk.map(w => ({ brand: '브랜드0', week_start: w, source: 'youtube', metric: 'mentions', value: n, count_method: E.COLLECT.yt_count_method }));
-    const P3 = v => E.runCode('s3_prepare.js', { '받기': [{ json: { mode: 'live', weeks: wk, brands: [{ brand: '브랜드0', search_terms: Array.from({ length: 80 }, (_, k) => `브랜드0 제품${k}`) }] } }],
-      'weekly 읽기 (지난 수집)': prev(v).map(json => ({ json })) }).length;
-    assert.equal(P3(5), budget); assert.equal(P3(25), budget - 1); assert.equal(P3(40), budget - 2); assert.equal(P3(70), budget);
-    ok('최근 3주만 받는 브랜드: 언급이 적으면 몫 0, 3주 75개면 1페이지, 3주 120개(기준 94 초과·2배 미만)면 끝까지 받아 확인하게 2페이지, 3주 210개(2배 초과)면 첫 페이지로 끝나니 0');
-    // 4) ③ 예산 = min(7,000, 하루 한도 − 오늘 이미 쓴 유닛 − 여유) (12/13 은지 제안)
-    const P4 = used => E.runCode('s3_prepare.js', { '받기': [{ json: { mode: 'live', weeks: wk, yt_used_units: used, brands: br(30).map(b => ({ ...b, search_terms: [...b.search_terms, ...Array.from({ length: 5 }, (_, k) => `${b.brand} 제품${k}`)] })) } }] }).length;
-    // 첫 페이지 수 = 예산 − 다음 페이지 몫(브랜드명 검색 30개 × 1)
-    assert.equal(P4(undefined), budget - reserve30); assert.equal(P4(1200), budget - reserve30); // 평소 월요일(WF-H 12번): 예산 그대로 70번
-    assert.equal(P4(3000), 30);   // 메운 날이 있어 30번 쓴 월요일: 10,000 − 3,000 − 1,400 = 5,600 → 56번. 브랜드명 첫 페이지 30번, 남은 26번은 다음 페이지 몫
-    assert.equal(P4(9500), 0);                                               // 한도를 거의 다 쓴 날: 검색 안 함(브랜드 YouTube 실패로 처리)
-    ok('③ 예산: 오늘 이미 쓴 YouTube(collect_log)만큼 줄임 — 평소 월요일 70번 그대로, 30번 쓴 날 56번, 한도 근처면 0');
+    // 3) 12/14 순서: 브랜드명 검색 다음 페이지를 먼저 다 배정하고 남은 예산으로 제품명 검색.
+    //    후보 30개 중 10개가 영상 200개(첫 페이지 뒤 3장, 추정으로는 4장), 18개는 30개. 예전엔 제품명 첫 페이지가 먼저 예산을 써서 중간 브랜드가 빠졌음
+    const mid = [...Array(10).fill(200), ...Array(20).fill(30)];
+    const h3 = pageHttp(mid);
+    const R3 = await E.collectBrands({ mode: 'live', weeks: wk, brands: br(30) }, h3);
+    assert.equal(ytFail(R3), 0, R3.results.filter(r => /youtube/.test(r.failed_sources)).map(r => r.brand).join());
+    assert(h3.calls <= budget, h3.calls);
+    const fr = R3.nodes['③ 다음 쪽 계획'].filter(i => i.json.first);
+    assert(fr.length > 0 && fr.every(i => i.json.term_rank > 0));
+    ok(`브랜드명 검색 다음 페이지가 먼저: 중간 브랜드 10개(영상 200개)도 여유 1장까지 끝까지, 남은 예산으로 제품명 검색 첫 페이지 ${fr.length}번 (검색 ${h3.calls}번)`);
+    // 큰 브랜드(바로 판정)는 제품명 검색을 하지 않음
+    const h3b = pageHttp([3000, 20]);
+    const R3b = await E.collectBrands({ mode: 'live', weeks: wk, brands: br(2) }, h3b);
+    assert(!R3b.nodes['③ 다음 쪽 계획'].some(i => i.json.first && i.json.brand === '브랜드0'));
+    assert(R3b.nodes['③ 다음 쪽 계획'].some(i => i.json.first && i.json.brand === '브랜드1'));
+    ok('바로 큰 브랜드로 판정된 브랜드는 제품명 검색에 예산을 쓰지 않음');
+    // 4) ③ 예산 = min(8,500, 하루 한도 − 오늘 이미 쓴 유닛 − 여유 300) (12/13 은지 제안, 12/14 7,000·1,400 → 8,500·300)
+    const P4 = used => E.runCode('s3_prepare.js', { '받기': [{ json: { mode: 'live', weeks: wk, yt_used_units: used, brands: br(30) } }] }).length;
+    assert.equal(E.COLLECT.yt_live_budget_units, 8500);
+    assert.equal(P4(undefined), 30); assert.equal(P4(1200), 30); // 평소 월요일(WF-H 12번): 예산 85번, 브랜드명 첫 페이지 30번
+    assert.equal(P4(8000), 17);   // 한도를 많이 쓴 날: 10,000 − 8,000 − 300 = 1,700 → 17번뿐이라 브랜드명 첫 페이지도 17개만
+    assert.equal(P4(9800), 0);                                               // 한도를 거의 다 쓴 날: 검색 안 함(브랜드 YouTube 실패로 처리)
+    ok('③ 예산: 오늘 이미 쓴 YouTube(collect_log)만큼 줄임 — 평소 월요일 85번, 80번 쓴 날 17번, 한도 근처면 0');
   }
 
   // 은지님 점수 코드에 그대로 넣기
@@ -216,7 +226,7 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   const fh = await E.collectBrands({ ...live, brands: [{ brand: '대형', search_terms: ['대형', '대형 팩'] }, live.brands[1]] }, hb);
   const hr = fh.results.find(x => x.brand === '대형');
   assert(hr.yt_big > 1000); assert(!fh.nodes['③ 다음 쪽 계획'].some(i => i.json.fetch && i.json.brand === '대형'));
-  assert.equal(hb.usage.youtube_units, 300 + 1, '첫 페이지 3번(대형·대형 팩·메노킨) + videos.list 1번만, 다음 페이지 안 받음');
+  assert.equal(hb.usage.youtube_units, 200 + 1, '첫 페이지 2번(대형·메노킨) + videos.list 1번만. 다음 페이지도, 큰 브랜드의 제품명 검색(대형 팩)도 안 받음 (12/14)');
   ok('Y4: 첫 페이지 날짜로 본 추정이 기준을 크게 넘으면 더 받지 않고 바로 큰 브랜드 (한도 절약)');
   // 12/12 S2: 추정이 기준(16주 500개)만 넘어도 바로 큰 브랜드 (예전 2배 기준이면 500~1,000개 브랜드에 9페이지씩 쓰느라 다른 브랜드가 실패)
   const mid = Array.from({ length: 700 }, (_, i) => ({ id: `m${i}`, brandText: '중대형', date: addDays('2026-08-17', Math.floor(i * 111 / 700)), title: '중대형 팩', desc: '' }));
@@ -285,13 +295,14 @@ target.weeks.forEach((w, i) => { if (i % 10 !== 3) dl[w] = w >= '2025-03-03' ? 6
   assert.equal(y7gap.nodes['③ 준비'][0].json.win_weeks, 16);
   ok('Y7: 지난 v2 기록이 다 있으면 최근 3주만 검색하고 그 전 13주는 기록으로, 옛 방식 기록뿐이거나 빈 주가 있으면 16주 전체');
 
-  // Y5: 예산(70번)을 첫 페이지가 다 쓰면 다음 페이지가 필요한 검색은 버림, 브랜드명 검색을 못 하면 실패
-  const B = Array.from({ length: 71 }, (_, i) => ({ brand: `브랜드${String(i).padStart(2, '0')}`, search_terms: [`브랜드${String(i).padStart(2, '0')}`] }));
+  // Y5: 예산(85번)을 첫 페이지가 다 쓰면 다음 페이지가 필요한 검색은 버림, 브랜드명 검색을 못 하면 실패
+  const YB = E.COLLECT.yt_live_budget_units / 100;
+  const B = Array.from({ length: YB + 1 }, (_, i) => ({ brand: `브랜드${String(i).padStart(2, '0')}`, search_terms: [`브랜드${String(i).padStart(2, '0')}`] }));
   const vb = [...Array.from({ length: 60 }, (_, i) => ({ id: `b${i}`, brandText: '브랜드00', date: '2026-11-20', title: '브랜드00 마스크', desc: '' })),
               { id: 'z1', brandText: '브랜드01', date: '2026-11-20', title: '브랜드01 마스크', desc: '' }];
   const y5 = await E.collectBrands({ ...live, brands: B }, fakeHttp({ videos: vb, datalab: Object.fromEntries(B.map(b => [b.brand, {}])) }));
-  const r00 = y5.results.find(x => x.brand === '브랜드00'), r01 = y5.results.find(x => x.brand === '브랜드01'), r70 = y5.results.find(x => x.brand === '브랜드70');
-  assert.equal(y5.nodes['③ 준비'].length, 70);
+  const r00 = y5.results.find(x => x.brand === '브랜드00'), r01 = y5.results.find(x => x.brand === '브랜드01'), r70 = y5.results.find(x => x.brand === `브랜드${String(YB).padStart(2, '0')}`);
+  assert.equal(y5.nodes['③ 준비'].length, YB);
   assert.equal(r00.status, 'failed'); assert(r00.errors[0].includes('끝까지 못 받음'));
   assert.equal(r01.status, 'ok');
   assert.equal(r70.status, 'failed'); assert(r70.errors[0].includes('못 함'));

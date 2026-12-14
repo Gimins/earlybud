@@ -41,6 +41,8 @@ safeAll('③ YouTube 다음 쪽').forEach(it => {
   if (!pages.has(pl.req_index)) pages.set(pl.req_index, []);
   pages.get(pl.req_index).push(it.json);
 });
+// 12/14: 다른 표기·제품명 검색은 '③ 다음 쪽 계획'이 남은 예산으로 첫 페이지부터 받음(first) → ③ 준비 뒤 순번으로 붙임
+fetchPlan.forEach(p => { if (p.first) ytReq[p.req_index] = p; });
 ytReq.forEach((req, ri) => {
   const b = brands[req.brand_no];
   if (req.term_rank === 0) b.rank0 = true;

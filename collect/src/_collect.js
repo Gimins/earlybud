@@ -5,21 +5,20 @@
 const COLLECT = {
   yt_window_weeks: 16,
   // ③ 라이브 YouTube 검색 예산(유닛). 하루 무료 한도 10,000 − 카테고리 수집 몫(12/12부터 WF-H 매일 약 1,200, 예전 ① 최대 1,600)
-  // − videos.list·추가 페이지 여유 1,400. 검색 1번 = 100유닛으로 세고, 모든 브랜드의 첫 검색어 → 둘째 검색어 → …
+  // − videos.list 여유 300 = 8,500 (12/14 승재: 7,000 → 8,500. 7,000은 월요일 ①이 YouTube를 최대 1,600 쓰던 때 숫자.
+  // 12/14 아침 후보 30개는 브랜드명 검색만 끝까지 받아도 약 75번이 필요해 70번이면 1~2개가 '예산 부족'). 검색 1번 = 100유닛으로 세고, 모든 브랜드의 첫 검색어 → 둘째 검색어 → …
   // 순서로 예산이 닿을 때까지 검색한다. 후보 30개면 브랜드당 2~3개, 후보가 적으면 검색어 전부.
   // 백테스트는 검색어를 다 검색(브랜드별로 따로 돌림). 일치 판정은 언제나 검색어 전부로
-  yt_live_budget_units: 7000,       // ③ YouTube 검색을 몇 주 단위로 나눠서 할지. 10페이지(500개)를 넘는 브랜드가 있으면 줄인다
+  yt_live_budget_units: 8500,       // ③ YouTube 검색을 몇 주 단위로 나눠서 할지. 10페이지(500개)를 넘는 브랜드가 있으면 줄인다
   // ③ YouTube 품질·한도 (12/9 승재 승인, 측정 근거는 SPEC 변경 이력)
   //  - 예산(yt_live_budget_units)은 이제 첫 페이지 + 다음 페이지를 모두 센다 (Y5). 브랜드명 검색이 먼저
   //  - 지난주에도 v2 방식으로 센 브랜드는 최근 yt_recent_weeks주만 다시 받고 그 전 주는 시트 기록을 쓴다 (Y7)
   //  - 16주에 yt_big_per_16w개(검색 1번 최대 500개)를 넘는 속도면 '언급 매우 많음 = 큰 브랜드'로 표시하고 더 받지 않는다 (Y4)
   //  - 제목·설명에 한글이 있는 영상만 센다 (Y2, SPEC 1장 지역: 한국)
-  //  - 라이브 첫 페이지 배정 때 브랜드명 검색의 다음 페이지 몫으로 남겨 두는 페이지 수: 16주 전체를 받는 브랜드명 검색 1개마다
-  //    (12/9 은지·여은: 첫 페이지가 예산을 다 쓰면 브랜드명 검색이 50개만 넘어도 '예산 부족'으로 그 브랜드 YouTube가 실패).
-  //    최근 3주만 받는 브랜드(Y7)는 지난 기록의 최근 3주 언급 수로 필요한 만큼(s3_prepare.js). 둘째 검색어부터의 첫 페이지는 이 몫을 넘지 않게
-  yt_next_reserve_per_full: 1,
+  //  - 라이브 예산 순서 (12/14 승재): 브랜드명 검색 첫 페이지 → 그 다음 페이지(추정만큼 + 여유 1) → 남으면 다른 표기·제품명 검색.
+  //    예전엔 제품명 첫 페이지를 먼저 받고 다음 페이지 몫은 짐작(yt_next_reserve_per_full, 12/9 여은)으로 남겼는데 짐작이 모자랐음
   yt_daily_quota: 10000,     // YouTube Data API 하루 무료 한도
-  yt_quota_margin: 1400,     // videos.list·추가 페이지 여유 (위 예산 계산과 같은 값)
+  yt_quota_margin: 300,      // videos.list 여유 (50개당 1유닛: ③ 85쪽 영상 약 4,250개 ≈ 85 + WF-H 약 35). 12/14: 1,400 → 300
   yt_recent_weeks: 3,
   yt_big_per_16w: 500,
   yt_max_pages: 10,
@@ -117,6 +116,14 @@ const pairedIndex = it => {
 const ytUrl = id => `https://www.youtube.com/watch?v=${id}`;
 // 실행되지 않은 노드(IF로 건너뛴 쪽)를 읽으면 n8n이 오류를 내므로 빈 목록으로
 const safeAll = name => { try { return $(name).all(); } catch (e) { return []; } };
+// ③ YouTube 검색 요청 하나 (③ 준비·③ 다음 쪽 계획이 같이 씀). w = 검색 기간의 월요일들
+const ytReqFor = (b, bi, rank, t, w, incremental) => ({
+  brand_no: bi, brand: String(b.brand).trim(), term_rank: rank, incremental,
+  window: `${w[0]}~${addDays(w[w.length - 1], 6)} "${t}"`, win_weeks: w.length,
+  q: t,
+  publishedAfter: kstStartUTC(w[0]),
+  publishedBefore: kstStartUTC(addDays(w[w.length - 1], 7)),
+});
 // 브랜드 검색어 변형: 브랜드명 + search_terms, 중복·빈 값 제거
 // ③ YouTube 검색 1번(req)의 기간 전체 결과 수 추정: 결과는 최신순이라 첫 페이지의 오래된 날짜로 '50개가 며칠에 걸쳐 있나'를 본다.
 // 가장 오래된 날짜가 아니라 5번째로 오래된 날짜: YouTube가 최신순 첫 페이지에도 옛 영상을 몇 개 섞어 줘서(12/12 실측: 실패 14개 중 13개)
@@ -132,7 +139,7 @@ function ytEstimate(req, page) {
   return Math.ceil(its.length * (t1 - t0) / covered);
 }
 // ③ 라이브 YouTube 검색 예산(유닛) (12/13 은지 제안): yt_live_budget_units와 (하루 한도 − 오늘 이미 쓴 유닛 − 여유) 중 작은 값.
-// 오늘 쓴 유닛은 WF-A가 collect_log(WF-H 매일 수집 기록)로 세어 inp.yt_used_units로 넘김. 평소 월요일은 WF-H 약 1,200이라 그대로 7,000,
+// 오늘 쓴 유닛은 WF-A가 collect_log(WF-H 매일 수집 기록)로 세어 inp.yt_used_units로 넘김. 평소 월요일은 WF-H 약 1,200이라 그대로 8,500,
 // WF-H가 빠진 날을 메운 월요일엔 줄어서 하루 한도를 넘지 않음(넘으면 ③ YouTube 전체가 할당량 오류로 멈춤). 값이 없으면(WF-D 등) 그대로
 const ytLiveBudget = inp => {
   const used = Math.max(0, num(inp && inp.yt_used_units, 0) || 0);
