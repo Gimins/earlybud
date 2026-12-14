@@ -11,7 +11,10 @@ for f in sorted(pathlib.Path(sys.argv[1]).glob('*.json')):
             for out in outs:
                 for c in out:
                     if c['node'] not in names: errs.append(f'conn to missing {c["node"]}')
-    text = json.dumps(d, ensure_ascii=False)
+    # 리포트 화면 HTML(card/report.html, r_report.js의 REPORT_HTML 문자열) 안의 $('id')는 화면 요소 찾기라 노드 참조가 아님 (12/14)
+    nodes = [dict(n, parameters={**n['parameters'], 'jsCode': re.sub(r'const REPORT_HTML = ".*?";\n', '', n['parameters']['jsCode'], flags=re.S)})
+             if 'jsCode' in n.get('parameters', {}) else n for n in d['nodes']]
+    text = json.dumps({**d, 'nodes': nodes}, ensure_ascii=False)
     for ref in set(re.findall(r"\$\('([^']+)'\)", text)):
         if ref not in names: errs.append(f"$('{ref}') not in workflow")
     # 모든 비-메모 노드가 연결되어 있나
