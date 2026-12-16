@@ -740,6 +740,15 @@ assert.equal(RP.top[0].previous_decision.decision, '보류');
 assert.deepEqual(RP.tally, { 승인: 1, 보류: 1, 탈락: 0, 미정: 1 });
 assert.deepEqual(RP.window.runs, ['2026-11-16', '2026-11-23', '2026-11-30', '2026-12-07']);
 assert(!RP.recent.some(r => r.brand === '옛브랜드'), '5주 밖은 빠짐');
+// 12/16: Top5마다 카드 데이터를 미리 넣음 (화면이 카드를 따로 안 부르게) — 카드 화면(c_card.js)과 같은 데이터
+{
+  const m0 = RP.top[0];
+  assert.equal(m0.card.brand, '메노킨'); assert.equal(m0.card.series.youtube.length, 16); assert.deepEqual(m0.series, m0.card.series); assert.deepEqual(m0.weeks, m0.card.weeks);
+  assert(m0.growth == null || typeof m0.growth === 'number', 'growth = √(G×S)');
+  const c0 = run('c_card.js', { '설정 정리': [ctx], '카드 요청': [{ query: { brand: '메노킨', run_date: RP.run_date } }], 'verdicts 읽기': repVerdicts, 'weekly 읽기': [], 'approvals 읽기': repApprovals }, [])[0];
+  const C0 = JSON.parse(c0.html.match(/window\.CARD = (\{[\s\S]*?\});<\/script>/)[1]);
+  assert.deepEqual(JSON.parse(JSON.stringify(m0.card)), C0, '리포트에 넣은 카드 = 카드 화면 데이터');
+}
 const men = RP.recent.find(r => r.brand === '메노킨'), sha = RP.recent.find(r => r.brand === '샤르드');
 assert.equal(RP.recent[0].brand, '메노킨', 'Top5에 많이 든 순');
 assert.equal(men.times_in_top, 4); assert.equal(men.first_in, '2026-11-16'); assert.equal(men.trend, 'up'); assert(men.in_this_week);

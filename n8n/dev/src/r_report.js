@@ -48,10 +48,15 @@ const cardUrl = (brand, rd) => base ? `${base}/card?brand=${encodeURIComponent(b
 const risksOf = v => String(v.risks || '').split(',').map(s => s.trim()).filter(Boolean);
 
 // 그 실행의 candidates (WF-C 'candidates 읽기 (리포트)'): 대표 제품(① top[].product, 12/14 지민 요청), ②에서 미리 뺀 큰 브랜드(③)
-const cands = (() => { try { return $('candidates 읽기 (리포트)').all(); } catch (e) { return []; } })().map(i => i.json).filter(r => r.brand && toDate(r.run_date) === run_date);
+const candsAll = (() => { try { return $('candidates 읽기 (리포트)').all(); } catch (e) { return []; } })().map(i => i.json);
+const cands = candsAll.filter(r => r.brand && toDate(r.run_date) === run_date);
 const productOf = new Map(cands.map(r => [keyOf(r.brand), String(r.product || '').trim()]));
 
-// ① 이번 주 Top5
+// ① 이번 주 Top5. card = 카드 화면 데이터(_helpers.js cardData)를 미리 넣음 (12/16): 예전엔 리포트를 열면 화면이 카드 5개를
+//   서버에 따로 불러서(요청 6개 동시 → 시트 읽기 ~40번) 60초 넘게 걸려 끊기거나 구글 시트 한도 오류가 났음. 이제 리포트 요청 1번으로 끝
+//   series·weeks·growth는 은지 12/15 요청: 비교표 미니 차트와 순위 기준 √(G×S)
+const weeklyAll = $('weekly 읽기').all().map(i => i.json);
+const approvalsAll = $('approvals 읽기').all().map(i => i.json);
 const top = verdicts.filter(r => toDate(r.run_date) === run_date).sort((a, b) => num(a.rank, 99) - num(b.rank, 99))
   .map(v => {
     const bk = keyOf(v.brand);
@@ -64,6 +69,13 @@ const top = verdicts.filter(r => toDate(r.run_date) === run_date).sort((a, b) =>
       previous_decision: lastDecision(bk, addDays(run_date, -1)),      // 지난주까지 마지막 결정
       card_url: cardUrl(v.brand, run_date),
     };
+  })
+  .map((t, i, all) => {
+    const v = verdicts.find(r => toDate(r.run_date) === run_date && keyOf(r.brand) === keyOf(t.brand));
+    const card = cardData(v, run_date, weeklyAll, approvalsAll, candsAll, S);
+    const sc = scoreOf.get(`${keyOf(t.brand)}|${run_date}`);
+    const growth = num(sc && sc.growth) ?? (t.G != null && t.S != null && t.G * t.S >= 0 ? Math.sqrt(t.G * t.S) : null);
+    return { ...t, product: t.product || card.product, growth: round2(growth), weeks: card.weeks, series: card.series, card };
   });
 const tally = { 승인: 0, 보류: 0, 탈락: 0, 미정: 0 };
 for (const t of top) tally[t.decision in tally ? t.decision : '미정']++;

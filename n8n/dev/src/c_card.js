@@ -16,51 +16,10 @@ if (!run_date) run_date = verdicts.map(r => toDate(r.run_date)).sort().pop() || 
 const v = verdicts.find(r => toDate(r.run_date) === run_date);
 if (!v) return page('카드 없음', `<p>${esc(brand)} · ${esc(run_date)} 판정 기록이 없습니다.</p>`, 404);
 
-const P = periodFor(run_date);
-const series = { youtube: P.weeks.map(() => 0), datalab: P.weeks.map(() => null) };
-for (const it of $('weekly 읽기').all()) {
-  const r = it.json;
-  if (!r.brand || keyOf(r.brand) !== bk) continue;
-  const wi = P.weeks.indexOf(toDate(r.week_start));
-  if (wi < 0) continue;
-  const val = num(r.value, 0);
-  if (r.source === 'youtube' && r.metric === 'mentions') series.youtube[wi] += val;
-  if (r.source === 'naver_datalab' && r.metric === 'search_index') series.datalab[wi] = (series.datalab[wi] || 0) + val;
-}
-const approvals = $('approvals 읽기').all().map(i => i.json).filter(r => r.brand && keyOf(r.brand) === bk)
-  .map(r => ({ run_date: toDate(r.run_date), decision: normDecision(r.decision), memo: r.memo, who: r.who, decided_at: r.decided_at }))
-  .sort((a, b) => a.run_date.localeCompare(b.run_date) || String(a.decided_at).localeCompare(String(b.decided_at)));
-const decisions = approvals.filter(r => r.run_date === run_date).map(({ run_date: _, ...r }) => r); // 이번 주
-const past_decisions = approvals.filter(r => r.run_date && r.run_date < run_date);                 // 지난주까지
-
-// 상품 링크 (SPEC 6장): 네이버 통합검색(메인, 가격비교·스마트스토어가 보임) · 올리브영 검색(보조, 결과가 있으면 이미 입점)
-// 네이버쇼핑 검색 주소는 외부 링크·자동 접속을 막는 경우가 있어 통합검색을 쓴다.
 let cands = [];
 try { cands = $('candidates 읽기').all().map(i => i.json); } catch (e) { cands = []; }
-const cand = cands.filter(r => r.brand && keyOf(r.brand) === bk && toDate(r.run_date) && toDate(r.run_date) <= run_date)
-  .sort((a, b) => toDate(a.run_date).localeCompare(toDate(b.run_date))).pop();
-const product = cand ? String(cand.product || '').trim().slice(0, 60) : '';
-const product_links = {
-  naver: `https://search.naver.com/search.naver?where=nexearch&query=${encodeURIComponent([v.brand, product].filter(Boolean).join(' '))}`,
-  oliveyoung: `https://www.oliveyoung.co.kr/store/search/getSearchMain.do?query=${encodeURIComponent(v.brand)}`,
-};
-
-let reasons = [];
-try { reasons = JSON.parse(v.reasons_json || '[]'); } catch (e) { reasons = []; }
-
-const CARD = {
-  brand: v.brand, run_date, verdict: v.verdict || '', one_line: v.one_line || '',
-  numbers: { G: num(v.G), S: num(v.S), mentions_4w: num(v.mentions_4w) },
-  weeks: P.weeks, series,
-  reasons, risks: String(v.risks || '').split(',').map(s => s.trim()).filter(Boolean),
-  past_pattern: S.past_pattern_line || '',
-  status: v.status || '',
-  product, product_links,
-  decisions, past_decisions,
-  approve_url: `${S.webhook_base_url}/approve`,
-  report_url: `${S.webhook_base_url}/report?run_date=${run_date}`,
-};
-
+const CARD = cardData(v, run_date, $('weekly 읽기').all().map(i => i.json), $('approvals 읽기').all().map(i => i.json), cands, S); // _helpers.js (리포트도 같은 함수)
+const { series, product, product_links, reasons, decisions, past_decisions } = CARD;
 // ── 임시 템플릿 (지민님 HTML로 교체) ──
 const spark = (arr, color) => {
   const vals = arr.map(x => x ?? 0), max = Math.max(1, ...vals), w = 300, h = 60;

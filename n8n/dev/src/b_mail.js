@@ -12,10 +12,12 @@ if (!/^https:\/\//.test(relay_url)) throw new Error('WF-B 상수 노드에 mail_
 // 올영 신규 진입 (최근 8주, b_big.js oy_new): 메일엔 한 줄만, 자세한 건 리포트
 let oyNew = [];
 try { oyNew = $('이미 큰 브랜드').first().json.oy_new || []; } catch (e) { oyNew = []; }
-const oyLine = oyNew.length ? `올영 Top100 새로 들어온 브랜드 (최근 8주): ${oyNew.slice(0, 5).map(o => `${o.brand} ${o.first_rank}위${o.top30 ? '·바로 상위권' : ''}${o.sale_entry ? '·세일 주 진입' : ''}`).join(', ')}${oyNew.length > 5 ? ` 외 ${oyNew.length - 5}` : ''}` : '';
+const oyLine = oyNew.length ? `올영 Top100 새로 들어온 브랜드 (최근 8주): ${oyNew.slice(0, 5).map(o => `${o.brand} ${o.first_rank}위${o.top30 ? '·바로 상위권' : ''}${o.sale_entry ? '·세일 주 진입' : o.sale_entry == null ? '·세일 여부 확인 중' : ''}`).join(', ')}${oyNew.length > 5 ? ` 외 ${oyNew.length - 5}` : ''}` : '';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const x = v => (v == null || v === '') ? '-' : `×${Number(v).toFixed(1)}`;
+// 검색이 거의 없다가 생긴 브랜드는 S가 상한값(5)이라 배수 대신 '새로 생김' (12/15 은지 요청, 리포트와 같음)
+const newSearch = r => String(r.risks || '').includes('검색 막 생김');
 const base = S.webhook_base_url;
 const reportUrl = base ? `${base}/report?run_date=${ctx.run_date}` : '';
 const period = `${ctx.period.last_week_start} ~ ${ctx.period.last_week_end}`;
@@ -25,7 +27,7 @@ const subject = `[얼리버드] ${title} (${ctx.run_date})`;
 const items = rows.map((r, i) => ({
   head: `${i + 1}. ${r.brand} · ${r.verdict || '판정 없음(숫자만)'}`,
   one: r.one_line || '',
-  nums: `언급 ${x(r.G)} · 검색 ${x(r.S)} · 최근 4주 영상 ${r.mentions_4w ?? '-'}개`,
+  nums: `언급 ${x(r.G)} · 검색 ${newSearch(r) ? '새로 생김' : x(r.S)} · 최근 4주 영상 ${r.mentions_4w ?? '-'}개`,
   risk: r.risks ? `⚠️ ${r.risks}` : '',
 }));
 
@@ -48,7 +50,7 @@ const summary = rows.length ? [`추천 ${rows.length}개`, ...Object.entries(cnt
 const cell = 'padding:13px 4px;border-bottom:1px solid #e2e8ee;';
 const tableRows = rows.map(r => `<tr><th scope="row" align="left" style="${cell}">${esc(r.brand)}</th>`
   + `<td align="right" style="${cell}color:#08785e;font-weight:bold;">${bx(r.G)}</td>`
-  + `<td align="right" style="${cell}color:#275fa9;font-weight:bold;">${bx(r.S)}</td>`
+  + `<td align="right" style="${cell}color:#275fa9;font-weight:bold;">${newSearch(r) ? '새로 생김' : bx(r.S)}</td>`
   + `<td align="right" style="${cell}color:#142033;font-weight:bold;">${r.mentions_4w ?? '-'}개</td></tr>`).join('');
 const btn = (label, big) => reportUrl ? `<a href="${esc(reportUrl)}" style="display:inline-block;background:#08785e;color:#ffffff;text-decoration:none;font-weight:700;border-radius:${big ? 8 : 7}px;${big ? 'font-size:17px;line-height:24px;padding:16px 36px;' : 'font-size:15px;padding:12px 16px;'}">${label}</a>` : '';
 const brandCard = (r, i) => {
@@ -64,7 +66,7 @@ ${r.risks ? `<div style="font-size:14px;line-height:20px;color:#925409;margin-to
 };
 const oyBox = oyNew.length ? `<tr><td style="padding-top:0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eaf5f0;border-top:2px solid #08785e;"><tr><td style="padding:18px 22px;">
 <div style="font-size:13px;line-height:18px;color:#153c31;">올영 Top100에 새로 들어온 브랜드 · 최근 8주</div>
-${oyNew.slice(0, 5).map(o => `<div style="font-size:17px;line-height:25px;color:#153c31;margin-top:4px;"><b>${esc(o.brand)}</b> ${o.first_rank}위로 진입${o.top30 ? ' · 바로 상위권' : ''}${o.sale_entry ? ' · 세일 주 진입' : ''}</div>`).join('')}
+${oyNew.slice(0, 5).map(o => `<div style="font-size:17px;line-height:25px;color:#153c31;margin-top:4px;"><b>${esc(o.brand)}</b> ${o.first_rank}위로 진입${o.top30 ? ' · 바로 상위권' : ''}${o.sale_entry ? ' · 세일 주 진입' : o.sale_entry == null ? ' · 세일 여부 확인 중' : ''}</div>`).join('')}
 ${oyNew.length > 5 ? `<div style="font-size:13px;color:#153c31;margin-top:4px;">외 ${oyNew.length - 5}개는 리포트에서</div>` : ''}
 </td></tr></table></td></tr>` : '';
 const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f6f8fa;"><tr><td align="center" style="padding:24px 12px;">

@@ -47,4 +47,46 @@ const kstNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().replace('Z'
 const DECISIONS = ['승인', '보류', '탈락'];
 const normDecision = d => ({ 관심: '승인', 제외: '탈락' })[String(d ?? '').trim()] || String(d ?? '').trim();
 const round2 = x => (x == null || !isFinite(x)) ? null : Math.round(x * 100) / 100;
+// 카드 데이터 (n8n/README.md "카드 데이터"): 카드 화면(c_card.js)과 리포트(r_report.js, Top5에 미리 넣음)가 같이 씀.
+//   v = 그 브랜드·run_date의 verdicts 행, weekly·approvals·cands = 탭 전체 행(json), S = 설정
+function cardData(v, run_date, weekly, approvals, cands, S) {
+  const bk = keyOf(v.brand);
+  const P = periodFor(run_date);
+  const series = { youtube: P.weeks.map(() => 0), datalab: P.weeks.map(() => null) };
+  for (const r of weekly) {
+    if (!r.brand || keyOf(r.brand) !== bk) continue;
+    const wi = P.weeks.indexOf(toDate(r.week_start));
+    if (wi < 0) continue;
+    const val = num(r.value, 0);
+    if (r.source === 'youtube' && r.metric === 'mentions') series.youtube[wi] += val;
+    if (r.source === 'naver_datalab' && r.metric === 'search_index') series.datalab[wi] = (series.datalab[wi] || 0) + val;
+  }
+  const appr = approvals.filter(r => r.brand && keyOf(r.brand) === bk)
+    .map(r => ({ run_date: toDate(r.run_date), decision: normDecision(r.decision), memo: r.memo, who: r.who, decided_at: r.decided_at }))
+    .sort((a, b) => a.run_date.localeCompare(b.run_date) || String(a.decided_at).localeCompare(String(b.decided_at)));
+  const decisions = appr.filter(r => r.run_date === run_date).map(({ run_date: _, ...r }) => r); // 이번 주
+  const past_decisions = appr.filter(r => r.run_date && r.run_date < run_date);                 // 지난주까지
+  // 상품 링크 (SPEC 6장): 네이버 통합검색(메인, 가격비교·스마트스토어가 보임) · 올리브영 검색(보조, 결과가 있으면 이미 입점)
+  const cand = cands.filter(r => r.brand && keyOf(r.brand) === bk && toDate(r.run_date) && toDate(r.run_date) <= run_date)
+    .sort((a, b) => toDate(a.run_date).localeCompare(toDate(b.run_date))).pop();
+  const product = cand ? String(cand.product || '').trim().slice(0, 60) : '';
+  let reasons = [];
+  try { reasons = JSON.parse(v.reasons_json || '[]'); } catch (e) { reasons = []; }
+  return {
+    brand: v.brand, run_date, verdict: v.verdict || '', one_line: v.one_line || '',
+    numbers: { G: num(v.G), S: num(v.S), mentions_4w: num(v.mentions_4w) },
+    weeks: P.weeks, series,
+    reasons, risks: String(v.risks || '').split(',').map(s => s.trim()).filter(Boolean),
+    past_pattern: S.past_pattern_line || '',
+    status: v.status || '',
+    product,
+    product_links: {
+      naver: `https://search.naver.com/search.naver?where=nexearch&query=${encodeURIComponent([v.brand, product].filter(Boolean).join(' '))}`,
+      oliveyoung: `https://www.oliveyoung.co.kr/store/search/getSearchMain.do?query=${encodeURIComponent(v.brand)}`,
+    },
+    decisions, past_decisions,
+    approve_url: `${S.webhook_base_url}/approve`,
+    report_url: `${S.webhook_base_url}/report?run_date=${run_date}`,
+  };
+}
 // ── 공통 도구 끝 ──

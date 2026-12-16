@@ -450,7 +450,9 @@ note(w, '안내', """## WF-C 리포트·카드 (웹훅 3개)
 - POST /webhook/earlybud/approve  → approvals 탭에 기록 → "기록했습니다"
 화면은 **리포트 만들기**·**카드 만들기** 노드의 임시 템플릿. 지민님 HTML은 window.REPORT·window.CARD를 읽어 그리면 됨 (n8n/README.md).
 활성화해야 Production URL이 열림. https://<n8n 주소>/webhook/earlybud 를 settings 탭 webhook_base_url에 넣기""", (180, -480), width=560, height=260)
-w.save('WF-C_card.json')
+# 성공 실행 기록은 저장 안 함 (12/16): 리포트 한 번에 시트 수천 줄이 기록으로 남아, 실행은 15초에 끝나도 응답이 절반쯤 밖으로 안 나가고
+#   60초에 끊겼음(서버 시험 4번 중 2번). 저장을 끄니 5~9초, 끊김 없음. 오류 실행은 그대로 저장
+w.save('WF-C_card.json', {'saveDataSuccessExecution': 'none'})
 
 # ═════════════ WF-D 백테스트 ═════════════
 w = WF('WF-D 백테스트')

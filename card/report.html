@@ -347,6 +347,7 @@ body { word-break:keep-all; overflow-wrap:anywhere; letter-spacing:-.015em }
 .brand-data b { font-size:17px; letter-spacing:-.03em }
 .brand-data small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:400; color:#526175 }
 .brand-data .risk { color:#925409 }
+.brand-data .growth { font-size:12px; color:#7a8798 }
 .spark { display:block; width:min(100%,104px); height:30px; margin:4px 0 0 auto; font:400 12px/30px var(--font); color:#526175 }
 .spark svg { display:block; width:100%; height:100% }
 @media(max-width:740px) { .spark { height:23px; line-height:23px } }
@@ -502,6 +503,7 @@ const KIND = { 승인: 'ok', 보류: 'hold', 탈락: 'drop' };
 const decided = new Map(R.top.map(t => [t.brand, { decision: norm(t.decision), at: '', who: '' }]));
 let sel = 0;
 const cardCache = new Map();
+for (const t of R.top) if (t.card) cardCache.set(t.brand, t.card); // 서버가 Top5 카드 데이터를 리포트에 같이 넣어 줌 (12/16): 카드를 따로 안 불러서 빠름
 const store = { get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 
 /* ---------- helpers ---------- */
@@ -518,6 +520,9 @@ function h(tag, attrs, ...kids) {
 }
 const icon = (name, cls) => h('span', { class: 'ms' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true', text: name });
 const times = v => (v == null || v === '' || isNaN(v)) ? '-' : Number(v).toFixed(1) + '배';
+// 검색이 거의 없다가 생긴 브랜드는 S가 실제 배수가 아니라 상한값(5)이라 배수 대신 '새로 생김' (12/15 은지 요청)
+const isNewSearch = t => (t.risks || []).includes('검색 막 생김');
+const sTimes = t => isNewSearch(t) ? '새로 생김' : times(t.S);
 const md = s => { if (!s) return ''; const [, m, d] = String(s).split('-'); return `${Number(m)}/${Number(d)}`; };
 const safeUrl = u => /^https:\/\//.test(String(u || '')) ? u : null;
 const SRC = { youtube: ['smart_display', 'YouTube'], naver_blog: ['article', '블로그'], naver_cafe: ['forum', '카페'] };
@@ -620,10 +625,10 @@ function renderList() {
     const st = VALUES.includes(d) ? h('span', { class: 'status ' + KIND[d] }, d) : h('span', { class: 'status none' }, '미정');
     const verdict = t.verdict || '판정 없음';
     const mentions = h('td',{class:'metric mentions'},times(t.G));
-    const searches = h('td',{class:'metric search'},times(t.S));
+    const searches = h('td',{class:'metric search'},sTimes(t));
     function showTrends(card) {
       mentions.replaceChildren(times(t.G), sparkline(card?.series,'youtube'));
-      searches.replaceChildren(times(t.S), sparkline(card?.series,'datalab'));
+      searches.replaceChildren(sTimes(t), sparkline(card?.series,'datalab'));
     }
     if (t.series || cardCache.has(t.brand)) showTrends(t.series ? t : cardCache.get(t.brand));
     else {
@@ -637,6 +642,7 @@ function renderList() {
         h('span',{class:'rank',text:String(t.rank ?? i+1).padStart(2,'0')}),
         h('span',{class:'brand-data'},h('b',{text:t.brand}), mobile,
           t.one_line ? h('small',{class:'wide',text:t.one_line}) : null,
+          t.growth != null ? h('small',{class:'growth',title:'순위 기준: √(언급 성장 × 검색 성장)',text:`순위 점수 √(G×S) ${Number(t.growth).toFixed(1)}`}) : null,
           t.risks?.length ? h('small',{class:'risk',text:t.risks.join(' · ')}) : null))),
       h('td',{class:'wide'},h('span',{class:verdict==='주목'?'vd hot':'vd',text:verdict})),
       mentions, searches,
@@ -659,7 +665,9 @@ async function fetchCard(t) {
   if (IS_SAMPLE) c = SAMPLE.cards[t.brand] || null;
   else if (safeUrl(t.card_url) || (t.card_url || '').startsWith('/')) {
     try {
-      const txt = await (await fetch(t.card_url, { credentials: 'same-origin' })).text();
+      const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 30000);
+      const txt = await (await fetch(t.card_url, { credentials: 'same-origin', signal: ctl.signal })).text();
+      clearTimeout(timer);
       const m = txt.match(/window\.CARD\s*=\s*(\{[\s\S]*?\});\s*<\/script>/);
       if (m) c = JSON.parse(m[1]);
     } catch (e) { c = null; }
@@ -769,7 +777,7 @@ function renderDetail(t, c) {
       h('span', { class: 'basis label-md' }, '언급·검색 성장률은 직전 12주 대비'),
       h('div', { class: 'stats' },
         h('div', { class: 'stat' }, h('span', { class: 'v', text: times(t.G) }), h('span', { class: 'k body-sm muted', text: 'YouTube 언급 성장' })),
-        h('div', { class: 'stat' }, h('span', { class: 'v', text: times(t.S) }), h('span', { class: 'k body-sm muted', text: '네이버 검색 성장' })),
+        h('div', { class: 'stat' }, h('span', { class: 'v', text: sTimes(t) }), h('span', { class: 'k body-sm muted', text: isNewSearch(t) ? '네이버 검색 (직전 12주 거의 0)' : '네이버 검색 성장' })),
         h('div', { class: 'stat' }, h('span', { class: 'v', text: t.mentions_4w == null ? '-' : `${t.mentions_4w}개` }), h('span', { class: 'k body-sm muted', text: '최근 4주 YouTube 영상' })))),
   ];
   const risks = t.risks || [];
@@ -904,7 +912,8 @@ function renderRef() {
       body: () => (R.oy_new || []).length ? h('ul', { class: 'rows' }, ...R.oy_new.map(o => h('li', { class: 'row' },
         h('span', { class: 'nm' }, nameLink(o.brand, o.naver_url),
           o.top30 ? h('span', { class: 'vd hot body-sm', text: '바로 상위권' }) : null,
-          o.sale_entry === true ? h('span', { class: 'body-sm muted', text: '· 세일 주 진입' }) : null),
+          o.sale_entry === true ? h('span', { class: 'body-sm muted', text: '· 세일 주 진입' }) : null,
+          o.sale_entry == null ? h('span', { class: 'body-sm muted', text: '· 세일 여부 확인 중' }) : null),
         h('span', { class: 'cells body-md muted' }, h('span', {}, '처음 ', h('b', { text: md(o.first_week) })), h('span', {}, '첫 순위 ', h('b', { text: `${o.first_rank}위` })), h('span', {}, '최고 ', h('b', { text: `${o.best_rank}위` })),
           o.sale_entry === true ? h('span', { text: o.full_price_stay ? '정가에도 Top100 유지' : '정가 주 기록 없음' }) : null),
         h('span', { class: 'title-sm', text: o.latest_rank == null ? '지금 빠짐' : `지금 ${o.latest_rank}위` })))) : empty(R.oy_ref_week ? '최근 8주에 새로 들어온 브랜드가 없어요.' : '올영 랭킹 데이터가 아직 없어요.') },

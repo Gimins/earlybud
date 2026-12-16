@@ -167,7 +167,11 @@ window.REPORT = {
   top: [{ rank: 1, brand: "메노킨", product: "버블팩", verdict: "주목", one_line: "...", G: 4.5, S: 3.5, mentions_4w: 18,
           risks: ["광고 비중 높음"], decision: "승인",                   // 이번 주 결정 ('' = 미정)
           previous_decision: { decision: "보류", run_date: "2026-11-30", memo: "", who: "" },  // 없으면 null
-          card_url: "https://.../card?brand=...&run_date=2026-12-07" }],
+          card_url: "https://.../card?brand=...&run_date=2026-12-07",
+          growth: 3.97,                                                  // 순위 기준 √(G×S) (scores growth)
+          weeks: ["2026-08-17", "..."], series: { youtube: [16개], datalab: [16개] },  // 비교표 미니 차트
+          card: { ...카드 데이터 }                                         // 아래 "카드 데이터"와 같음. 화면이 카드를 따로 안 부름 (12/16)
+        }],
   tally: { 승인: 1, 보류: 1, 탈락: 0, 미정: 3 },
   big: [{ brand: "이니스프리", reason: "올영 페이셜팩 Top100 최근 8주 중 8주 (최고 20위)", G: 1.15, S: 1.23, naver_url: "..." }],  // 이미 큰 브랜드(참고)
   oy_new: [{ brand: "바로뜬팩", first_week: "2026-11-23", first_rank: 12, best_rank: 8, latest_rank: 8, weeks_in: 2, top30: true, sale_entry: false, full_price_stay: null, naver_url: "..." }],  // 올영 신규 진입(최근 8주), top30 = '바로 상위권', sale_entry = 첫 진입 주 가격이 정가(그 상품의 가장 자주 나온 판매가)의 90% 미만 → '세일 주 진입', null이면 가격 기록이 1주뿐이라 '확인 중'; full_price_stay = 세일 주 진입일 때만, 그 뒤 정가 주에도 Top100 (그 밖엔 null)
