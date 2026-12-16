@@ -9,8 +9,8 @@ HELP = (HERE / 'src' / '_helpers.js').read_text()
 NS = uuid.NAMESPACE_URL
 
 
-def js(name, helpers=True):
-    code = (HERE / 'src' / name).read_text()
+def js(name, helpers=True, extra=()):
+    code = ''.join((HERE / 'src' / x).read_text() + '\n' for x in extra) + (HERE / 'src' / name).read_text()
     # 리포트 화면: 지민님 card/report.html을 문자열로 넣는다 (손으로 붙이면 따옴표·${}가 깨져서, 12/14)
     if "const REPORT_HTML = ''; // @report_html" in code:
         html = (HERE.parent.parent / 'card' / 'report.html').read_text()
@@ -403,33 +403,38 @@ for hook in ('리포트 요청', '카드 요청', '승인 요청'):
     w.link(hook, '상수')
 if_node(w, '승인 요청인가', "={{ $('승인 요청').isExecuted }}", 'true', (440, 150))
 w.link('상수', '승인 요청인가')
-# 리포트·카드: 시트 탭을 읽은 뒤 갈라짐
-sheets_read(w, 'settings 읽기', 'settings', "$('상수').first().json.sheet_id", (660, 0), once=False)
-code(w, '설정 정리', js('settings.js'), (880, 0))
-sheets_read(w, 'verdicts 읽기', 'verdicts', SHEET, (1100, 0))
-sheets_read(w, 'scores 읽기', 'scores', SHEET, (1320, 0))
-sheets_read(w, 'approvals 읽기', 'approvals', SHEET, (1540, 0))
-if_node(w, '리포트 요청인가', "={{ $('리포트 요청').isExecuted }}", 'true', (1980, 0))
-code(w, '리포트 만들기', js('r_report.js'), (2200, -120))
-sheets_read(w, 'weekly 읽기', 'weekly', SHEET, (1760, 0))
-# 올영 랭킹은 리포트에서만 씀 (카드 요청 때도 3,900줄+를 읽어 넘기면 12/12 서버에서 카드 응답이 안 나감)
-sheets_read(w, 'oy_ranking 읽기', 'oy_ranking', SHEET, (2200, -300))
-sheets_read(w, 'candidates 읽기', 'candidates', SHEET, (2200, 100))
-code(w, '카드 만들기', js('c_card.js'), (2420, 100))
+# 리포트·카드: 시트 탭을 HTTP 한 번(Sheets values:batchGet)으로 모두 읽음 (settings 포함).
+#   12/16: 탭마다 시트 노드로 차례로 읽으면 한 번에 1.2~2.6초씩 7번 = ~12초(서버 진단). 한 번에 읽으면 ~2.5초, 시트 읽기 한도(분당 60번)도 1번만 씀.
+#   행으로 바꾸는 건 각 Code 노드의 tabRows(_helpers.js). 같은 데이터인지 서버에서 예전 리포트·카드와 비교함
+
+
+def sheets_batch(w, name, tabs, pos):
+    q = '&'.join('ranges=' + t for t in tabs)
+    return w.add(name, 'n8n-nodes-base.httpRequest', 4.2, {
+        'method': 'GET',
+        'url': "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('상수').first().json.sheet_id }}/values:batchGet?"
+               + q + '&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING',  # n8n 시트 읽기 기본값과 같게
+        'authentication': 'predefinedCredentialType', 'nodeCredentialType': 'googleSheetsOAuth2Api',
+        'options': {'timeout': 45000}}, pos, credentials=CRED['sheets'], executeOnce=True, **RETRY)
+
+
+sheets_batch(w, '시트 한꺼번에 읽기', ['settings', 'verdicts', 'scores', 'approvals', 'weekly', 'oy_ranking', 'candidates'], (660, 0))
+code(w, 'settings 행', js('c_settings_rows.js', extra=('_sheet_tabs.js',)), (880, 0))
+code(w, '설정 정리', js('settings.js'), (1100, 0))
+if_node(w, '리포트 요청인가', "={{ $('리포트 요청').isExecuted }}", 'true', (1320, 0))
+code(w, '리포트 만들기', js('r_report.js', extra=('_sheet_tabs.js',)), (1540, -120))
+code(w, '카드 만들기', js('c_card.js', extra=('_sheet_tabs.js',)), (1540, 100))
 RESP_HDR = {'responseHeaders': {'entries': [{'name': 'Content-Type', 'value': 'text/html; charset=utf-8'}]}}
-for name, pos in (('리포트 응답', (2420, -120)), ('카드 응답', (2640, 100))):
+for name, pos in (('리포트 응답', (1760, -120)), ('카드 응답', (1760, 100))):
     w.add(name, 'n8n-nodes-base.respondToWebhook', 1.5, {
         'respondWith': 'text', 'responseBody': '={{ $json.html }}',
         'options': {'responseCode': '={{ $json.status || 200 }}', **RESP_HDR}}, pos)
-w.link('승인 요청인가', 'settings 읽기', out=1)
-w.chain('settings 읽기', '설정 정리', 'verdicts 읽기', 'scores 읽기', 'approvals 읽기', 'weekly 읽기', '리포트 요청인가')
-w.link('리포트 요청인가', 'oy_ranking 읽기', out=0)
-# 12/14: ②에서 미리 뺀 올영 큰 브랜드(원래 후보 30위 안)를 '이미 큰 브랜드(참고)'에 보이려고 candidates를 읽음
-sheets_read(w, 'candidates 읽기 (리포트)', 'candidates', SHEET, (2200, -460))
-w.chain('oy_ranking 읽기', 'candidates 읽기 (리포트)', '리포트 만들기')
-w.link('리포트 요청인가', 'candidates 읽기', out=1)
+w.link('승인 요청인가', '시트 한꺼번에 읽기', out=1)
+w.chain('시트 한꺼번에 읽기', 'settings 행', '설정 정리', '리포트 요청인가')
+w.link('리포트 요청인가', '리포트 만들기', out=0)
+w.link('리포트 요청인가', '카드 만들기', out=1)
 w.chain('리포트 만들기', '리포트 응답')
-w.chain('candidates 읽기', '카드 만들기', '카드 응답')
+w.chain('카드 만들기', '카드 응답')
 # 승인
 code(w, '승인 검사', js('c_approve.js'), (660, 300))
 if_node(w, '입력 맞나', '={{ $json.ok }}', 'true', (880, 300))
@@ -445,7 +450,8 @@ w.link('입력 맞나', '승인 행', out=0)
 w.link('입력 맞나', '잘못된 요청 응답', out=1)
 w.chain('승인 행', 'approvals 쓰기', '승인 응답')
 note(w, '안내', """## WF-C 리포트·카드 (웹훅 3개)
-- GET  /webhook/earlybud/report?run_date=  → 주간 리포트 (이번 주 Top5 + 최근 5주, run_date 생략 시 최신)
+- GET  /webhook/earlybud/report?run_date=  → 주간 리포트 (이번 주 Top5 + 지난 추천 5주, run_date 생략 시 최신)
+- 리포트·카드는 시트 탭을 **시트 한꺼번에 읽기**(HTTP, Sheets batchGet) 한 번으로 읽음 — 탭마다 시트 노드로 읽으면 ~12초 (12/16)
 - GET  /webhook/earlybud/card?brand=&run_date=  → 카드 (상품 링크·지난 결정 포함)
 - POST /webhook/earlybud/approve  → approvals 탭에 기록 → "기록했습니다"
 화면은 **리포트 만들기**·**카드 만들기** 노드의 임시 템플릿. 지민님 HTML은 window.REPORT·window.CARD를 읽어 그리면 됨 (n8n/README.md).

@@ -11,14 +11,16 @@ const page = (title, body, status = 200, head = '') => [{ json: { status, html: 
 
 if (!brand) return page('카드 없음', '<p>브랜드가 지정되지 않았습니다.</p>', 400);
 const bk = keyOf(brand);
-const verdicts = $('verdicts 읽기').all().map(i => i.json).filter(r => r.brand && keyOf(r.brand) === bk);
+// 시트 탭은 '시트 한꺼번에 읽기'(batchGet 1번)에서 꺼냄 (_helpers.js tabRows, 12/16)
+const tab = (t, fb) => tabRows(t, '시트 한꺼번에 읽기', fb);
+const verdicts = tab('verdicts').filter(r => r.brand && keyOf(r.brand) === bk);
 if (!run_date) run_date = verdicts.map(r => toDate(r.run_date)).sort().pop() || '';
 const v = verdicts.find(r => toDate(r.run_date) === run_date);
 if (!v) return page('카드 없음', `<p>${esc(brand)} · ${esc(run_date)} 판정 기록이 없습니다.</p>`, 404);
 
 let cands = [];
-try { cands = $('candidates 읽기').all().map(i => i.json); } catch (e) { cands = []; }
-const CARD = cardData(v, run_date, $('weekly 읽기').all().map(i => i.json), $('approvals 읽기').all().map(i => i.json), cands, S); // _helpers.js (리포트도 같은 함수)
+try { cands = tab('candidates'); } catch (e) { cands = []; }
+const CARD = cardData(v, run_date, tab('weekly'), tab('approvals'), cands, S); // _helpers.js (리포트도 같은 함수)
 const { series, product, product_links, reasons, decisions, past_decisions } = CARD;
 // ── 임시 템플릿 (지민님 HTML로 교체) ──
 const spark = (arr, color) => {

@@ -11,7 +11,7 @@ const runReq = (file, source, nodes, input = []) => {
 };
 const todayK = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const P = (bs, rs) => bs.map((b, i) => ({ posts: b.posts, ...(rs[i] || {}) })); // 묶음 + AI 결과 → 'AI 결과 모으기' 형식
-const HELP = J('_helpers.js');
+const HELP = J('_helpers.js') + '\n' + J('_sheet_tabs.js'); // _sheet_tabs.js는 WF-C 코드에만 들어감 (build.py extra)
 
 function run(file, nodes, input) {
   const wrap = items => ({ all: () => items.map(j => ({ json: j })), first: () => ({ json: items[0] }) });
@@ -758,6 +758,22 @@ assert.deepEqual(men.series.map(p => p.mentions_4w), [8, 12, 15, 20], 'backtest 
 assert.equal(sha.trend, 'down'); assert.equal(sha.last_decision.decision, '탈락', '옛 기록 제외는 탈락으로 보임'); assert(sha.last_risks.includes('반짝 의심')); assert(!sha.in_this_week);
 assert.equal(sha.card_url, 'https://n8n.example.com/webhook/earlybud/card?brand=' + encodeURIComponent('샤르드') + '&run_date=2026-11-23');
 assert.equal(RP.recent.find(r => r.brand === '리터니티').trend, 'new');
+// 12/16: 시트 탭을 batchGet 한 번으로 읽어도(시트 한꺼번에 읽기) 탭마다 읽던 때와 같은 리포트·카드
+{
+  const toVR = (tab, rows) => { const head = [...new Set(rows.flatMap(r => Object.keys(r)))]; return { range: `'${tab}'!A1:Z${rows.length + 1}`, majorDimension: 'ROWS', values: [head, ...rows.map(r => head.map(h => r[h] ?? '')), ['', '']] }; };
+  const batch = { valueRanges: [toVR('verdicts', repVerdicts), toVR('scores', repScores), toVR('approvals', repApprovals), { range: 'weekly!A1:Z1000' }, { range: 'oy_ranking!A1:Z1000', values: [] }, toVR('candidates', [])] };
+  const base = { '설정 정리': [ctx], '리포트 요청': [{ query: {} }], '시트 한꺼번에 읽기': [batch] };
+  const RB = JSON.parse(run('r_report.js', base, [])[0].html.match(/window\.REPORT = (.*);<\/script>/)[1]);
+  assert.deepEqual(RB, RP, 'batchGet 리포트 = 탭마다 읽은 리포트');
+  const cq = { '설정 정리': [ctx], '카드 요청': [{ query: { brand: '메노킨', run_date: '2026-12-07' } }] };
+  const cardOf = nodes => JSON.parse(run('c_card.js', nodes, [])[0].html.match(/window\.CARD = (\{[\s\S]*?\});<\/script>/)[1]);
+  assert.deepEqual(cardOf({ ...cq, '시트 한꺼번에 읽기': [{ valueRanges: [toVR('verdicts', repVerdicts), toVR('approvals', repApprovals), { range: 'weekly!A1:Z1' }, { range: 'candidates!A1:Z1' }] }] }),
+    cardOf({ ...cq, 'verdicts 읽기': repVerdicts, 'weekly 읽기': [], 'approvals 읽기': repApprovals }), 'batchGet 카드 = 탭마다 읽은 카드');
+  const sr = run('c_settings_rows.js', { '시트 한꺼번에 읽기': [{ valueRanges: [toVR('settings', settingsRows), toVR('verdicts', repVerdicts)] }] }, []);
+  assert.deepEqual(sr, settingsRows, 'settings 탭 행');
+  assert.deepEqual(run('settings.js', { '상수': [{ sheet_id: 'SHEET1' }] }, sr)[0], run('settings.js', { '상수': [{ sheet_id: 'SHEET1' }] }, settingsRows)[0], 'batchGet settings로 같은 설정');
+  ok('시트 한꺼번에 읽기(batchGet)도 같은 리포트·카드');
+}
 const R2 = JSON.parse(rep({ run_date: '2026-11-23' }).html.match(/window\.REPORT = (.*);<\/script>/)[1]);
 assert.deepEqual(R2.top.map(t => t.brand), ['메노킨', '샤르드']);
 assert(!R2.recent.some(r => r.brand === '리터니티'), '그 주 이후 데이터는 안 씀');

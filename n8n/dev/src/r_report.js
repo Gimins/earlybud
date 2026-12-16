@@ -10,9 +10,12 @@ const WINDOW_WEEKS = 5;
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const page = (title, body, status = 200) => [{ json: { status, html: `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="font-family:system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;color:#111">${body}</body></html>` } }];
-const rowsOf = name => $(name).all().map(i => i.json).filter(r => r.brand && toDate(r.run_date));
+// 시트 탭은 '시트 한꺼번에 읽기'(batchGet 1번)에서 꺼냄 (_helpers.js tabRows, 12/16)
+const BATCH = '시트 한꺼번에 읽기';
+const tab = (t, fb) => tabRows(t, BATCH, fb);
+const rowsOf = t => tab(t).filter(r => r.brand && toDate(r.run_date));
 
-const verdicts = rowsOf('verdicts 읽기');
+const verdicts = rowsOf('verdicts');
 const runDates = [...new Set(verdicts.map(r => toDate(r.run_date)))].sort();
 let run_date = toDate(q.run_date);
 if (!run_date) run_date = runDates[runDates.length - 1] || '';
@@ -25,7 +28,7 @@ const windowRuns = runDates.filter(inWindow);
 
 // 결정: 브랜드·run_date마다 가장 늦게 누른 것 하나
 const latestBy = new Map();
-for (const r of rowsOf('approvals 읽기')) {
+for (const r of rowsOf('approvals')) {
   const k = `${keyOf(r.brand)}|${toDate(r.run_date)}`;
   const prev = latestBy.get(k);
   if (!prev || String(r.decided_at) >= String(prev.decided_at)) latestBy.set(k, r);
@@ -39,7 +42,7 @@ const lastDecision = (bk, upTo) => {
 
 // 브랜드·run_date별 점수 (최근 4주 언급 수로 흐름을 본다)
 const scoreOf = new Map();
-for (const r of rowsOf('scores 읽기')) {
+for (const r of rowsOf('scores')) {
   if (r.mode && String(r.mode) !== 'live') continue;
   scoreOf.set(`${keyOf(r.brand)}|${toDate(r.run_date)}`, r);
 }
@@ -48,15 +51,15 @@ const cardUrl = (brand, rd) => base ? `${base}/card?brand=${encodeURIComponent(b
 const risksOf = v => String(v.risks || '').split(',').map(s => s.trim()).filter(Boolean);
 
 // 그 실행의 candidates (WF-C 'candidates 읽기 (리포트)'): 대표 제품(① top[].product, 12/14 지민 요청), ②에서 미리 뺀 큰 브랜드(③)
-const candsAll = (() => { try { return $('candidates 읽기 (리포트)').all(); } catch (e) { return []; } })().map(i => i.json);
+const candsAll = (() => { try { return tab('candidates', 'candidates 읽기 (리포트)'); } catch (e) { return []; } })();
 const cands = candsAll.filter(r => r.brand && toDate(r.run_date) === run_date);
 const productOf = new Map(cands.map(r => [keyOf(r.brand), String(r.product || '').trim()]));
 
 // ① 이번 주 Top5. card = 카드 화면 데이터(_helpers.js cardData)를 미리 넣음 (12/16): 예전엔 리포트를 열면 화면이 카드 5개를
 //   서버에 따로 불러서(요청 6개 동시 → 시트 읽기 ~40번) 60초 넘게 걸려 끊기거나 구글 시트 한도 오류가 났음. 이제 리포트 요청 1번으로 끝
 //   series·weeks·growth는 은지 12/15 요청: 비교표 미니 차트와 순위 기준 √(G×S)
-const weeklyAll = $('weekly 읽기').all().map(i => i.json);
-const approvalsAll = $('approvals 읽기').all().map(i => i.json);
+const weeklyAll = tab('weekly');
+const approvalsAll = tab('approvals');
 const top = verdicts.filter(r => toDate(r.run_date) === run_date).sort((a, b) => num(a.rank, 99) - num(b.rank, 99))
   .map(v => {
     const bk = keyOf(v.brand);
@@ -108,12 +111,11 @@ const recent = [...byBrand.entries()].map(([bk, b]) => {
 // ③ 이미 큰 브랜드 (참고)
 const lastWeek = periodFor(run_date).last_week_start;
 const bigMap = new Map();
-for (const r of rowsOf('scores 읽기')) {
+for (const r of rowsOf('scores')) {
   if (toDate(r.run_date) !== run_date || !String(r.big_reason || '').trim()) continue;
   bigMap.set(keyOf(r.brand), { brand: String(r.brand), reason: String(r.big_reason), G: num(r.G), S: num(r.S) });
 }
-for (const it of $('weekly 읽기').all()) {
-  const r = it.json;
+for (const r of weeklyAll) {
   if (r.source !== 'youtube' || r.metric !== 'over_cap' || toDate(r.week_start) !== lastWeek || !r.brand) continue;
   const k = keyOf(r.brand), why = 'YouTube 언급 매우 많음 (16주 500개를 넘는 속도)';
   if (bigMap.has(k)) { if (!bigMap.get(k).reason.includes('YouTube')) bigMap.get(k).reason += ` · ${why}`; }
@@ -134,7 +136,7 @@ const big = [...bigMap.values()].sort((a, b) => a.brand.localeCompare(b.brand, '
 // ④ 올영 신규 진입 (최근 8주) — b_big.js oy_new와 같은 규칙. 큰 브랜드(③)로 잡힌 건 뺌
 const OY_NEW = 8;
 let oyRows = [];
-try { oyRows = $('oy_ranking 읽기').all().map(i => i.json); } catch (e) { oyRows = []; }
+try { oyRows = tab('oy_ranking'); } catch (e) { oyRows = []; }
 const oyMap = new Map(), prices = new Map();
 let oyLatest = '';
 for (const r of oyRows) {

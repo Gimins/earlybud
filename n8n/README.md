@@ -8,7 +8,7 @@ SPEC 9장 구성 그대로 만든 n8n 워크플로입니다. 각자 만든 코�
 | --- | --- | --- | --- |
 | `WF-A_collect.json` | 블로그·카페·YouTube 마저 받기(WF-F·G·H) → ② 정제(세 탭의 지난 4주) → ③ 재수집 호출, 올영 랭킹 → oy_ranking 탭 | 월 07:00 | ① 여은(완성, **`collect/n8n/` 버전을 씀**) · ② 승재(완성) |
 | `WF-B_select_deliver.json` | 이미 큰 브랜드 판정(올영·YouTube) → ④ 점수 호출 → ⑤ 판정 → 메일 | 월 09:00 | ⑤ 승재(완성) |
-| `WF-C_card.json` | 웹훅 `GET /webhook/earlybud/report`, `GET /webhook/earlybud/card`, `POST /webhook/earlybud/approve` | 호출될 때 | 화면 지민 |
+| `WF-C_card.json` | 웹훅 `GET /webhook/earlybud/report`, `GET /webhook/earlybud/card`, `POST /webhook/earlybud/approve`. 리포트·카드는 시트 탭을 HTTP 한 번(Sheets `values:batchGet`, google_sheets 연결)으로 읽음 (12/16) | 호출될 때 | 화면 지민 |
 | `WF-D_backtest.json` | ③ + ④를 날짜만 바꿔 호출 → N주 먼저 | 수동 | – |
 | `SUB-3_recollect.json` | ③ 브랜드별 재수집 (하위 워크플로) | WF-A, WF-D가 부름 | **여은**(완성, **`collect/n8n/` 버전을 씀**) |
 | `SUB-4_score.json` | ④ 점수 (하위 워크플로) | WF-B, WF-D가 부름 | **은지**(완성: 최소 언급·반짝 의심 반영) |
