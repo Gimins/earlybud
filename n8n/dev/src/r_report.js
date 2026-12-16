@@ -100,6 +100,7 @@ const recent = [...byBrand.entries()].map(([bk, b]) => {
     brand: b.brand, first_in: toDate(runs[0].run_date), times_in_top: new Set(runs.map(r => toDate(r.run_date))).size,
     in_this_week: lastRd === run_date, last_verdict: String(last.verdict || ''), last_risks: risksOf(last),
     trend, series, last_decision: lastDecision(bk, run_date), card_url: cardUrl(b.brand, lastRd),
+    report_url: base ? `${base}/report?run_date=${lastRd}&brand=${encodeURIComponent(b.brand)}` : '', // 누르면 그 주 리포트에서 이 브랜드 선택 (12/16)
   };
 }).sort((a, b) => b.times_in_top - a.times_in_top || b.first_in.localeCompare(a.first_in));
 

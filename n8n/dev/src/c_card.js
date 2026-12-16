@@ -7,7 +7,7 @@ const brand = String(q.brand || '').trim().slice(0, 60);
 let run_date = toDate(q.run_date);
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-const page = (title, body, status = 200) => [{ json: { status, html: `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head><body style="font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px">${body}</body></html>` } }];
+const page = (title, body, status = 200, head = '') => [{ json: { status, html: `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${head}<title>${esc(title)}</title></head><body style="font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px">${body}</body></html>` } }];
 
 if (!brand) return page('카드 없음', '<p>브랜드가 지정되지 않았습니다.</p>', 400);
 const bk = keyOf(brand);
@@ -52,4 +52,6 @@ ${decisions.length ? `<p><small>기록: ${decisions.map(d => `${esc(d.who)} ${es
 </form>
 <p style="margin-top:24px"><a href="${esc(CARD.report_url)}">← 주간 리포트로</a></p>
 <script>window.CARD = ${JSON.stringify(CARD).replace(/</g, '\\u003c')};</script>`;
-return page(`${CARD.brand} · 얼리버드`, body);
+// 카드 전용 디자인이 없어서(지민 card/는 리포트·메일만) 브라우저로 열면 그 주 리포트에서 이 브랜드를 선택한 화면으로 넘김 (12/16)
+const go = `${CARD.report_url}&brand=${encodeURIComponent(CARD.brand)}`;
+return page(`${CARD.brand} · 얼리버드`, `<p><a href="${esc(go)}">리포트에서 보기 →</a></p>` + body, 200, `<meta http-equiv="refresh" content="0;url=${esc(go)}">`);

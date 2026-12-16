@@ -341,7 +341,8 @@ body { word-break:keep-all; overflow-wrap:anywhere; letter-spacing:-.015em }
 .compare tbody tr:hover { background:#f3f8fb }
 .compare tr.selected { background:#eaf7f3; box-shadow:inset 3px 0 #087f65 }
 .compare button { display:flex; gap:14px; align-items:center; border:0; padding:0; width:100%; text-align:left; font:inherit; color:inherit; background:none; cursor:pointer; min-height:44px }
-.compare button::after { content:""; position:absolute; inset:0 }
+/* 줄 전체 클릭은 tr onclick으로 (12/16): 예전엔 버튼 ::after를 줄 크기로 덮었는데, 아이폰 사파리는 tr의 position:relative를
+   기준으로 안 써서 덮개가 표 전체로 커지고 마지막 줄(브이티) 덮개가 맨 위에 와 어느 줄을 눌러도 마지막 브랜드만 선택됐음 */
 .rank { font:500 13px 'Geist Mono',monospace; color:#526175 }
 .brand-data { min-width:0; display:grid; gap:3px }
 .brand-data b { font-size:17px; letter-spacing:-.03em }
@@ -637,7 +638,7 @@ function renderList() {
       loadCard(t).then(showTrends);
     }
     const mobile = h('small',{class:'compact'}, verdict, ' · ', st.cloneNode(true));
-    return h('tr',{class:i===sel?'selected':''},
+    return h('tr',{class:i===sel?'selected':'',onclick:e=>{ if(!e.target.closest('button,a')) select(i,{focus:true}); }},
       h('th',{scope:'row'},h('button',{type:'button','aria-controls':'detail','aria-current':String(i===sel),onclick:()=>select(i,{focus:true})},
         h('span',{class:'rank',text:String(t.rank ?? i+1).padStart(2,'0')}),
         h('span',{class:'brand-data'},h('b',{text:t.brand}), mobile,
@@ -797,7 +798,6 @@ function renderDetail(t, c) {
     : h('p', { class: 'body-md muted', text: c ? '근거를 불러오지 못했어요. 카드 전체 보기에서 확인해 주세요.' : '근거를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.' })));
   if (c && c.past_pattern) kids.push(h('p', { class: 'past body-md muted', text: c.past_pattern }));
   const links = [];
-  const cu = safeUrl(t.card_url); if (cu) links.push(h('a', { class: 'btn-text', href: cu }, icon('open_in_full'), '카드 전체 보기'));
   const pl = (c && c.product_links) || {};
   if (safeUrl(pl.naver)) links.push(h('a', { class: 'btn-text', href: pl.naver, target: '_blank', rel: 'noopener' }, icon('open_in_new'), '네이버에서 보기'));
   if (safeUrl(pl.oliveyoung)) links.push(h('a', { class: 'btn-text', href: pl.oliveyoung, target: '_blank', rel: 'noopener' }, icon('open_in_new'), '올리브영 검색'));
@@ -895,9 +895,13 @@ function renderRef() {
       intro: '',
       body: () => (R.recent || []).length ? h('ul', { class: 'rows' }, ...(R.recent || []).map(r => {
         const [ic, tx, cl] = TREND[r.trend] || TREND.flat;
-        const cu = safeUrl(r.card_url);
+        // 이번 주 브랜드는 이 화면에서 바로 선택, 지난주 브랜드는 그 주 리포트로 (카드 전용 화면은 디자인이 없어서 안 씀, 12/16)
+        const ti = r.in_this_week ? R.top.findIndex(t => t.brand === r.brand) : -1;
+        const ru = safeUrl(r.report_url);
+        const nm = ti >= 0 ? h('a', { href: '#detail', class: 'title-sm', text: r.brand, onclick: e => { e.preventDefault(); select(ti, { focus: true }); } })
+          : ru ? h('a', { href: ru, class: 'title-sm', text: r.brand }) : h('span', { class: 'title-sm', text: r.brand });
         return h('li', { class: 'row' },
-          h('span', { class: 'nm' }, cu ? h('a', { href: cu, class: 'title-sm', text: r.brand }) : h('span', { class: 'title-sm', text: r.brand }), r.in_this_week ? h('span', { class: 'body-sm muted', text: '이번 주' }) : null),
+          h('span', { class: 'nm' }, nm, r.in_this_week ? h('span', { class: 'body-sm muted', text: '이번 주' }) : null),
           h('span', { class: 'cells body-md muted' }, h('span', {}, '처음 추천 ', h('b', { text: md(r.first_in) })), h('span', {}, 'Top에 ', h('b', { text: `${r.times_in_top}번` })), h('span', { class: cl }, icon(ic), ' ', tx)),
           decChip(r.last_decision));
       })) : empty('최근 추천된 브랜드가 아직 없어요.') },
@@ -936,7 +940,9 @@ try { document.fonts.load('20px "Material Symbols Rounded"').then(f => { if (f.l
 renderHeader();
 renderRef();
 const firstOpen = R.top.findIndex(t => !VALUES.includes(decided.get(t.brand).decision));
-select(firstOpen >= 0 ? firstOpen : 0, { focus: false });
+const askBrand = new URLSearchParams(location.search).get('brand'); // ?brand= 로 오면 그 브랜드를 선택 (하단 목록·옛 카드 주소에서 넘어올 때)
+const asked = askBrand ? R.top.findIndex(t => t.brand === askBrand) : -1;
+select(asked >= 0 ? asked : firstOpen >= 0 ? firstOpen : 0, { focus: asked >= 0 });
 </script>
 </body>
 </html>
