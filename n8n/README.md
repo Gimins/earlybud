@@ -176,10 +176,11 @@ window.REPORT = {
   big: [{ brand: "이니스프리", reason: "올영 페이셜팩 Top100 최근 8주 중 8주 (최고 20위)", G: 1.15, S: 1.23, naver_url: "..." }],  // 이미 큰 브랜드(참고)
   oy_new: [{ brand: "바로뜬팩", first_week: "2026-11-23", first_rank: 12, best_rank: 8, latest_rank: 8, weeks_in: 2, top30: true, sale_entry: false, full_price_stay: null, naver_url: "..." }],  // 올영 신규 진입(최근 8주), top30 = '바로 상위권', sale_entry = 첫 진입 주 가격이 정가(그 상품의 가장 자주 나온 판매가)의 90% 미만 → '세일 주 진입', null이면 가격 기록이 1주뿐이라 '확인 중'; full_price_stay = 세일 주 진입일 때만, 그 뒤 정가 주에도 Top100 (그 밖엔 null)
   oy_ref_week: "2026-11-30",  // 올영 랭킹 기준 주 (비면 oy_ranking 탭이 빔)
-  recent: [{ brand: "메노킨", first_in: "2026-11-16", times_in_top: 4, in_this_week: true,
+  recent: [{ brand: "메노킨", first_in: "2026-11-16", last_in: "2026-12-07", last_rank: 1, times_in_top: 4, in_this_week: true,  // 정렬: last_in 최근 순 → 그 주 last_rank 순
              last_verdict: "주목", last_risks: [], trend: "up",          // up | down | flat | new
              series: [{ run_date: "2026-11-16", mentions_4w: 8, in_top: true }],
-             last_decision: { decision: "승인", run_date: "2026-12-07", memo: "", who: "" }, card_url: "..." }],
+             last_decision: { decision: "승인", run_date: "2026-12-07", memo: "", who: "" }, card_url: "...",
+             report_url: "https://.../report?run_date=2026-12-07&brand=..." }],  // 화면 "지난 추천"은 in_this_week를 빼고 last_in 주별로 묶음 (12/16)
   other_reports: [{ run_date: "2026-11-30", url: "https://.../report?run_date=2026-11-30" }]
 }
 ```

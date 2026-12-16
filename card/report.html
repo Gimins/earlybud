@@ -249,6 +249,14 @@ svg.chart text { font: 400 11px var(--font); fill: var(--md-sys-color-on-surface
 .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .row { display: grid; grid-template-columns: minmax(140px, 1.2fr) minmax(0, 2fr) auto; gap: 16px; align-items: center; padding: 12px 8px; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
 .rows .row:last-child { border-bottom: 0; }
+.weeks { display: grid; gap: 4px; }
+.wk { border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+.wk:last-child { border-bottom: 0; }
+.wk > summary { cursor: pointer; padding: 12px 8px; list-style: none; display: flex; align-items: center; gap: 6px; }
+.wk > summary::-webkit-details-marker { display: none; }
+.wk > summary::before { content: '▸'; display: inline-block; width: 1em; color: var(--md-sys-color-on-surface-variant, #526175); transition: transform .15s; }
+.wk[open] > summary::before { transform: rotate(90deg); }
+.wk .rows { padding-left: 1em; }
 .row .nm { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .row .cells { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .row .cells span b { font-weight: 500; color: var(--md-sys-color-on-surface); }
@@ -482,9 +490,11 @@ const SAMPLE = (() => {
     ],
     tally: { 관심: 0, 보류: 0, 제외: 0, 미정: 3 },
     recent: [
-      { brand: '물결팩', first_in: '2026-11-23', times_in_top: 3, in_this_week: true, trend: 'up', last_decision: { decision: '보류', run_date: '2026-11-30' }, series: [] },
-      { brand: '솔봄랩', first_in: '2026-12-07', times_in_top: 1, in_this_week: true, trend: 'new', last_decision: null, series: [] },
-      { brand: '하루결', first_in: '2026-11-16', times_in_top: 2, in_this_week: false, trend: 'down', last_decision: { decision: '탈락', run_date: '2026-11-23' }, series: [] },
+      { brand: '물결팩', first_in: '2026-11-23', last_in: '2026-12-07', last_rank: 2, times_in_top: 3, in_this_week: true, trend: 'up', last_decision: { decision: '보류', run_date: '2026-11-30' }, series: [] },
+      { brand: '솔봄랩', first_in: '2026-12-07', last_in: '2026-12-07', last_rank: 1, times_in_top: 1, in_this_week: true, trend: 'new', last_decision: null, series: [] },
+      { brand: '맑은숲', first_in: '2026-11-23', last_in: '2026-11-30', last_rank: 1, times_in_top: 2, in_this_week: false, trend: 'up', last_decision: { decision: '승인', run_date: '2026-11-30' }, series: [] },
+      { brand: '빛결랩', first_in: '2026-11-30', last_in: '2026-11-30', last_rank: 3, times_in_top: 1, in_this_week: false, trend: 'flat', last_decision: null, series: [] },
+      { brand: '하루결', first_in: '2026-11-16', last_in: '2026-11-23', last_rank: 4, times_in_top: 2, in_this_week: false, trend: 'down', last_decision: { decision: '탈락', run_date: '2026-11-23' }, series: [] },
     ],
     big: [{ brand: '큰잎마스크', reason: '올영 페이셜팩 Top100 최근 8주 중 8주 (최고 4위)', G: 1.2, S: 1.1, naver_url: 'https://search.naver.com/search.naver?query=%ED%81%B0%EC%9E%8E%EB%A7%88%EC%8A%A4%ED%81%AC' }],
     oy_new: [{ brand: '새벽팩', first_week: '2026-11-23', first_rank: 18, best_rank: 12, latest_rank: 12, weeks_in: 2, top30: true, sale_entry: true, full_price_stay: true, naver_url: 'https://search.naver.com/search.naver?query=%EC%83%88%EB%B2%BD%ED%8C%A9' }],
@@ -886,25 +896,30 @@ function toast(msg, action, fn) {
 
 /* ---------- reference tabs ---------- */
 function renderRef() {
-  const TREND = { up: ['trending_up', '늘고 있어요', 'trend-up'], down: ['trending_down', '줄고 있어요', 'trend-down'], flat: ['trending_flat', '그대로예요', ''], new: ['fiber_new', '이번에 처음', ''] };
+  const TREND = { up: ['trending_up', '늘고 있어요', 'trend-up'], down: ['trending_down', '줄고 있어요', 'trend-down'], flat: ['trending_flat', '그대로예요', ''], new: ['fiber_new', '비교할 주 없음', ''] };
   const nameLink = (nm, url) => { const u = safeUrl(url); return u ? h('a', { href: u, target: '_blank', rel: 'noopener', class: 'title-sm' }, nm, ' ', icon('open_in_new')) : h('span', { class: 'title-sm', text: nm }); };
   const decChip = d => { const v = norm(d && d.decision); return VALUES.includes(v) ? h('span', { class: 'status ' + KIND[v] }, v) : h('span', { class: 'status none' }, '결정 없음'); };
   const empty = txt => h('div', { class: 'empty body-md muted' }, icon('info'), txt);
+  const pastRecs = (R.recent || []).filter(r => !r.in_this_week)
+    .map(r => ({ ...r, last_in: r.last_in || r.first_in }))
+    .sort((a, b) => b.last_in.localeCompare(a.last_in) || (a.last_rank ?? 99) - (b.last_rank ?? 99));
+  const pastWeeks = [];
+  for (const r of pastRecs) { const g = pastWeeks.find(([w]) => w === r.last_in); g ? g[1].push(r) : pastWeeks.push([r.last_in, [r]]); }
   const tabs = [
-    { id: 'recent', label: `최근 ${R.window ? R.window.weeks : 5}주 추천`, n: (R.recent || []).length,
-      intro: '',
-      body: () => (R.recent || []).length ? h('ul', { class: 'rows' }, ...(R.recent || []).map(r => {
-        const [ic, tx, cl] = TREND[r.trend] || TREND.flat;
-        // 이번 주 브랜드는 이 화면에서 바로 선택, 지난주 브랜드는 그 주 리포트로 (카드 전용 화면은 디자인이 없어서 안 씀, 12/16)
-        const ti = r.in_this_week ? R.top.findIndex(t => t.brand === r.brand) : -1;
-        const ru = safeUrl(r.report_url);
-        const nm = ti >= 0 ? h('a', { href: '#detail', class: 'title-sm', text: r.brand, onclick: e => { e.preventDefault(); select(ti, { focus: true }); } })
-          : ru ? h('a', { href: ru, class: 'title-sm', text: r.brand }) : h('span', { class: 'title-sm', text: r.brand });
-        return h('li', { class: 'row' },
-          h('span', { class: 'nm' }, nm, r.in_this_week ? h('span', { class: 'body-sm muted', text: '이번 주' }) : null),
-          h('span', { class: 'cells body-md muted' }, h('span', {}, '처음 추천 ', h('b', { text: md(r.first_in) })), h('span', {}, 'Top에 ', h('b', { text: `${r.times_in_top}번` })), h('span', { class: cl }, icon(ic), ' ', tx)),
-          decChip(r.last_decision));
-      })) : empty('최근 추천된 브랜드가 아직 없어요.') },
+    // 지난 추천 (12/16 승재): 이번 주 Top5는 빼고(위 비교표에 있음), 마지막으로 추천된 주별로 묶음. 바로 지난 주만 펼치고 나머지는 접음.
+    //   같은 주 안은 그 주 추천 순서지만 숫자는 안 씀(순위처럼 읽히지 않게). 한 브랜드는 마지막 추천 주에 한 번만.
+    { id: 'recent', label: `지난 추천 (최근 ${R.window ? R.window.weeks : 5}주)`, n: pastRecs.length,
+      intro: pastRecs.length ? '이번 주 브랜드는 위 비교표에 있어요. 브랜드는 마지막으로 추천된 주에 한 번만 나와요.' : '',
+      body: () => pastRecs.length ? h('div', { class: 'weeks' }, ...pastWeeks.map(([wk, rs], gi) => h('details', { class: 'wk', open: gi === 0 ? '' : null },
+        h('summary', { class: 'title-sm' }, `${md(wk)} 주 추천`, h('span', { class: 'body-sm muted', text: ` · ${rs.length}개` })),
+        h('ul', { class: 'rows' }, ...rs.map(r => {
+          const [ic, tx, cl] = TREND[r.trend] || TREND.flat;
+          const ru = safeUrl(r.report_url); // 누르면 그 주 리포트에서 이 브랜드 선택
+          return h('li', { class: 'row' },
+            h('span', { class: 'nm' }, ru ? h('a', { href: ru, class: 'title-sm', text: r.brand }) : h('span', { class: 'title-sm', text: r.brand })),
+            h('span', { class: 'cells body-md muted' }, r.times_in_top > 1 ? h('span', {}, h('b', { text: `${r.times_in_top}번` }), ' 추천') : null, h('span', { class: cl }, icon(ic), ' ', tx)),
+            decChip(r.last_decision));
+        }))))) : empty('지난 5주에 추천된 다른 브랜드가 없어요.') },
     { id: 'big', label: '이미 큰 브랜드', n: (R.big || []).length,
       intro: '이미 뜬 브랜드라 추천에서 뺐어요.',
       body: () => (R.big || []).length ? h('ul', { class: 'rows' }, ...R.big.map(b => h('li', { class: 'row' },

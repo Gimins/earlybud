@@ -750,7 +750,9 @@ assert(!RP.recent.some(r => r.brand === '옛브랜드'), '5주 밖은 빠짐');
   assert.deepEqual(JSON.parse(JSON.stringify(m0.card)), C0, '리포트에 넣은 카드 = 카드 화면 데이터');
 }
 const men = RP.recent.find(r => r.brand === '메노킨'), sha = RP.recent.find(r => r.brand === '샤르드');
-assert.equal(RP.recent[0].brand, '메노킨', 'Top5에 많이 든 순');
+assert.deepEqual(RP.recent.map(r => [r.brand, r.last_in, r.last_rank]),
+  [['메노킨', '2026-12-07', 1], ['리터니티', '2026-12-07', 2], ['바이오던스', '2026-12-07', 3], ['샤르드', '2026-11-23', 2]],
+  '마지막 추천 주가 최근인 순, 같은 주는 그 주 순서 (Top 횟수 순 아님, 12/16)');
 assert.equal(men.times_in_top, 4); assert.equal(men.first_in, '2026-11-16'); assert.equal(men.trend, 'up'); assert(men.in_this_week);
 assert.deepEqual(men.series.map(p => p.mentions_4w), [8, 12, 15, 20], 'backtest 점수는 안 섞임');
 assert.equal(sha.trend, 'down'); assert.equal(sha.last_decision.decision, '탈락', '옛 기록 제외는 탈락으로 보임'); assert(sha.last_risks.includes('반짝 의심')); assert(!sha.in_this_week);

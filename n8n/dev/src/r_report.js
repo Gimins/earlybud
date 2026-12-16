@@ -80,7 +80,7 @@ const top = verdicts.filter(r => toDate(r.run_date) === run_date).sort((a, b) =>
 const tally = { 승인: 0, 보류: 0, 탈락: 0, 미정: 0 };
 for (const t of top) tally[t.decision in tally ? t.decision : '미정']++;
 
-// ② 최근 5주 동안 Top5에 든 브랜드
+// ② 최근 5주 동안 Top5에 든 브랜드 (화면 "지난 추천": 이번 주 브랜드는 빼고 마지막 추천 주별로 묶음)
 const byBrand = new Map();
 for (const v of verdicts.filter(r => inWindow(toDate(r.run_date)))) {
   const bk = keyOf(v.brand);
@@ -98,11 +98,12 @@ const recent = [...byBrand.entries()].map(([bk, b]) => {
   if (pts.length >= 2) { const a = pts[0], z = pts[pts.length - 1]; trend = z > a * 1.1 ? 'up' : z < a * 0.9 ? 'down' : 'flat'; }
   return {
     brand: b.brand, first_in: toDate(runs[0].run_date), times_in_top: new Set(runs.map(r => toDate(r.run_date))).size,
+    last_in: lastRd, last_rank: num(last.rank), // 마지막으로 추천된 주와 그 주 순서 (화면이 주별로 묶음, 12/16)
     in_this_week: lastRd === run_date, last_verdict: String(last.verdict || ''), last_risks: risksOf(last),
     trend, series, last_decision: lastDecision(bk, run_date), card_url: cardUrl(b.brand, lastRd),
     report_url: base ? `${base}/report?run_date=${lastRd}&brand=${encodeURIComponent(b.brand)}` : '', // 누르면 그 주 리포트에서 이 브랜드 선택 (12/16)
   };
-}).sort((a, b) => b.times_in_top - a.times_in_top || b.first_in.localeCompare(a.first_in));
+}).sort((a, b) => b.last_in.localeCompare(a.last_in) || (a.last_rank ?? 99) - (b.last_rank ?? 99)); // 최근 주 먼저, 같은 주는 그 주 순서 (순위처럼 안 읽히게 화면은 주별로 묶음)
 
 // ③ 이미 큰 브랜드 (참고)
 const lastWeek = periodFor(run_date).last_week_start;
