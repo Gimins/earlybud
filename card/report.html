@@ -394,6 +394,17 @@ body { word-break:keep-all; overflow-wrap:anywhere; letter-spacing:-.015em }
  .progress { margin:10px 12px 12px }
  .d-head a { font-size:12px }
 }
+/* 결정 기록 (12/17): 표의 정한 사람 이름, 결정 칸 아래 이번 주 기록 */
+.who-tag { margin-left: 4px; font: 500 .75rem/1rem var(--font); color: var(--md-sys-color-on-surface-variant); white-space: nowrap; }
+.who-tag::before { content: '· '; }
+.hist { grid-column: 1 / -1; margin-top: 6px; padding-top: 10px; border-top: 1px dashed var(--md-sys-color-outline-variant); }
+.hist-h { color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px; }
+.hist ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 132px; overflow: auto; }
+.hist li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font: 400 .8125rem/1.25rem var(--font); }
+.hist li.old { opacity: .62; }
+.hist .me { font: 600 .6875rem/1rem var(--font); color: var(--md-sys-color-on-primary); background: var(--md-sys-color-primary); border-radius: 999px; padding: 0 6px; }
+.hist .now { font: 600 .6875rem/1rem var(--font); color: var(--md-sys-color-primary); border: 1px solid var(--md-sys-color-primary); border-radius: 999px; padding: 0 6px; }
+.hist .hmemo { flex-basis: 100%; padding-left: 14px; color: var(--md-sys-color-on-surface-variant); }
 @media (max-height:650px) { .decide { position:static } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
@@ -511,7 +522,12 @@ const LEGACY = { 관심: '승인', 제외: '탈락' };            // 예전 기�
 const norm = d => LEGACY[d] || d || '';
 const VALUES = ['승인', '보류', '탈락'];
 const KIND = { 승인: 'ok', 보류: 'hold', 탈락: 'drop' };
-const decided = new Map(R.top.map(t => [t.brand, { decision: norm(t.decision), at: '', who: '' }]));
+const fmtAt = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+// 다시 열어도 누가·언제 정했는지: 이번 주 기록(card.decisions, 시간순)의 마지막 = t.decision
+const decided = new Map(R.top.map(t => {
+  const l = ((t.card && t.card.decisions) || []).slice(-1)[0];
+  return [t.brand, { decision: norm(t.decision), at: l ? fmtAt(l.decided_at) : '', who: l ? String(l.who || '') : '' }];
+}));
 let sel = 0;
 const cardCache = new Map();
 for (const t of R.top) if (t.card) cardCache.set(t.brand, t.card); // 서버가 Top5 카드 데이터를 리포트에 같이 넣어 줌 (12/16): 카드를 따로 안 불러서 빠름
@@ -647,7 +663,8 @@ function renderList() {
       searches.append(h('span',{class:'spark',text:'…'}));
       loadCard(t).then(showTrends);
     }
-    const mobile = h('small',{class:'compact'}, verdict, ' · ', st.cloneNode(true));
+    const whoTag = () => decided.get(t.brand).who ? h('span', { class: 'who-tag', text: decided.get(t.brand).who }) : null;
+    const mobile = h('small',{class:'compact'}, verdict, ' · ', st.cloneNode(true), whoTag());
     return h('tr',{class:i===sel?'selected':'',onclick:e=>{ if(!e.target.closest('button,a')) select(i,{focus:true}); }},
       h('th',{scope:'row'},h('button',{type:'button','aria-controls':'detail','aria-current':String(i===sel),onclick:()=>select(i,{focus:true})},
         h('span',{class:'rank',text:String(t.rank ?? i+1).padStart(2,'0')}),
@@ -658,7 +675,7 @@ function renderList() {
       h('td',{class:'wide'},h('span',{class:verdict==='주목'?'vd hot':'vd',text:verdict})),
       mentions, searches,
       h('td',{text:t.mentions_4w == null ? '–' : t.mentions_4w+'개'}),
-      h('td',{class:'wide'},st));
+      h('td',{class:'wide'},st, whoTag()));
   }));
 }
 
@@ -830,8 +847,33 @@ function renderDetail(t, c) {
     h('div', { class: 'extra' },
       h('label', { class: 'field memo' }, h('span', { class: 'vh', text: '메모' }), memo),
       ),
-    h('div', { style: 'grid-column:1/-1' }, err));
+    h('div', { style: 'grid-column:1/-1' }, err),
+    historyBox(t));
   pane.replaceChildren(h('div', { class: 'd-scroll' }, ...kids), bar);
+}
+
+/* ---------- 이번 주 결정 기록 (최신이 위, 맨 위가 지금 효력 있는 결정) ---------- */
+const cardOf = t => t.card || cardCache.get(t.brand) || null;
+function historyBox(t) {
+  const hist = (((cardOf(t) || {}).decisions) || []).slice().reverse();
+  const me = ($('who') && $('who').value.trim()) || '';
+  if (!hist.length) return h('div', { class: 'hist' }, h('span', { class: 'body-sm muted', text: '이번 주 결정 기록: 아직 없어요' }));
+  return h('div', { class: 'hist' },
+    h('div', { class: 'hist-h body-sm', text: `이번 주 결정 기록 ${hist.length}개 · 최신이 위` }),
+    h('ol', {}, ...hist.map((r, i) => {
+      const v = norm(r.decision);
+      return h('li', { class: i === 0 ? 'last' : 'old' },
+        h('span', { class: 'status ' + (KIND[v] || 'none') }, v || '–'),
+        h('b', { text: r.who || '이름 없음' }), me && r.who === me ? h('span', { class: 'me', text: '나' }) : null,
+        h('span', { class: 'muted', text: fmtAt(r.decided_at) }),
+        i === 0 ? h('span', { class: 'now', text: '지금 결정' }) : null,
+        r.memo ? h('span', { class: 'hmemo', text: '“' + r.memo + '”' }) : null);
+    })));
+}
+// 누른 것을 화면 기록에도 바로 넣음 (서버 approvals 탭에도 한 줄씩 쌓임: 메모만 고쳐도 한 줄)
+function addHistory(t, v, who, memoText) {
+  const c = cardOf(t); if (!c) return;
+  (c.decisions = c.decisions || []).push({ decision: v, who, memo: memoText, decided_at: new Date().toISOString() });
 }
 
 /* ---------- decide ---------- */
@@ -852,7 +894,11 @@ async function send(t, v, memoText, btn, err, { memoOnly } = {}) {
   const ok = await post(t, v, who, memoText);
   if (!ok) { err.textContent = memoOnly ? '메모를 저장하지 못했어요. 다시 시도해 주세요.' : '기록하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.'; toast('기록하지 못했어요'); return false; }
   const cur = decided.get(t.brand); cur.memo = memoText;
-  if (memoOnly) toast(`${t.brand}: 메모를 저장했어요`);
+  if (memoOnly) {
+    addHistory(t, v, who, memoText);
+    const hb = document.querySelector('.decide .hist'); if (hb) hb.replaceWith(historyBox(t));
+    toast(`${t.brand}: 메모를 저장했어요`);
+  }
   return true;
 }
 async function decide(t, v, btn, memo, err) {
@@ -876,6 +922,7 @@ async function decide(t, v, btn, memo, err) {
   }
   const now = new Date(); const at = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   decided.set(t.brand, { decision: v, at, who, memo: memoText });
+  addHistory(t, v, who, memoText);
   renderList();
   renderDetail(t, cardCache.get(t.brand));
   const next = R.top.findIndex((x, i) => i !== sel && !VALUES.includes(decided.get(x.brand).decision));
