@@ -180,7 +180,103 @@ th:first-child{padding-left:0}
   .hint{display:none}
 }
 </style>
-</head>
+<style>
+.tab[aria-current]{text-decoration:underline;text-underline-offset:7px;text-decoration-thickness:4px}
+.rev{font-size:32px;line-height:1.43;letter-spacing:-.016em}
+.rev h2{font-size:55px}
+.rev h3{font-size:39px;line-height:1.3;margin-bottom:12px}
+.rev small{font-size:26px;color:#444;display:block;margin-top:14px}
+.rev em{font-style:normal;color:var(--catch);font-weight:800}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:60px;align-items:center;margin-top:46px}
+.bigtype{font:700 112px/1.15 var(--num);letter-spacing:-.04em}
+.band{position:absolute;bottom:48px;left:62px;right:62px;padding:19px 24px;background:var(--sec);font-size:30px;font-weight:650;border-top:3px solid}
+[data-sec="1"] .band{background:#f1f1f2}
+.rev table{width:100%;border-collapse:collapse;margin-top:42px;font-size:31px;line-height:1.35;border-top:5px solid}
+.rev th,.rev td{text-align:left;padding:23px 14px;border-bottom:2px solid #222}
+.rev th{font-weight:750}
+.rev thead{background:var(--sec)}
+.rev a{color:inherit;text-underline-offset:6px}
+.rev a:hover{color:var(--catch)}
+.rev .goout{display:inline-block;background:#151515;color:white;padding:18px 32px;text-decoration:none;font-weight:700;margin:26px 15px 0 0}
+.rev .goout:hover{background:var(--catch)}
+.rev .paper{display:block;border:2px solid #bbb;overflow:hidden}
+.paper img{display:block;width:100%}
+.track{display:grid;grid-template-columns:330px 1fr 265px;align-items:center;gap:30px;margin-top:55px}
+.track strong{font-size:40px}
+.barline{height:82px;background:#eee;display:flex;align-items:center}
+.barline b{background:var(--catch);color:white;padding:15px 22px;white-space:nowrap}
+.rev .compact td,.rev .compact th{padding:17px 12px;font-size:29px}
+.rev .answer{display:grid;grid-template-columns:510px 1fr;gap:22px;border-bottom:2px solid;padding:25px 0;font-size:29px}
+@media print{*{print-color-adjust:exact}.slide:last-child{break-after:auto}}
+</style><style>
+.n8n::after{display:none}
+.n8n figcaption{margin:0;padding:4px 0 10px;border:0;color:#444;font-size:20px}
+.n8n figcaption i{display:none}
+.n8n .cv{padding:0}
+a.paper{display:block;border:2px solid #bbb;overflow:hidden;background:white;cursor:zoom-in}
+a.paper:hover,a.paper:focus-visible{border-color:var(--catch)}
+.cv .paper{width:100%;height:100%}
+.res .br .paper img{width:100%;height:152px;box-shadow:none}
+.rev .paper img{object-fit:contain;max-height:575px}
+.rev .split>div+div .paper img{max-height:300px}
+.rev .split>div,.stage .main,.bt>div{min-width:0}
+</style><style>
+@keyframes stem-rise{from{stroke-dashoffset:1;opacity:0}3%{opacity:1}to{stroke-dashoffset:0;opacity:1}}
+@keyframes leaf-open{from{transform:rotate(var(--turn)) scale(.01);opacity:0}18%{opacity:1}75%{transform:rotate(0) scale(1.045)}to{transform:rotate(0) scale(1);opacity:1}}
+@keyframes glint{from{opacity:0;transform:scale(.68)}to{opacity:1;transform:scale(1)}}
+@keyframes sales-expand{from{clip-path:inset(0 100% 0 0) fill-box}to{clip-path:inset(0 0% 0 0) fill-box}}
+@media screen and (prefers-reduced-motion:no-preference){
+ .slide.on .sprout .stem{stroke-dasharray:1 1;animation:stem-rise 1.12s linear .12s both}
+ .slide.on .grow-left{--turn:38deg;animation:leaf-open .78s ease-out .57s both}
+ .slide.on .grow-right{--turn:-38deg;animation:leaf-open .78s ease-out .93s both}
+ .slide.on .grow-tip{--turn:9deg;animation:leaf-open .62s ease-out 1.24s both}
+ .slide.on .grow-rays{animation:glint .41s ease-out 1.63s both}
+ .slide.on .sales-fill{animation:sales-expand .72s ease-in-out .22s both}
+ .slide.on .sales-fill.early{animation-duration:1.47s;animation-delay:.82s}
+}
+</style><style>
+@keyframes day-light{
+ from{background:#fff;transform:scale(1)}
+ 48%{background:#ffae51;transform:scale(1.16);box-shadow:0 0 0 5px var(--ink),0 0 0 16px #ffae5144,0 0 32px #ffae51}
+ to{background:var(--catch);transform:scale(1);box-shadow:0 0 0 6px var(--ink)}
+}
+@keyframes send-light{from{background:#fff;color:var(--ink)}to{background:var(--catch);color:#fff}}
+@media screen and (prefers-reduced-motion:no-preference){
+.slide.on .tl .wk .dot{animation:day-light .46s ease-out var(--day-delay) both}
+.tl .days .d:nth-child(1){--day-delay:200ms}
+.tl .days .d:nth-child(2){--day-delay:540ms}
+.tl .days .d:nth-child(3){--day-delay:880ms}
+.tl .days .d:nth-child(4){--day-delay:1220ms}
+.tl .days .d:nth-child(5){--day-delay:1560ms}
+.tl .days .d:nth-child(6){--day-delay:1900ms}
+
+.slide.on .tl .mon li.hot{animation:send-light .4s ease-out 2.36s both}
+.slide.on .tl .mon li.hot em{color:inherit}
+}
+</style><style>
+.final-bud{position:absolute;top:4px;right:65px;width:124px;height:160px;pointer-events:none}
+[data-motion="p14"] h2{padding-right:138px;font-size:51px}
+.weeks{display:inline-block;text-align:right;transform-origin:center 80%}
+.weeks[data-weeks="19"]{min-width:2ch}
+.weeks[data-weeks="8"]{min-width:1ch}
+.highlight,.ink-line{background:linear-gradient(#ffdf80aa,#ffdf80aa) left 88% / 100% 53% no-repeat}
+.ink-line{background-image:linear-gradient(var(--catch),var(--catch));background-position:left bottom;background-size:100% 5px;padding-bottom:4px}
+@keyframes mark-in{from{background-size:0% 53%}to{background-size:100% 53%}}
+@keyframes draw-line{from{background-size:0% 5px}to{background-size:100% 5px}}
+@keyframes solve{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+@keyframes focus-shot{0%{box-shadow:0 0 0 0 transparent}35%,70%{border-color:var(--catch);box-shadow:0 0 0 5px var(--catch)}100%{box-shadow:0 0 0 0 transparent}}
+@keyframes settle-count{50%{transform:scale(1.09)}}
+@media screen and (prefers-reduced-motion:no-preference){
+.slide.on .highlight{animation:mark-in .43s ease-in-out var(--delay) both}
+.slide.on .ink-line{animation:draw-line .48s ease-in-out var(--delay) both}
+.slide.on .calculated{display:inline-block;animation:solve .42s ease-out var(--delay) both}
+.slide.on[data-motion="p8"] .paper{animation:focus-shot 1.13s ease .16s both}
+.slide.on[data-motion="p8"] .split>div+div .paper{animation-delay:1.2s}
+.slide.on .weeks{animation:settle-count .34s ease 1.5s}
+.slide.on .final-bud .new-leaf{--turn:-40deg;animation:leaf-open .94s ease-out .97s both}
+.slide.on .final-bud .grow-rays{animation:glint .42s ease-out 1.67s both}
+}
+</style></head>
 <body>
 <div class="deck" id="deck">
 
@@ -200,43 +296,17 @@ th:first-child{padding-left:0}
         <path d="M174 582 L202 706 L358 706 L386 582" fill="#D9E6F6"/>
         <path d="M152 530 Q152 518 164 518 L396 518 Q408 518 408 530 L408 564 Q408 576 396 576 L164 576 Q152 576 152 564 Z" fill="#fff"/>
         <path d="M232 640 Q250 650 268 642"/>
-        <path d="M282 516 C278 452 268 404 288 336 C300 296 298 258 286 222"/>
-        <path d="M282 400 C232 410 150 392 112 306 C190 282 258 318 280 392" fill="#fff"/>
-        <path d="M262 382 C220 356 182 336 150 318"/>
-        <path d="M294 306 C328 232 418 200 474 226 C456 300 372 334 300 312" fill="#fff"/>
-        <path d="M322 300 C364 276 404 258 440 240"/>
-        <path d="M286 222 C250 192 246 150 272 124 C300 146 306 186 290 216" fill="#D9E6F6"/>
-        <path d="M336 128 Q358 114 384 120"/>
-        <path d="M352 172 Q372 166 392 176"/>
-        <path d="M214 136 Q194 120 168 124"/>
-        <path d="M120 250 Q104 236 84 238"/>
+        <path class="stem" pathLength="1" d="M282 516 C278 452 268 404 288 336 C300 296 298 258 286 222"/>
+        <g class="grow-left" style="transform-origin:282px 400px"><path d="M282 400 C232 410 150 392 112 306 C190 282 258 318 280 392" fill="#fff"/><path d="M262 382 C220 356 182 336 150 318"/></g>
+        <g class="grow-right" style="transform-origin:294px 306px"><path d="M294 306 C328 232 418 200 474 226 C456 300 372 334 300 312" fill="#fff"/><path d="M322 300 C364 276 404 258 440 240"/></g>
+        <g class="grow-tip" style="transform-origin:286px 222px"><path d="M286 222 C250 192 246 150 272 124 C300 146 306 186 290 216" fill="#D9E6F6"/></g>
+        <g class="grow-rays" style="transform-origin:280px 185px"><path d="M336 128 Q358 114 384 120"/><path d="M352 172 Q372 166 392 176"/><path d="M214 136 Q194 120 168 124"/><path d="M120 250 Q104 236 84 238"/></g>
       </g>
     </svg>
     <a class="nx go" href="#1" aria-label="다음 장"><svg class="ar" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a>
   </div>
 </section>
-
-<!-- 1 문제 -->
-<section class="slide" data-sec="1">
-  <div class="body">
-    <h2>MD는 브랜드가 랭킹에 뜬 뒤에야 압니다</h2>
-    <div style="display:grid;grid-template-columns:1fr 640px;gap:70px;margin-top:64px;align-items:stretch">
-      <div class="rows boxed" style="background:#F1F1F2;border-top:0;padding:8px 44px">
-        <div style="grid-template-columns:190px 1fr;padding:34px 0"><p class="kick">누가</p><p style="font-size:32px;font-weight:700">뷰티 플랫폼 MD <span style="font-weight:500;font-size:25px;color:var(--ink2)">· 마스크팩 담당</span></p></div>
-        <div style="grid-template-columns:190px 1fr;padding:34px 0"><p class="kick">언제</p><p style="font-size:32px;font-weight:700">매주 월요일</p></div>
-        <div style="grid-template-columns:190px 1fr;padding:34px 0"><p class="kick">지금 방식</p><p style="font-size:30px;font-weight:600;line-height:1.45">올리브영 랭킹을 보고, YouTube·블로그·카페를 직접 검색해 엑셀로 정리</p></div>
-        <div style="grid-template-columns:190px 1fr;padding:34px 0"><p class="kick">비용</p><p style="font-size:32px;font-weight:700"><span class="n">주 2~3</span>시간 <span style="font-weight:500;font-size:25px;color:var(--ink2)">· 1년이면 100~150시간</span></p></div>
-      </div>
-      <div class="boxed" style="background:#FBE8E2;padding:44px 50px 48px">
-        <p style="font-size:25px;font-weight:700">새 브랜드를 미리 알 수 있는 기간</p>
-        <p style="font-size:200px;font-weight:900;line-height:1.05;letter-spacing:-.04em;margin:14px 0 10px;color:var(--catch)">없음</p>
-        <p style="font-size:26px;line-height:1.5">랭킹에 오른 <b>다음에야</b> 알게 돼서,<br>준비할 시간이 없습니다</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- 2 문제 -->
+<section class="slide" data-sec="1"><div class="body rev"><h2>마스크팩 MD는 매주 여러 채널에서 새 브랜드를 찾습니다</h2><div class="split" style="grid-template-columns:920px 1fr"><div><table class=""><tbody><tr><td><b>누가</b></td><td>뷰티 플랫폼의 마스크팩 담당 MD</td></tr><tr><td><b>언제</b></td><td>매주 월요일</td></tr><tr><td><b>지금 방식</b></td><td>올리브영 랭킹 확인 → YouTube·블로그·카페 검색 → 엑셀로 후보 정리</td></tr><tr><td><b>시간 비용</b></td><td>연간 약 100~150시간</td></tr></tbody></table></div><div style="padding:44px;background:#fbe8e2">매주 반복하는 조사에<div class="bigtype"><em>2~3</em>시간</div><small>기존 업무 시나리오 기준 추정치</small></div></div><div class="band">담당자마다 검색 방식이 달라 랭킹에 오르기 전 어떤 브랜드를 검토할지 정하기 어렵습니다.</div></div></section>
 <section class="slide" data-sec="1">
   <div class="body">
     <h2>늦게 알면 상승기 매출을 놓칩니다</h2>
@@ -245,7 +315,7 @@ th:first-child{padding-left:0}
       <figure>
         <p style="font-size:25px;font-weight:800"><span class="tag" style="margin-right:12px">랭킹만 볼 때</span>랭킹에 뜬 뒤 발견</p>
         <svg viewBox="0 0 760 380" style="width:100%;margin-top:14px" aria-hidden="true">
-          <path d="M610 228 C650 262 700 278 740 282 L740 290 L610 290 Z" fill="#141414" fill-opacity=".18"/>
+          <path class="sales-fill late" d="M610 228 C650 262 700 278 740 282 L740 290 L610 290 Z" fill="#141414" fill-opacity=".18"/>
           <path d="M20 290 C140 288 200 280 260 240 C330 190 360 60 420 50 C480 42 520 140 580 210 C640 270 700 280 740 282" fill="none" stroke="#6A6A6E" stroke-width="5"/>
           <line x1="20" y1="290" x2="740" y2="290" stroke="#141414" stroke-width="3"/>
           <line x1="420" y1="50" x2="420" y2="290" stroke="#6A6A6E" stroke-width="2" stroke-dasharray="6 8"/>
@@ -260,7 +330,7 @@ th:first-child{padding-left:0}
       <figure>
         <p style="font-size:25px;font-weight:800"><span class="tag solid" style="margin-right:12px">얼리버드</span>버즈가 뜨기 시작할 때 발견</p>
         <svg viewBox="0 0 760 380" style="width:100%;margin-top:14px" aria-hidden="true">
-          <path d="M260 240 C330 190 360 60 420 50 C480 42 520 140 580 210 C640 270 700 280 740 282 L740 290 L260 290 Z" fill="#141414" fill-opacity=".18"/>
+          <path class="sales-fill early" d="M260 240 C330 190 360 60 420 50 C480 42 520 140 580 210 C640 270 700 280 740 282 L740 290 L260 290 Z" fill="#141414" fill-opacity=".18"/>
           <path d="M20 290 C140 288 200 280 260 240 C330 190 360 60 420 50 C480 42 520 140 580 210 C640 270 700 280 740 282" fill="none" stroke="#141414" stroke-width="5"/>
           <line x1="20" y1="290" x2="740" y2="290" stroke="#141414" stroke-width="3"/>
           <circle cx="118" cy="290" r="13" fill="#AF3A17"/>
@@ -278,8 +348,6 @@ th:first-child{padding-left:0}
     </div>
   </div>
 </section>
-
-<!-- S0 흐름도: 한 줄 타임라인 -->
 <section class="slide" data-sec="2">
   <div class="body">
     <h2>매일 수집하고, 매주 월요일 오전에 리포트를 보냅니다</h2>
@@ -306,15 +374,13 @@ th:first-child{padding-left:0}
     <p class="loop3"><svg class="ar" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/></svg> MD의 결정은 다음 주 월요일 리포트에 '지난 결정'으로 이어집니다</p>
   </div>
 </section>
-
-<!-- S1 수집·후보 -->
 <section class="slide" data-sec="2">
   <div class="body">
     <div class="rail"><span class="on"><b class="n">1</b>수집·후보</span><span class=""><b class="n">2</b>점수·판정</span><span class=""><b class="n">3</b>전달·결정</span></div><h2>온라인 언급량으로 수집하고 후보 30개를 고릅니다</h2>
     <div class="stage">
       <div class="main">
-        <figure class="n8n" style="height:262px"><figcaption><i></i>n8n<span>WF-F 블로그 매일 수집 · 매일 06·18시 (카페 WF-G, YouTube WF-H도 같은 구조)</span></figcaption><div class="cv"><img src="assets/n8n_wff.png" alt="n8n 캔버스: WF-F 블로그 매일 수집 · 매일 06·18시 (카페 WF-G, YouTube WF-H도 같은 구조)"></div></figure>
-        <figure class="n8n" style="height:346px;margin-top:16px"><figcaption><i></i>n8n<span>WF-A 수집 · 월 07시 → ② 정제 (LLM이 브랜드 추출) → ③ 16주 재수집</span></figcaption><div class="cv"><img src="assets/n8n_wfa.png" alt="n8n 캔버스: WF-A 수집 · 월 07시 → ② 정제 (LLM이 브랜드 추출) → ③ 16주 재수집"></div></figure>
+        <figure class="n8n" style="height:262px"><figcaption><i></i>n8n<span>WF-F 블로그 매일 수집 · 매일 06·18시 (카페 WF-G, YouTube WF-H도 같은 구조)</span></figcaption><div class="cv"><a class="paper" target="_blank" rel="noopener" href="assets/n8n_wff.png"><img src="assets/n8n_wff.png" alt="n8n 캔버스: WF-F 블로그 매일 수집 · 매일 06·18시 (카페 WF-G, YouTube WF-H도 같은 구조)"></a></div></figure>
+        <figure class="n8n" style="height:346px;margin-top:16px"><figcaption><i></i>n8n<span>WF-A 수집 · 월 07시 → ② 정제 (LLM이 브랜드 추출) → ③ 16주 재수집</span></figcaption><div class="cv"><a class="paper" target="_blank" rel="noopener" href="assets/n8n_wfa.png"><img src="assets/n8n_wfa.png" alt="n8n 캔버스: WF-A 수집 · 월 07시 → ② 정제 (LLM이 브랜드 추출) → ③ 16주 재수집"></a></div></figure>
       </div>
       <ul class="sub">
         <li><b>매일 수집</b>네이버 블로그·카페 최신 글, YouTube 영상 → 새 글만 시트에</li>
@@ -325,15 +391,13 @@ th:first-child{padding-left:0}
     </div>
   </div>
 </section>
-
-<!-- S2 점수·판정 -->
 <section class="slide" data-sec="2">
   <div class="body">
     <div class="rail"><span class=""><b class="n">1</b>수집·후보</span><span class="on"><b class="n">2</b>점수·판정</span><span class=""><b class="n">3</b>전달·결정</span></div><h2>점수화하여 TOP5 선정, AI가 뜨는 이유를 설명합니다</h2>
     <div class="stage">
       <div class="main">
-        <figure class="n8n" style="height:320px"><figcaption><i></i>n8n<span>WF-B 선별·전달 · 월 09시 → ④ 점수 → ⑤ 판정 → 메일</span></figcaption><div class="cv"><img src="assets/n8n_wfb.png" alt="n8n 캔버스: WF-B 선별·전달 · 월 09시 → ④ 점수 → ⑤ 판정 → 메일"></div></figure>
-        <figure class="n8n" style="height:224px;margin-top:18px"><figcaption><i></i>n8n<span>SUB-4 ④ 점수 계산 (WF-B가 부름)</span></figcaption><div class="cv"><img src="assets/n8n_sub4.png" alt="n8n 캔버스: SUB-4 ④ 점수 계산 (WF-B가 부름)"></div></figure>
+        <figure class="n8n" style="height:320px"><figcaption><i></i>n8n<span>WF-B 선별·전달 · 월 09시 → ④ 점수 → ⑤ 판정 → 메일</span></figcaption><div class="cv"><a class="paper" target="_blank" rel="noopener" href="assets/n8n_wfb.png"><img src="assets/n8n_wfb.png" alt="n8n 캔버스: WF-B 선별·전달 · 월 09시 → ④ 점수 → ⑤ 판정 → 메일"></a></div></figure>
+        <figure class="n8n" style="height:224px;margin-top:18px"><figcaption><i></i>n8n<span>SUB-4 ④ 점수 계산 (WF-B가 부름)</span></figcaption><div class="cv"><a class="paper" target="_blank" rel="noopener" href="assets/n8n_sub4.png"><img src="assets/n8n_sub4.png" alt="n8n 캔버스: SUB-4 ④ 점수 계산 (WF-B가 부름)"></a></div></figure>
       </div>
       <ul class="sub">
         <li><b class="f">점수 = √(<span style="color:var(--yt)">G</span> × <span style="color:var(--sr)">S</span>)</b>G: YouTube 언급, S: 네이버 검색. 최근 4주가 직전 12주의 몇 배인지</li>
@@ -343,19 +407,14 @@ th:first-child{padding-left:0}
     </div>
   </div>
 </section>
-
-<!-- S3 전달·결정 -->
+<section data-motion="p6" class="slide" data-sec="2"><div class="body rev"><h2>처리  ·  영상 언급과 검색량의 증가 배율로 순위를 매깁니다</h2><div class="split"><div><div style="font-size:76px;font-weight:750">점수 = √(<span style="color:var(--yt)">G</span> × <span style="color:var(--sr)">S</span>)</div><p style="margin:24px 0"><b style="color:var(--yt)">G</b>　YouTube 언급 증가 배율<br><b style="color:var(--sr)">S</b>　네이버 검색 증가 배율</p>최근 4주를 직전 12주와 비교합니다.<small>한 지표가 크게 오르면 다른 지표가 정체돼도 높은 점수를 받을 수 있습니다.</small></div><div style="background:var(--sec);padding:36px"><h3>리포트 예시 · 2위 후보</h3><span class="highlight" style="--delay:200ms">영상 4.2배</span> × <span class="highlight" style="--delay:680ms">검색 1.2배</span><div style="font-size:68px;font-weight:800;margin:14px 0"><span class="calculated" style="--delay:1160ms">√5.04</span> <span class="calculated" style="--delay:1640ms">≈ 2.24</span></div><small>화면에 표시된 반올림 값으로 계산한 예시</small><a class="" href="assets/n8n_sub4.png" target="_blank" rel="noopener">점수 계산 노드 ↗</a>　<a class="" href="assets/n8n_wfb.png" target="_blank" rel="noopener">선정 과정 ↗</a></div></div><div class="band">코드가 점수로 5개를 고르면 LLM이 주목할 이유를 정리하고, 코드가 원문 링크를 연결합니다.</div></div></section>
 <section class="slide" data-sec="2">
   <div class="body">
-    <div class="rail"><span class=""><b class="n">1</b>수집·후보</span><span class=""><b class="n">2</b>점수·판정</span><span class="on"><b class="n">3</b>전달·결정</span></div><h2>메일로 리포트를 받고, MD가 결정하면 시트에 남습니다</h2>
+    <div class="rail"><span class=""><b class="n">1</b>수집·후보</span><span class=""><b class="n">2</b>점수·판정</span><span class="on"><b class="n">3</b>전달·결정</span></div><h2>매주 월요일 1회 메일로 리포트를 보냅니다</h2>
     <div class="stage">
       <div class="main">
-        <figure class="n8n" style="height:430px"><figcaption><i></i>n8n<span>WF-C 리포트·결정 웹훅 3개 · 리포트 GET · 카드 GET · 승인 POST</span></figcaption><div class="cv"><img src="assets/n8n_wfc.png" alt="n8n 캔버스: WF-C 리포트·결정 웹훅 3개 · 리포트 GET · 카드 GET · 승인 POST"></div></figure>
-        <div class="thumbs">
-          <div class="shot"><img src="assets/mail_top.png" alt="월요일 메일"></div>
-          <div class="shot"><img src="assets/report_table.png" alt="리포트 비교표"></div>
-          <div class="shot"><img src="assets/detail_decide.png" alt="승인 보류 탈락 버튼"></div>
-        </div>
+        <figure class="n8n" style="height:540px"><figcaption><i></i>n8n<span>WF-C 리포트·결정 웹훅 3개 · 리포트 GET · 카드 GET · 승인 POST</span></figcaption><div class="cv"><a class="paper" target="_blank" rel="noopener" href="assets/n8n_wfc.png"><img src="assets/n8n_wfc.png" alt="n8n 캔버스: WF-C 리포트·결정 웹훅 3개 · 리포트 GET · 카드 GET · 승인 POST"></a></div></figure>
+        
       </div>
       <ul class="sub">
         <li><b>월 09시 메일</b>Top5 숫자와 판정 한 줄, 올리브영 신규 진입</li>
@@ -366,35 +425,15 @@ th:first-child{padding-left:0}
     </div>
   </div>
 </section>
-
-<!-- S7 데모 -->
-<section class="slide" data-sec="2">
-  <div class="body" style="display:flex;align-items:center;justify-content:center">
-    <div class="ctas">
-      <a class="cta" href="https://n8n-production-64f7.up.railway.app/workflow/klK2pDY4TAAmlqR8" target="_blank" rel="noopener">n8n 시연하기 <svg class="ar" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a>
-      <a class="cta ghost" href="https://n8n-production-6a9f.up.railway.app/webhook/earlybud/report" target="_blank" rel="noopener">리포트 보기 <svg class="ar" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a>
-    </div>
-    <style>
-      .cta{display:inline-flex;align-items:center;gap:26px;padding:42px 80px;background:var(--ink);color:#fff;text-decoration:none;font-size:66px;font-weight:750;letter-spacing:-.02em;border-radius:10px;transition:transform .18s cubic-bezier(.2,.8,.2,1),background-color .18s,box-shadow .18s}
-      .ctas{display:flex;gap:56px}
-      .cta.ghost{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 4px var(--ink)}
-      .cta:hover{transform:translateY(-4px);box-shadow:0 18px 30px -12px rgba(0,0,0,.35)}
-      .cta.ghost:hover{box-shadow:inset 0 0 0 4px var(--ink),0 18px 30px -12px rgba(0,0,0,.25)}
-      .cta:hover .ar{transform:translateX(6px)}
-      .cta .ar{transition:transform .18s cubic-bezier(.2,.8,.2,1)}
-      .cta:active{transform:translateY(0)}
-    </style>
-  </div>
-</section>
-
-<!-- 10 성과검증: 포착 시점 (WF-D 백테스트) -->
-<section class="slide" data-sec="3">
+<section data-motion="p8" class="slide" data-sec="2"><div class="body rev"><h2>출력  ·  MD가 원문을 확인하고 최종 결정을 남깁니다</h2><div class="split" style="grid-template-columns:830px 1fr;margin-top:28px"><div><a class="paper" href="assets/report_table.png" target="_blank" rel="noopener" style=""><img src="assets/report_table.png" alt="주간 리포트의 다섯 후보"></a></div><div><h3>베러해빗을 보류한 이유</h3>판매자 콘텐츠가 많아 소비자 반응을 더 확인하기로 했습니다.<br><br><a class="paper" href="assets/detail_decide.png" target="_blank" rel="noopener" style=""><img src="assets/detail_decide.png" alt="베러해빗 보류 결정과 이력"></a><p style="margin-top:25px">판정을 선택하고 메모를 남기면 담당자와 시간이 시트에 남습니다.</p><small><a class="" href="assets/detail_reasons.png" target="_blank" rel="noopener">추천 근거 ↗</a>　<a class="" href="assets/n8n_wfc.png" target="_blank" rel="noopener">저장 과정 ↗</a></small></div></div></div></section>
+<section class="slide" data-sec="2"><div class="body rev"><h2>라이브 시연  ·  게시물 한 건이 MD의 결정으로 이어지는 과정</h2><div class="split" style="grid-template-columns:1fr 590px"><div><table class=""><tbody><tr><td><b>입력</b></td><td>수집된 원문과 실행 시각 확인</td></tr><tr><td><b>처리</b></td><td>브랜드명 추출과 점수 계산 결과 확인</td></tr><tr><td><b>출력</b></td><td>리포트에서 후보와 추천 근거 열기</td></tr><tr><td><b>MD 판단</b></td><td>메모를 남기고 결정 이력 확인</td></tr></tbody></table></div><div><a class="goout" href="https://n8n-production-64f7.up.railway.app/workflow/klK2pDY4TAAmlqR8" target="_blank" rel="noopener">1　n8n 실행 화면 ↗</a><br><a class="goout" href="https://n8n-production-6a9f.up.railway.app/webhook/earlybud/report" target="_blank" rel="noopener">2　리포트 열기 ↗</a><small><a class="" href="assets/mail_top.png" target="_blank" rel="noopener">메일 예시 ↗</a>　<a class="" href="assets/detail_decide.png" target="_blank" rel="noopener">결정 예시 ↗</a></small></div></div><div class="band">시연에서 확인할 결과　·　선택한 브랜드에 MD의 판단과 메모가 저장됐는가?</div></div></section>
+<section data-motion="p10" class="slide" data-sec="3">
   <div class="body">
     <h2>랭킹보다 최대 <span class="n catch">19</span>주 먼저 잡았습니다</h2>
     <p class="lead">n8n WF-D로 과거 데이터에 라이브와 같은 점수 로직을 돌려, 처음 잡은 주와 올리브영 Top3에 처음 오른 주를 비교했습니다.</p>
     <div class="bt">
       <div>
-        <figure class="n8n" style="height:340px"><figcaption><i></i>n8n<span>WF-D 백테스트 · 수동 · 브랜드 4개 × (앞 28주 + 뒤 4주)</span></figcaption><div class="cv"><img src="assets/n8n_wfd.png" alt="n8n 캔버스: WF-D 백테스트"></div></figure>
+        <figure class="n8n" style="height:340px"><figcaption><i></i>n8n<span>WF-D 백테스트 · 수동 · 브랜드 4개 × (앞 28주 + 뒤 4주)</span></figcaption><div class="cv"><a class="paper" target="_blank" rel="noopener" href="assets/n8n_wfd.png"><img src="assets/n8n_wfd.png" alt="n8n 캔버스: WF-D 백테스트"></a></div></figure>
         <div class="same">
           <p class="k">같은 하위 워크플로</p>
           <div class="ln"><b>라이브</b><span>WF-A</span><svg class="ar" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg><span class="sh">SUB-3 재수집</span><svg class="ar" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg><span>WF-B</span><svg class="ar" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg><span class="sh">SUB-4 점수</span></div>
@@ -402,8 +441,8 @@ th:first-child{padding-left:0}
         </div>
       </div>
       <div class="res">
-        <div class="br"><img src="assets/brand_menokin.jpg" alt="메노킨 30초 퀵 버블 마스크"><div><p class="big"><span class="n">19</span>주 먼저</p><h3>메노킨</h3><p>포착 2024-12-23 (올영 입점 전)<br>→ Top3 2025-05-05</p></div></div>
-        <div class="br"><img src="assets/brand_returnity.jpg" alt="리터니티 율무 PDRN 글로우 스킨 겔 마스크"><div><p class="big"><span class="n">8</span>주 먼저</p><h3>리터니티</h3><p>포착 2025-03-10<br>→ Top3 2025-05-05</p></div></div>
+        <div class="br"><a class="paper" target="_blank" rel="noopener" href="assets/brand_menokin.jpg"><img src="assets/brand_menokin.jpg" alt="메노킨 30초 퀵 버블 마스크"></a><div><p class="big"><span class="n weeks" data-weeks="19">19</span>주 먼저</p><h3>메노킨</h3><p>포착 2024-12-23 (올영 입점 전)<br>→ Top3 2025-05-05</p></div></div>
+        <div class="br"><a class="paper" target="_blank" rel="noopener" href="assets/brand_returnity.jpg"><img src="assets/brand_returnity.jpg" alt="리터니티 율무 PDRN 글로우 스킨 겔 마스크"></a><div><p class="big"><span class="n weeks" data-weeks="8">8</span>주 먼저</p><h3>리터니티</h3><p>포착 2025-03-10<br>→ Top3 2025-05-05</p></div></div>
         <div class="ok"><p>비교용 <b>메디힐</b>(이미 큰 브랜드)과 <b>샤르드, 비건이펙트</b>(반짝 유행)는 제대로 걸러졌습니다.</p></div>
         <p class="credit">메노킨 제품 사진: Sephora</p>
       </div>
@@ -429,52 +468,8 @@ th:first-child{padding-left:0}
     </style>
   </div>
 </section>
-
-<!-- 11 성과검증: 기준 5개 -->
-<section class="slide" data-sec="3">
-  <div class="body">
-    <h2>중간발표에서 정한 성공 기준 5개를 그대로 쟀습니다</h2>
-    <table style="margin-top:40px">
-      <colgroup><col style="width:250px"><col style="width:330px"><col><col style="width:240px"></colgroup>
-      <thead><tr><th>지표</th><th>전 (지금 방식)</th><th>후 (얼리버드)</th><th>어떻게 쟀나</th></tr></thead>
-      <tbody>
-        <tr class="hi"><td class="k">포착 시점 (핵심)</td><td style="color:var(--ink2)">랭킹에 오른 뒤에 앎</td><td><b class="catch" style="font-size:28px">메노킨 19주, 리터니티 8주 먼저</b></td><td>과거 데이터 검증</td></tr>
-        <tr><td class="k">적중률</td><td style="color:var(--ink2)">측정 안 함</td><td><b class="n" style="font-size:28px">3/5 (60%)</b><p class="small">16주 안에 올리브영 20위 진입 기준. 이미 큰 브랜드를 빼면 3/4. 메노킨은 입점 전에 잡아 따로 표기</p></td><td>과거 데이터 검증</td></tr>
-        <tr><td class="k">리서치 시간</td><td style="color:var(--ink2)">주 2~3시간</td><td><b class="n" style="font-size:28px">2분</b> <span class="small">12/14 주 리포트를 읽고 5개 판정</span></td><td>1회 측정</td></tr>
-        <tr><td class="k">MD 승인율</td><td style="color:var(--ink2)">없음</td><td><b class="n" style="font-size:28px">1/5 (20%)</b> <span class="small">승인 1, 보류 2, 탈락 2</span></td><td>1회 측정</td></tr>
-        <tr><td class="k">실행 원가</td><td style="color:var(--ink2)">사람 2~3시간</td><td><b style="font-size:28px">월 약 9,150원</b> <span class="small">AI 월 약 1,900원 + 서버 월 $5</span></td><td>실행 기록</td></tr>
-      </tbody>
-    </table>
-    <p class="small" style="margin-top:22px;color:var(--ink)">AI가 고른 후보를 MD가 한 번 더 거릅니다. 브이티(이미 큰 회사)와 안나홀츠(리뷰 2만 개)는 탈락, 베러해빗과 홀리추얼은 판매자 콘텐츠가 대부분이라 보류했습니다.</p>
-  </div>
-</section>
-
-<!-- 12 도입판단: 비용 -->
-<section class="slide" data-sec="4">
-  <div class="body">
-    <h2>한 달 1만 원이 안 되는 비용으로 운영됩니다</h2>
-    <div style="display:grid;grid-template-columns:1fr 44px 1fr 44px 1fr 64px 1.15fr;align-items:stretch;margin-top:48px">
-      <div class="cost"><p class="kick">AI (LLM)</p><p class="n v">약 1,900원</p><p class="small">주 약 435원($0.30). 대부분 매일 글에서 브랜드를 찾는 데 쓰고, 월요일 판정은 약 4원</p></div>
-      <p class="op">+</p>
-      <div class="cost"><p class="kick">API</p><p class="n v">0원</p><p class="small">무료 한도 안. YouTube는 하루 10,000 중 약 5,400 사용</p></div>
-      <p class="op">+</p>
-      <div class="cost"><p class="kick">서버</p><p class="n v">약 7,250원</p><p class="small">Railway 월 $5</p></div>
-      <p class="op">=</p>
-      <div class="cost tot" style="background:var(--ink);color:#fff"><p class="kick" style="color:#E3E3E5">한 달 합계</p><p class="n v">약 9,150원</p><p class="small" style="color:#E3E3E5">모두 한 달 기준, 원화 환산</p></div>
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:56px">
-      <div style="border-top:4px solid var(--ink);padding-top:18px"><p class="n" style="font-size:150px;font-weight:700;line-height:1;margin-top:8px">2<span style="font-size:60px;font-family:var(--kr);font-weight:800">분</span></p><p style="margin-top:10px"><b>MD가 쓰는 시간.</b> 주 2~3시간 걸리던 일이 리포트 읽고 판정하는 시간으로</p></div>
-      <div style="border-top:4px solid var(--ink);padding-top:18px"><p class="n catch" style="font-size:150px;font-weight:700;line-height:1;margin-top:8px">8~19<span style="font-size:60px;font-family:var(--kr);font-weight:800">주</span></p><p style="margin-top:10px"><b>랭킹보다 먼저 포착.</b> 과거 데이터 검증 결과</p></div>
-    </div>
-    <style>
-      .cost{background:#fff;padding:26px 28px}
-      .cost .v{font-size:58px;font-weight:700;line-height:1.1;margin:12px 0 10px}
-      .op{font-family:var(--num);font-size:48px;font-weight:600;text-align:center;align-self:center}
-    </style>
-  </div>
-</section>
-
-<!-- 13 도입판단: 보완 -->
+<section data-motion="p11" class="slide" data-sec="3"><div class="body rev"><h2>중간발표의 5개 지표, 어디까지 확인했을까요?</h2><table class="compact"><thead><tr><th>지표</th><th>기존 방식 또는 비교 기준</th><th>얼리버드 결과</th><th>측정 범위</th></tr></thead><tbody><tr><td>포착 시점</td><td>Top3 진입 주를 0주로 설정</td><td><span class="highlight" style="--delay:210ms"><em>19주·8주 선행</em></span></td><td>과거 사례 2건</td></tr><tr><td>적중률</td><td>기존 측정값 없음</td><td><span class="highlight" style="--delay:540ms"><b>3/5 (60%)</b></span></td><td>제한된 검증 집합¹</td></tr><tr><td>리서치 시간</td><td>주 120~180분 추정</td><td><span class="highlight" style="--delay:870ms"><b>5개 판정 2분</b></span></td><td>12/14 주 1회²</td></tr><tr><td>MD 승인율</td><td>기존 측정값 없음</td><td><span class="highlight" style="--delay:1200ms"><b>1/5 (20%)</b></span></td><td>승인 1 · 보류 2 · 탈락 2</td></tr><tr><td>직접 실행비</td><td>정규직 MD 2~3시간 인건비</td><td><span class="highlight" style="--delay:1530ms"><b>월 약 9,150원</b></span></td><td>현재 실행량 기준 추정</td></tr></tbody></table><small>¹ 16주 내 올리브영 Top20 진입 기준입니다. 과거 매주 후보 30개를 재구성하지 못해 실제 운영 적중률은 아직 모릅니다.<br>² 기존 시간은 검색과 정리를 포함하고, 2분은 리포트 열람과 판정만 잰 값입니다. 전체 업무 절감률은 미측정입니다.</small></div></section>
+<section data-motion="p12" class="slide" data-sec="4"><div class="body rev"><h2><span class="ink-line" style="--delay:1880ms">매주 약 7분</span>을 절감하면 월 직접 실행비를 회수합니다</h2><div class="split"><div><table class=""><tbody><tr><td>LLM 사용료</td><td><span class="highlight" style="--delay:160ms">약 1,900원</span></td></tr><tr><td>데이터 API</td><td>무료 한도 내 0원</td></tr><tr><td>서버 월 5달러</td><td><span class="highlight" style="--delay:590ms">약 7,250원</span></td></tr><tr><td><b>월 직접 실행비</b></td><td><b><span class="highlight" style="--delay:1020ms">약 9,150원</span></b></td></tr></tbody></table></div><div style="background:var(--sec);padding:44px"><h3>시간당 인건비 2만원 가정</h3><div class="bigtype"><span class="calculated" style="--delay:1450ms">월 <em>28</em>분</span></div><p style="margin-top:26px">9,150원 ÷ 20,000원 × 60분<br>＝ 월 27.45분</p><small>월 4주로 계산하면 주 6.86분</small></div></div><div class="band">개발·유지보수 비용을 제외한 예시입니다. 실제 절감 시간은 같은 업무 범위로 다시 측정합니다.</div></div></section>
 <section class="slide" data-sec="4">
   <div class="body">
     <h2>실무에 도입하려면 이렇게 보완하겠습니다</h2>
@@ -493,25 +488,19 @@ th:first-child{padding-left:0}
     </style>
   </div>
 </section>
-
-<!-- 14 도입판단: 마무리 -->
-<section class="slide" data-sec="4">
-  <div class="body">
-    <h2>새 브랜드를 두 가지 방법으로 놓치지 않습니다</h2>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:0;margin-top:90px;border-top:6px solid var(--ink);border-bottom:6px solid var(--ink)">
-      <div style="padding:56px 56px 64px 0;border-right:3px solid var(--ink)">
-        <p style="font-size:64px;font-weight:800;line-height:1.2;letter-spacing:-.025em">입소문이 뜨는 브랜드를<br>랭킹보다 <span class="catch">먼저</span></p>
-        <p style="margin-top:28px;color:var(--ink2);font-size:27px"><b style="color:var(--ink)">얼리버드 점수</b> &nbsp;YouTube 언급과 네이버 검색이 함께 늘면 점수로 잡아서, 매주 월요일 근거와 함께 Top5를 보냅니다. 과거 데이터로 보면 랭킹보다 최대 19주 먼저 잡았습니다.</p>
-      </div>
-      <div style="padding:56px 0 64px 56px">
-        <p style="font-size:64px;font-weight:800;line-height:1.2;letter-spacing:-.025em">점수로 못 잡은 브랜드는<br>랭킹에 들어오는 순간</p>
-        <p style="margin-top:28px;color:var(--ink2);font-size:27px"><b style="color:var(--ink)">올리브영 신규 진입 알림</b> &nbsp;영상이 적거나 원래 큰 브랜드처럼 점수에 잘 안 잡히는 브랜드는, 올리브영 20위 안에 새로 들어오면 바로 알려 줍니다.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- 15 패키지 -->
+<section data-motion="p14" class="slide" data-sec="4"><div class="body rev"><h2>마스크팩 담당 MD와 한 카테고리에서 <span class="ink-line" style="--delay:480ms">시범 도입</span>을 제안합니다</h2><svg class="final-bud" viewBox="0 0 560 720" role="img" aria-label="화분에서 올라오는 새싹">
+      <g fill="none" stroke="#141414" stroke-width="17" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M174 582 L202 706 L358 706 L386 582" fill="#D9E6F6"/>
+        <path d="M152 530 Q152 518 164 518 L396 518 Q408 518 408 530 L408 564 Q408 576 396 576 L164 576 Q152 576 152 564 Z" fill="#fff"/>
+        <path d="M232 640 Q250 650 268 642"/>
+        <path class="stem" pathLength="1" d="M282 516 C278 452 268 404 288 336 C300 296 298 258 286 222"/>
+        <g class="grow-left" style="transform-origin:282px 400px"><path d="M282 400 C232 410 150 392 112 306 C190 282 258 318 280 392" fill="#fff"/><path d="M262 382 C220 356 182 336 150 318"/></g>
+        <g class="grow-right" style="transform-origin:294px 306px"><path d="M294 306 C328 232 418 200 474 226 C456 300 372 334 300 312" fill="#fff"/><path d="M322 300 C364 276 404 258 440 240"/></g>
+        <g class="grow-tip" style="transform-origin:286px 222px"><path d="M286 222 C250 192 246 150 272 124 C300 146 306 186 290 216" fill="#D9E6F6"/></g>
+        <g class="grow-rays" style="transform-origin:280px 185px"><path d="M336 128 Q358 114 384 120"/><path d="M352 172 Q372 166 392 176"/><path d="M214 136 Q194 120 168 124"/><path d="M120 250 Q104 236 84 238"/></g>
+      <g class="new-leaf" style="transform-origin:280px 462px">
+<path d="M280 462 Q334 370 444 378 Q408 486 280 462Z" fill="#A7D7B3"/>
+<path d="M285 459 Q359 417 403 399"/></g></g></svg><div class="split" style="align-items:start;margin-top:72px"><div style="border-top:5px solid;padding-top:32px"><h3>지금 시작할 이유</h3><p style="font-size:46px;font-weight:750;margin:25px 0">월 <em>9,150원</em>으로<br>매주 후보 5개를 검토합니다.</p>입소문으로 성장 신호를 찾고, 점수로 놓친 브랜드는 올리브영 Top20 신규 진입 알림으로 보완합니다.</div><div style="border-top:5px solid;padding-top:32px"><h3>확대 여부를 결정할 기준</h3><p style="font-size:46px;font-weight:750;margin:25px 0">추천마다 <em>16주</em> 동안<br>실제 진입을 추적합니다.</p>기존 방식과 비교해 유효 후보 수와 후속 검토율이 개선되고, 절감한 시간의 가치가 운영비를 넘는지 확인합니다.</div></div><div class="band">시범 운영에 필요한 자원　·　현업 MD의 참여, 주차별 추천 기록, 마지막 추천 후 16주까지의 랭킹 데이터</div></div></section>
 <section class="slide" data-sec="5">
   <div class="body">
     <h2>제출물 · 접속 정보</h2>
@@ -532,8 +521,6 @@ th:first-child{padding-left:0}
     </style>
   </div>
 </section>
-
-<!-- 17 질의응답: 예상 질문 -->
 <section class="slide" data-sec="6">
   <div class="body">
     <h2>예상 질문과 답</h2>
@@ -556,9 +543,7 @@ th:first-child{padding-left:0}
     </style>
   </div>
 </section>
-
 </div>
-
 <script>
 (() => {
   const SECS = [null, '문제', '솔루션', '성과검증', '도입판단', '패키지', '질의응답'];
@@ -598,16 +583,39 @@ th:first-child{padding-left:0}
     s.replaceChildren(top, ...tabs, sheet, foot);
   });
 
+  const weekLabels = [...document.querySelectorAll('[data-weeks]')];
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let counterFrame;
+  function updateWeeks(run) {
+    cancelAnimationFrame(counterFrame);
+    const render = fraction => weekLabels.forEach(el => {
+      el.textContent = String(Math.floor(Number(el.dataset.weeks) * fraction));
+    });
+    if (!run || reduced.matches) { render(1); return; }
+    render(0);
+    const start = performance.now();
+    function tick(time) {
+      const t = Math.max(0, Math.min(1, (time - start) / 1500));
+      render(t === 1 ? 1 : t * (1.4 - 0.4*t));
+      if (t < 1) counterFrame = requestAnimationFrame(tick);
+    }
+    counterFrame = requestAnimationFrame(tick);
+  }
+  addEventListener('beforeprint', () => updateWeeks(false));
+  reduced.addEventListener?.('change', () => updateWeeks(false));
   let cur = 0;
   const show = n => {
+    const prev = cur;
     cur = Math.max(0, Math.min(slides.length - 1, n));
     slides.forEach((s, i) => s.classList.toggle('on', i === cur));
+    if (prev !== cur) updateWeeks(slides[cur].dataset.motion === "p10");
     if (location.hash !== '#' + cur) history.replaceState(null, '', '#' + cur);
   };
   const fit = () => document.documentElement.style.setProperty('--s', Math.min(innerWidth / 1920, innerHeight / 1080));
   addEventListener('resize', fit); fit();
   addEventListener('hashchange', () => show(parseInt(location.hash.slice(1)) || 0));
   addEventListener('keydown', e => {
+    if(e.key==='Enter' && e.target.closest('a')) return;
     if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); show(cur + 1); }
     else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); show(cur - 1); }
     else if (e.key === 'Home') show(0);
